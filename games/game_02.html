@@ -1,0 +1,889 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>The Long Odds</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#262637; --ink:#e8e8f0;
+    --accent:#ff3e6e; --teal:#3ef0c0; --gold:#ffcf4d; --dim:#8a8aa0;
+    --bad:#ff5a5a; --line:#33334a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:
+      radial-gradient(1100px 540px at 18% -8%, rgba(255,62,110,.10), transparent 60%),
+      radial-gradient(900px 520px at 96% 8%, rgba(62,240,192,.07), transparent 60%),
+      var(--bg);
+    color:var(--ink);
+    font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;
+    display:flex;flex-direction:column;min-height:100%;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{width:100%;max-width:1080px;margin:0 auto;padding:12px 14px 18px;flex:1;display:flex;flex-direction:column}
+
+  /* top bar */
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;
+    border:1px solid var(--line);background:linear-gradient(180deg,#222234,#191926);
+    border-radius:12px;padding:10px 14px;box-shadow:0 0 0 1px #000 inset, 0 8px 22px rgba(0,0,0,.35)}
+  .title{display:flex;flex-direction:column;line-height:1.05}
+  .title .name{font-weight:800;font-size:20px;letter-spacing:.5px;
+    color:#fff;text-shadow:0 0 14px rgba(255,62,110,.55)}
+  .title .sub{font-size:10.5px;color:var(--dim);letter-spacing:2px;text-transform:uppercase;margin-top:3px}
+  .credbox{text-align:right}
+  .credbox .lab{font-size:9.5px;letter-spacing:2px;color:var(--dim);text-transform:uppercase}
+  .credbox .val{font-size:24px;font-weight:800;color:var(--gold);text-shadow:0 0 12px rgba(255,207,77,.5)}
+  .credbox .val.flash{animation:flash .55s ease}
+  @keyframes flash{0%{transform:scale(1)}40%{transform:scale(1.18);color:#fff}100%{transform:scale(1)}}
+
+  /* main grid */
+  .main{display:grid;grid-template-columns:0.95fr 1.05fr;gap:12px;margin-top:12px;flex:1;min-height:0}
+  @media(max-width:760px){.main{grid-template-columns:1fr}}
+  .card{border:1px solid var(--line);background:var(--panel);border-radius:12px;
+    box-shadow:0 8px 22px rgba(0,0,0,.30);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .card h2{margin:0;padding:9px 12px;font-size:10.5px;letter-spacing:2px;text-transform:uppercase;
+    color:var(--dim);border-bottom:1px solid var(--line);background:#1a1a28;
+    display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .card h2 .pill{font-size:9.5px;color:var(--teal);border:1px solid #2c5c4f;background:rgba(62,240,192,.08);
+    padding:2px 7px;border-radius:999px;letter-spacing:1px}
+
+  /* LADDER */
+  .ladwrap{padding:10px 12px;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0}
+  .multi{display:flex;align-items:baseline;justify-content:center;gap:8px;
+    background:#15151f;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+  .multi .big{font-size:34px;font-weight:800;color:var(--teal);text-shadow:0 0 16px rgba(62,240,192,.45)}
+  .multi .x{font-size:15px;color:var(--dim)}
+  .multi .rng{margin-left:auto;font-size:11px;color:var(--dim);text-align:right;line-height:1.25}
+  .multi .rng b{color:var(--ink)}
+  .ladder{flex:1;min-height:96px;overflow:auto;display:flex;flex-direction:column-reverse;gap:4px;
+    padding:6px;background:#15151f;border:1px solid var(--line);border-radius:10px;scrollbar-width:thin}
+  .rung{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;
+    border:1px solid #26263a;background:#1c1c2b;font-size:12px;color:var(--dim);position:relative}
+  .rung .n{width:34px;color:var(--dim);font-variant-numeric:tabular-nums;font-size:11px}
+  .rung .bar{flex:1;height:8px;border-radius:6px;background:#222236;overflow:hidden}
+  .rung .bar > i{display:block;height:100%;background:linear-gradient(90deg,#3a3a55,#55557a)}
+  .rung .m{width:64px;text-align:right;font-variant-numeric:tabular-nums;font-size:11px}
+  .rung.passed{color:#b9b9d0;border-color:#2f4a5f}
+  .rung.passed .bar > i{background:linear-gradient(90deg,#1b6f5d,#3ef0c0)}
+  .rung.cur{color:#fff;border-color:var(--accent);background:#2a1c28;box-shadow:0 0 0 1px var(--accent), 0 0 16px rgba(255,62,110,.25)}
+  .rung.cur .bar > i{background:linear-gradient(90deg,#ff3e6e,#ffcf4d)}
+  .rung.cur .you{position:absolute;right:8px;top:-9px;font-size:10px;color:var(--accent);font-weight:700;letter-spacing:1px}
+  .rung.cap{border-color:var(--gold);}
+  .rung.cap .lk{color:var(--gold);font-size:11px}
+
+  /* odds readout */
+  .odds{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+  .stat{background:#15151f;border:1px solid var(--line);border-radius:9px;padding:7px 8px;text-align:center}
+  .stat .l{font-size:8.5px;letter-spacing:1.4px;color:var(--dim);text-transform:uppercase}
+  .stat .v{font-size:17px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
+  .stat.climb .v{color:var(--teal)} .stat.bank .v{color:var(--gold)} .stat.pen .v{color:var(--bad)}
+  .stat .v.warn{color:var(--bad)}
+  .climbbar{height:7px;border-radius:5px;background:#3a1c24;overflow:hidden;border:1px solid #4a2630}
+  .climbbar > i{display:block;height:100%;background:linear-gradient(90deg,#ff5a5a,#3ef0c0);transition:width .25s}
+
+  /* CONTRACT SCROLL */
+  .scrollwrap{padding:10px 12px;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0}
+  .scrollmeta{display:flex;gap:8px;font-size:11px;color:var(--dim);flex-wrap:wrap}
+  .scrollmeta .tag{border:1px solid var(--line);background:#15151f;border-radius:7px;padding:4px 8px}
+  .scrollmeta .tag b{color:var(--ink)}
+  .scrollmeta .tag.cap b{color:var(--gold)}
+  .terms{flex:1;min-height:90px;overflow:auto;display:flex;flex-direction:column;gap:6px;
+    padding:8px;background:
+      repeating-linear-gradient(180deg,#1a1712 0,#1a1712 27px,#181610 27px,#181610 28px);
+    border:1px solid #4a3a1c;border-radius:10px;scrollbar-width:thin;
+    box-shadow:inset 0 0 28px rgba(0,0,0,.5)}
+  .term{display:flex;gap:9px;align-items:flex-start;padding:7px 9px;border-radius:8px;
+    border:1px solid #4a3a1c;background:linear-gradient(180deg,#241f14,#1d190f);
+    color:#e9dcc0;font-size:12px;position:relative;animation:ink .45s ease}
+  @keyframes ink{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+  .term .seal{font-size:16px;line-height:1.1;filter:saturate(1.2)}
+  .term .body{flex:1}
+  .term .body .t{font-weight:700;color:#fff5e0;letter-spacing:.3px}
+  .term .body .d{color:#cbb792;font-size:11px;margin-top:1px;line-height:1.25}
+  .term.good{border-color:#2c5c4f;background:linear-gradient(180deg,#13241f,#0f1d18)}
+  .term.good .t{color:#bff7e6}
+  .term.flip{border-color:var(--gold);background:linear-gradient(180deg,#2a230f,#211a09);
+    box-shadow:0 0 0 1px var(--gold) inset}
+  .term .strike{margin-left:auto;border:1px solid #6a2a3a;background:rgba(255,62,110,.10);
+    color:#ffb3c4;font-size:10px;border-radius:6px;padding:3px 7px;cursor:pointer;white-space:nowrap;
+    align-self:center}
+  .term .strike:hover{background:rgba(255,62,110,.22);color:#fff}
+  .term .strike:disabled{opacity:.4;cursor:not-allowed}
+  .term.struck{animation:strikeout .4s forwards}
+  @keyframes strikeout{to{opacity:0;transform:translateX(40px) rotate(2deg);height:0;padding:0;margin:0;border:0}}
+  .empty{color:#7a6f55;font-size:12px;text-align:center;padding:14px 6px;font-style:italic}
+  .term .crossbar{display:none}
+  .term.flip .seal{}
+
+  /* buttons */
+  .controls{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+  .betrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+    background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 12px}
+  .betrow .lab{font-size:10px;letter-spacing:1.5px;color:var(--dim);text-transform:uppercase}
+  .chip{border:1px solid var(--line);background:#15151f;color:var(--ink);border-radius:8px;
+    padding:6px 11px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;min-width:48px}
+  .chip:hover{border-color:var(--teal);color:var(--teal)}
+  .chip.sel{background:rgba(62,240,192,.14);border-color:var(--teal);color:var(--teal)}
+  .stakeval{font-size:18px;font-weight:800;color:var(--gold);font-variant-numeric:tabular-nums;margin-left:2px}
+  .spacer{flex:1}
+  .small{font-size:10px;color:var(--dim)}
+
+  .acts{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
+  @media(max-width:520px){.acts{grid-template-columns:1fr 1fr}}
+  button.act{font-family:inherit;cursor:pointer;border-radius:11px;padding:13px 10px;font-weight:800;
+    font-size:15px;letter-spacing:1px;border:1px solid #000;color:#13131c;transition:transform .05s, filter .15s;
+    text-transform:uppercase;position:relative}
+  button.act:active{transform:translateY(1px)}
+  button.act:disabled{filter:grayscale(.7) brightness(.6);cursor:not-allowed}
+  .sign{background:linear-gradient(180deg,#ff6a90,#ff3e6e);box-shadow:0 0 18px rgba(255,62,110,.45)}
+  .sign .hint{display:block;font-size:9px;font-weight:700;letter-spacing:.5px;opacity:.85;margin-top:1px}
+  .bank{background:linear-gradient(180deg,#ffd96a,#ffcf4d);box-shadow:0 0 16px rgba(255,207,77,.4)}
+  .bank .hint{display:block;font-size:9px;font-weight:700;letter-spacing:.5px;opacity:.8;margin-top:1px}
+  .strikeb{background:linear-gradient(180deg,#5ef7d8,#3ef0c0);box-shadow:0 0 16px rgba(62,240,192,.35)}
+  .strikeb .hint{display:block;font-size:9px;font-weight:700;letter-spacing:.5px;opacity:.8;margin-top:1px}
+
+  .util{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button.util{font-family:inherit;cursor:pointer;border-radius:9px;padding:8px 12px;font-weight:700;
+    font-size:12px;border:1px solid var(--line);background:#15151f;color:var(--ink)}
+  button.util:hover{border-color:var(--ink)}
+  button.test{border-color:#7a5a1c;color:var(--gold);background:rgba(255,207,77,.08)}
+  button.test:hover{background:rgba(255,207,77,.18)}
+
+  /* message log */
+  .log{margin-top:10px;min-height:22px;border:1px solid var(--line);background:#15151f;border-radius:9px;
+    padding:8px 12px;font-size:12.5px;color:var(--ink);display:flex;align-items:center;gap:8px;line-height:1.3}
+  .log .ic{font-size:14px}
+  .log.win{border-color:var(--gold);color:var(--gold);box-shadow:0 0 14px rgba(255,207,77,.18)}
+  .log.bust{border-color:var(--bad);color:#ffb0b0;box-shadow:0 0 14px rgba(255,90,90,.18)}
+  .log.info{border-color:var(--teal)}
+
+  /* overlay */
+  .ov{position:fixed;inset:0;background:rgba(8,8,14,.78);display:none;align-items:center;justify-content:center;
+    z-index:40;padding:18px;backdrop-filter:blur(2px)}
+  .ov.on{display:flex}
+  .ovcard{width:100%;max-width:440px;border:1px solid var(--gold);border-radius:16px;
+    background:linear-gradient(180deg,#241f12,#1a1712);box-shadow:0 0 40px rgba(255,207,77,.35);
+    padding:20px;text-align:center;animation:pop .35s ease}
+  @keyframes pop{from{transform:scale(.9);opacity:0}to{transform:scale(1);opacity:1}}
+  .ovcard.bustcard{border-color:var(--bad);background:linear-gradient(180deg,#2a1414,#1a0f0f);box-shadow:0 0 40px rgba(255,90,90,.3)}
+  .ovcard h3{margin:0 0 4px;font-size:22px;color:var(--gold);letter-spacing:1px;text-shadow:0 0 14px rgba(255,207,77,.5)}
+  .ovcard.bustcard h3{color:var(--bad);text-shadow:0 0 14px rgba(255,90,90,.5)}
+  .ovcard p{margin:6px 0;font-size:13px;color:#e8e0c8;line-height:1.4}
+  .ovcard .num{font-size:30px;font-weight:800;color:#fff;margin:8px 0}
+  .ovcard .row{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+  .ovcard button{font-family:inherit;cursor:pointer;border-radius:10px;padding:11px 18px;font-weight:800;
+    font-size:14px;border:1px solid #000;color:#13131c;background:linear-gradient(180deg,#ffd96a,#ffcf4d)}
+  .ovcard button.ghost{background:#15151f;color:var(--ink);border:1px solid var(--line)}
+  .buyrun{display:flex;gap:6px;justify-content:center;margin:10px 0;flex-wrap:wrap}
+  .buydot{width:26px;height:26px;border-radius:7px;border:1px solid #6a5a2c;background:#1d190f;
+    display:flex;align-items:center;justify-content:center;font-size:13px;color:#7a6f55}
+  .buydot.done{background:linear-gradient(180deg,#3ef0c0,#1b6f5d);color:#06120e;border-color:var(--teal)}
+  .buydot.now{border-color:var(--gold);box-shadow:0 0 10px rgba(255,207,77,.5)}
+
+  /* buyout banner in main */
+  .buyband{display:none;align-items:center;gap:10px;margin-top:10px;padding:9px 12px;border-radius:10px;
+    border:1px solid var(--gold);background:linear-gradient(90deg,rgba(255,207,77,.14),rgba(62,240,192,.08));
+    font-size:12.5px;color:var(--gold);font-weight:700;letter-spacing:.5px}
+  .buyband.on{display:flex}
+  .buyband .dots{display:flex;gap:5px;margin-left:auto}
+  .buyband .d{width:14px;height:14px;border-radius:4px;border:1px solid #6a5a2c;background:#1d190f}
+  .buyband .d.done{background:var(--teal);border-color:var(--teal)}
+  .buyband .d.now{border-color:#fff;box-shadow:0 0 8px var(--gold)}
+
+  .footnote{margin-top:8px;font-size:10px;color:#5a5a72;text-align:center;line-height:1.4}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="title">
+      <span class="name">THE LONG ODDS</span>
+      <span class="sub">Loan-Shark Contract Desk · Stn. 14</span>
+    </div>
+    <div class="credbox">
+      <div class="lab">Credits</div>
+      <div class="val" id="cred">1000</div>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- LEFT: LADDER -->
+    <section class="card">
+      <h2>The Ladder <span class="pill" id="rungPill">Rung 1</span></h2>
+      <div class="ladwrap">
+        <div class="multi">
+          <span class="big" id="multi">1.00</span><span class="x">x</span>
+          <div class="rng">live prize<br><b id="liveprize">0</b> cr</div>
+        </div>
+        <div class="ladder" id="ladder"></div>
+        <div class="odds">
+          <div class="stat climb">
+            <div class="l">Climb Odds</div>
+            <div class="v" id="oClimb">75%</div>
+          </div>
+          <div class="stat bank">
+            <div class="l">Bank Slice</div>
+            <div class="v" id="oBank">100%</div>
+          </div>
+          <div class="stat pen">
+            <div class="l">Bust Cost</div>
+            <div class="v" id="oPen">ALL</div>
+          </div>
+        </div>
+        <div class="climbbar"><i id="climbFill" style="width:75%"></i></div>
+      </div>
+    </section>
+
+    <!-- RIGHT: CONTRACT SCROLL -->
+    <section class="card">
+      <h2>Contract Scroll <span class="pill" id="termCount">0 / 6 terms</span></h2>
+      <div class="scrollwrap">
+        <div class="scrollmeta">
+          <div class="tag">Next step <b id="mStep">+45%</b></div>
+          <div class="tag">Strike cost <b id="mStrike">20% of prize</b></div>
+          <div class="tag cap">Term Cap <b id="mCap">6 → BUYOUT</b></div>
+        </div>
+        <div class="terms" id="terms">
+          <div class="empty">No terms inked. Sign a rung to draw your first contract clause.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="buyband" id="buyband">
+    <span id="buybandTxt">BUYOUT ACTIVE · the contract works for you now</span>
+    <div class="dots" id="buybandDots"></div>
+  </div>
+
+  <div class="controls">
+    <div class="betrow">
+      <span class="lab">Stake</span>
+      <button class="chip" data-bet="10">10</button>
+      <button class="chip sel" data-bet="25">25</button>
+      <button class="chip" data-bet="50">50</button>
+      <button class="chip" data-bet="100">100</button>
+      <span class="stakeval" id="stakeShow">25</span>
+      <span class="spacer"></span>
+      <span class="small" id="betLock"></span>
+    </div>
+
+    <div class="acts">
+      <button class="act sign" id="btnSign">Sign<span class="hint" id="signHint">draw a term · climb rung</span></button>
+      <button class="act strikeb" id="btnStrike">Strike<span class="hint" id="strikeHint">delete a term</span></button>
+      <button class="act bank" id="btnBank">Bank<span class="hint" id="bankHint">cash out</span></button>
+    </div>
+
+    <div class="util">
+      <button class="util test" id="btnTest">⚡ TEST FEATURE</button>
+      <button class="util" id="btnReset">Reset</button>
+      <span class="small">Sign stacks a clause, then runs the climb. Strike a clause to buy back your odds.</span>
+    </div>
+  </div>
+
+  <div class="log info" id="log"><span class="ic">📜</span><span id="logTxt">Insert a stake and SIGN to begin. Rung 1 · 1.00x · base odds ~75%.</span></div>
+
+  <div class="footnote">Prototype · test build triggers BUYOUT at a low Term Cap and bends odds for visibility. Not balanced for real RTP.</div>
+</div>
+
+<!-- OVERLAY -->
+<div class="ov" id="ov">
+  <div class="ovcard" id="ovcard">
+    <h3 id="ovTitle">BUYOUT</h3>
+    <div id="ovBody"></div>
+    <div class="row" id="ovRow"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- config ----------
+  var START_CREDITS = 1000;
+  var BASE_CLIMB = 0.75;       // base chance to hold a rung
+  var BASE_STEP  = 0.45;       // base multiplier growth per rung (×(1+step))
+  var TERM_CAP   = 6;          // surviving with this many terms => BUYOUT (kept low for testing)
+  var BUYOUT_CLIMBS = 5;       // guaranteed climbs in buyout
+  var STRIKE_FRAC = 0.20;      // pay 20% of live multiplier to strike a term
+  var MIN_CLIMB = 0.06, MAX_CLIMB = 0.97;
+
+  // ---------- state ----------
+  var S = null;
+  function freshState(){
+    return {
+      credits: START_CREDITS,
+      stake: 25,
+      inRound: false,
+      rung: 1,
+      multi: 1.00,
+      terms: [],          // active contract terms
+      buyout: false,
+      buyLeft: 0,
+      busy: false,        // animation lock
+      ended: false
+    };
+  }
+
+  // ---------- term definitions ----------
+  // each term carries flat/relative modifiers; effects recompute live.
+  // fields: id,label,desc,good(bool),
+  //   climbDelta (added to climb prob), stepDelta (added to step frac),
+  //   bankMul (multiply bank fraction), penDrop (if set, bust => drop N rungs instead of wipe)
+  var TERM_POOL = [
+    {key:"sweeten",  label:"Sweetened Terms",   desc:"+18% to each rung's payout, but +9% bust chance.",
+       climbDelta:-0.09, stepDelta:+0.18, bankMul:1, good:false, seal:"💰"},
+    {key:"escal",    label:"Escalator Clause",  desc:"+30% payout per rung. The desk wants you greedy. +13% bust.",
+       climbDelta:-0.13, stepDelta:+0.30, bankMul:1, good:false, seal:"📈"},
+    {key:"garnish",  label:"Garnishment",       desc:"Bank slice cut to 60% of your prize.",
+       climbDelta:0, stepDelta:0, bankMul:0.60, good:false, seal:"✂️"},
+    {key:"lien",     label:"Lien on Cash-Out",  desc:"Bank slice halved. You climb, but you can't fully leave.",
+       climbDelta:0, stepDelta:0, bankMul:0.50, good:false, seal:"🔒"},
+    {key:"tighten",  label:"Tightened Odds",    desc:"-11% climb chance. The contract gets nervous near the top.",
+       climbDelta:-0.11, stepDelta:0, bankMul:1, good:false, seal:"⚠️"},
+    {key:"penalty",  label:"Penalty Interest",  desc:"-7% climb chance, +10% payout. Risk for reward.",
+       climbDelta:-0.07, stepDelta:+0.10, bankMul:1, good:false, seal:"🧾"},
+    {key:"forfeit",  label:"Forfeiture Rider",  desc:"Bank slice to 70%, and +6% payout to bait you higher.",
+       climbDelta:0, stepDelta:+0.06, bankMul:0.70, good:false, seal:"🗂️"},
+    // softeners / favorable draws (rarer):
+    {key:"clemency", label:"Clemency Clause",   desc:"A bust now only drops you 2 rungs instead of wiping the stack.",
+       climbDelta:0, stepDelta:0, bankMul:1, good:true, penDrop:2, seal:"🕊️"},
+    {key:"grace",    label:"Grace Period",      desc:"+8% climb chance back. A rare friendly clause.",
+       climbDelta:+0.08, stepDelta:0, bankMul:1, good:true, seal:"☘️"}
+  ];
+  // weighted draw: hostile clauses far more common (it's a loan shark)
+  function drawTerm(){
+    var bad = TERM_POOL.filter(function(t){return !t.good;});
+    var good = TERM_POOL.filter(function(t){return t.good;});
+    // ~22% chance to draw a favorable clause
+    var pool = (Math.random() < 0.22) ? good : bad;
+    var t = pool[Math.floor(Math.random()*pool.length)];
+    // clone so repeats are independent
+    return JSON.parse(JSON.stringify(t));
+  }
+
+  // ---------- computed contract math ----------
+  function calcClimb(){
+    var p = BASE_CLIMB;
+    for(var i=0;i<S.terms.length;i++) p += (S.terms[i].climbDelta||0);
+    if(p<MIN_CLIMB)p=MIN_CLIMB; if(p>MAX_CLIMB)p=MAX_CLIMB;
+    return p;
+  }
+  function calcStep(){
+    var st = BASE_STEP;
+    for(var i=0;i<S.terms.length;i++) st += (S.terms[i].stepDelta||0);
+    if(st<0.02)st=0.02;
+    return st;
+  }
+  function calcBankFrac(){
+    var f = 1.0;
+    for(var i=0;i<S.terms.length;i++) f *= (S.terms[i].bankMul!=null?S.terms[i].bankMul:1);
+    if(f<0.05)f=0.05;
+    return f;
+  }
+  // bust penalty: smallest penDrop among terms wins (most merciful active softener); else full wipe
+  function calcPenaltyDrop(){
+    var best = null;
+    for(var i=0;i<S.terms.length;i++){
+      var d=S.terms[i].penDrop;
+      if(d!=null){ if(best==null||d<best) best=d; }
+    }
+    return best; // null => full wipe
+  }
+  function strikeCostMulti(){ return S.multi * STRIKE_FRAC; }     // in multiplier units
+  function strikeCostCredits(){ return strikeCostMulti() * S.stake; }
+  function livePrizeCredits(){ return Math.floor(S.multi * S.stake); }
+  function bankPayout(){ return Math.floor(S.multi * calcBankFrac() * S.stake); }
+
+  // ---------- dom ----------
+  var $ = function(id){return document.getElementById(id);};
+  var el = {
+    cred:$("cred"), multi:$("multi"), liveprize:$("liveprize"), ladder:$("ladder"),
+    rungPill:$("rungPill"), termCount:$("termCount"), terms:$("terms"),
+    oClimb:$("oClimb"), oBank:$("oBank"), oPen:$("oPen"), climbFill:$("climbFill"),
+    mStep:$("mStep"), mStrike:$("mStrike"), mCap:$("mCap"),
+    stakeShow:$("stakeShow"), betLock:$("betLock"),
+    btnSign:$("btnSign"), btnStrike:$("btnStrike"), btnBank:$("btnBank"),
+    btnTest:$("btnTest"), btnReset:$("btnReset"),
+    signHint:$("signHint"), strikeHint:$("strikeHint"), bankHint:$("bankHint"),
+    log:$("log"), logTxt:$("logTxt"),
+    buyband:$("buyband"), buybandTxt:$("buybandTxt"), buybandDots:$("buybandDots"),
+    ov:$("ov"), ovcard:$("ovcard"), ovTitle:$("ovTitle"), ovBody:$("ovBody"), ovRow:$("ovRow")
+  };
+
+  // ---------- log ----------
+  function log(txt, kind, ic){
+    el.logTxt.textContent = txt;
+    el.log.className = "log " + (kind||"info");
+    el.log.firstElementChild.textContent = ic || (kind==="win"?"💵":kind==="bust"?"💥":"📜");
+  }
+
+  // ---------- rendering ----------
+  function pct(x){ return Math.round(x*100) + "%"; }
+
+  function renderCredits(flash){
+    el.cred.textContent = Math.floor(S.credits);
+    if(flash){ el.cred.classList.remove("flash"); void el.cred.offsetWidth; el.cred.classList.add("flash"); }
+  }
+
+  function renderLadder(){
+    // show rungs around current; current rung index = S.rung (1-based)
+    var topShown = Math.max(S.rung + 3, 8);
+    var html = "";
+    for(var r=1; r<=topShown; r++){
+      var cls = "rung";
+      if(r < S.rung) cls += " passed";
+      if(r === S.rung) cls += " cur";
+      if(r === TERM_CAP+1) cls += " cap"; // cosmetic marker near cap
+      // multiplier projection for display (approx, using current step for future)
+      var mAt;
+      if(r < S.rung){
+        mAt = approxMultiAt(r);
+      } else if(r === S.rung){
+        mAt = S.multi;
+      } else {
+        mAt = S.multi * Math.pow(1+calcStep(), r - S.rung);
+      }
+      var widthPct = Math.min(100, (r/topShown)*100);
+      var capLk = (r===TERM_CAP+1) ? '<span class="lk">⚑ buyout zone</span>' : '';
+      var youTag = (r===S.rung) ? '<span class="you">▸ YOU</span>' : '';
+      html += '<div class="'+cls+'">'
+            + '<span class="n">R'+r+'</span>'
+            + '<span class="bar"><i style="width:'+widthPct+'%"></i></span>'
+            + '<span class="m">'+mAt.toFixed(2)+'x</span>'
+            + capLk + youTag
+            + '</div>';
+    }
+    el.ladder.innerHTML = html;
+  }
+  // rough reconstruction of past multipliers for display only
+  function approxMultiAt(r){
+    // we don't store history; approximate down from current using current step
+    var m = S.multi;
+    for(var k=S.rung; k>r; k--){ m = m/(1+calcStep()); }
+    return Math.max(1, m);
+  }
+
+  function renderTerms(){
+    if(S.terms.length===0){
+      el.terms.innerHTML = '<div class="empty">No terms inked. Sign a rung to draw your first contract clause.</div>';
+      return;
+    }
+    var html = "";
+    for(var i=0;i<S.terms.length;i++){
+      var t = S.terms[i];
+      var flip = S.buyout ? " flip" : (t.good ? " good" : "");
+      var cost = strikeCostCredits();
+      var canStrike = (!S.buyout && S.inRound && !S.busy && S.credits + livePrizeCredits() >= 0);
+      // strike button (only meaningful out of buyout)
+      var sBtn = S.buyout
+        ? '<span class="strike" style="opacity:.5;cursor:default">flipped ↑</span>'
+        : '<button class="strike" data-strike="'+i+'" '+(canStrike?'':'disabled')+'>STRIKE −'+Math.ceil(cost)+'</button>';
+      var dsc = S.buyout ? buyoutDesc(t) : t.desc;
+      html += '<div class="term'+flip+'" data-idx="'+i+'">'
+            + '<span class="seal">'+(S.buyout?"⭐":t.seal)+'</span>'
+            + '<div class="body"><div class="t">'+t.label+'</div><div class="d">'+dsc+'</div></div>'
+            + sBtn
+            + '</div>';
+    }
+    el.terms.innerHTML = html;
+    // wire strike buttons
+    var btns = el.terms.querySelectorAll("button[data-strike]");
+    for(var b=0;b<btns.length;b++){
+      btns[b].addEventListener("click", onStrikeClick);
+    }
+  }
+  function buyoutDesc(t){
+    if(t.bankMul!=null && t.bankMul<1) return "FLIPPED → bank slice restored & boosted.";
+    if((t.stepDelta||0)>0) return "FLIPPED → payout boost kept, penalty removed.";
+    if((t.climbDelta||0)<0) return "FLIPPED → odds penalty removed.";
+    if(t.penDrop!=null) return "FLIPPED → already in your favor.";
+    return "FLIPPED in your favor.";
+  }
+
+  function renderStats(){
+    var climb = calcClimb();
+    var bank = calcBankFrac();
+    var drop = calcPenaltyDrop();
+    if(S.buyout){
+      el.oClimb.textContent = "100%"; el.oClimb.parentElement.querySelector('.v').classList.remove('warn');
+      el.oBank.textContent = pct(buyoutBankFrac());
+      el.oPen.textContent = "OFF"; el.oPen.classList.remove("warn");
+      el.climbFill.style.width = "100%";
+    } else {
+      el.oClimb.textContent = pct(climb);
+      el.climbFill.style.width = Math.round(climb*100) + "%";
+      var be = el.oBank; be.textContent = pct(bank);
+      be.classList.toggle("warn", bank < 0.75);
+      if(drop==null){ el.oPen.textContent = "ALL"; el.oPen.classList.add("warn"); }
+      else { el.oPen.textContent = "−"+drop+" rung"+(drop>1?"s":""); el.oPen.classList.remove("warn"); }
+    }
+  }
+
+  function renderMeta(){
+    el.mStep.textContent = "+"+Math.round(calcStep()*100)+"%";
+    el.mStrike.textContent = Math.round(STRIKE_FRAC*100)+"% of prize";
+    el.mCap.textContent = TERM_CAP + " → BUYOUT";
+    el.termCount.textContent = S.terms.length + " / " + TERM_CAP + " terms";
+    el.rungPill.textContent = "Rung " + S.rung;
+  }
+
+  function renderButtons(){
+    var canAct = S.inRound && !S.busy && !S.buyout;
+    el.btnSign.disabled = !( !S.busy && !S.buyout && (S.inRound || S.credits >= S.stake) );
+    el.btnStrike.disabled = !( canAct && S.terms.length>0 && S.credits + livePrizeCredits() > strikeCostCredits()-1 );
+    el.btnBank.disabled = !( canAct && S.inRound && S.multi > 1.0001 );
+
+    // hints
+    if(!S.inRound){
+      el.signHint.textContent = "stake "+S.stake+" · begin";
+    } else {
+      el.signHint.textContent = "draw clause · "+pct(calcClimb())+" climb";
+    }
+    el.bankHint.textContent = S.inRound ? ("take "+bankPayout()+" cr") : "cash out";
+    el.strikeHint.textContent = S.terms.length? ("−"+Math.ceil(strikeCostCredits())+" cr") : "no terms";
+
+    el.btnTest.disabled = S.busy || S.buyout;
+    // bet chips disabled mid-round
+    var chips = document.querySelectorAll(".chip");
+    for(var i=0;i<chips.length;i++) chips[i].disabled = S.inRound;
+    el.betLock.textContent = S.inRound ? "stake locked this contract" : "";
+  }
+
+  function renderAll(flashCred){
+    el.multi.textContent = S.multi.toFixed(2);
+    el.liveprize.textContent = livePrizeCredits();
+    el.stakeShow.textContent = S.stake;
+    renderCredits(flashCred);
+    renderLadder();
+    renderTerms();
+    renderStats();
+    renderMeta();
+    renderButtons();
+    renderBuyband();
+  }
+
+  function renderBuyband(){
+    if(!S.buyout){ el.buyband.classList.remove("on"); return; }
+    el.buyband.classList.add("on");
+    var done = BUYOUT_CLIMBS - S.buyLeft;
+    var dh = "";
+    for(var i=0;i<BUYOUT_CLIMBS;i++){
+      var c = "d";
+      if(i<done) c+=" done"; else if(i===done) c+=" now";
+      dh += '<span class="'+c+'"></span>';
+    }
+    el.buybandDots.innerHTML = dh;
+    el.buybandTxt.textContent = "BUYOUT · "+S.buyLeft+" guaranteed climb"+(S.buyLeft===1?"":"s")+" left";
+  }
+
+  // ---------- actions ----------
+  function setBet(v){
+    if(S.inRound) return;
+    S.stake = v;
+    var chips = document.querySelectorAll(".chip");
+    for(var i=0;i<chips.length;i++) chips[i].classList.toggle("sel", +chips[i].dataset.bet===v);
+    renderAll();
+  }
+
+  function beginRoundIfNeeded(){
+    if(S.inRound) return true;
+    if(S.credits < S.stake){
+      log("Not enough credits to put up the stake. Reset to refill.", "bust", "⛔");
+      showReset();
+      return false;
+    }
+    S.credits -= S.stake;          // stake is taken on first sign
+    S.inRound = true;
+    S.rung = 1;
+    S.multi = 1.00;
+    S.terms = [];
+    S.buyout = false;
+    S.ended = false;
+    renderCredits(true);
+    return true;
+  }
+
+  // SIGN: stack a term, then resolve climb
+  function onSign(){
+    if(S.busy || S.buyout) return;
+    if(!beginRoundIfNeeded()) return;
+
+    S.busy = true; renderButtons();
+
+    // 1) draw + ink a new term
+    var t = drawTerm();
+    S.terms.push(t);
+    renderMeta(); renderTerms(); renderStats(); renderLadder();
+    log("Clause inked: "+t.label+" — "+t.desc, t.good?"info":"bust", t.seal);
+
+    // check term cap -> buyout (the surviving-to-cap trigger; signing the cap clause flips it)
+    if(S.terms.length >= TERM_CAP){
+      setTimeout(function(){ triggerBuyout(false); }, 650);
+      return;
+    }
+
+    // 2) resolve the climb under updated rules
+    var climb = calcClimb();
+    setTimeout(function(){ resolveClimb(climb); }, 560);
+  }
+
+  function resolveClimb(climb){
+    var roll = Math.random();
+    if(roll < climb){
+      // HOLD -> climb
+      var step = calcStep();
+      S.rung += 1;
+      S.multi = S.multi * (1 + step);
+      log("HELD. Climbed to rung "+S.rung+" — prize now "+S.multi.toFixed(2)+"x ("+livePrizeCredits()+" cr).", "win", "⬆️");
+      S.busy = false;
+      renderAll();
+    } else {
+      // BUST -> apply penalty
+      var drop = calcPenaltyDrop();
+      if(drop==null){
+        // full wipe
+        log("BUST. The contract calls in the whole stake.", "bust", "💥");
+        S.busy = false;
+        finishRound(0, true);
+      } else {
+        // soft bust: drop rungs, scale multiplier down, keep round alive
+        var newRung = Math.max(1, S.rung - drop);
+        // reduce multiplier proportionally to rungs lost (using current step)
+        var lost = S.rung - newRung;
+        var m = S.multi;
+        for(var k=0;k<lost;k++) m = m/(1+calcStep());
+        S.rung = newRung;
+        S.multi = Math.max(1.0, m);
+        log("BUST — but a softener catches you. Dropped "+lost+" rung"+(lost>1?"s":"")+" to rung "+S.rung+" ("+S.multi.toFixed(2)+"x). Still in.", "bust", "🕊️");
+        S.busy = false;
+        renderAll();
+      }
+    }
+  }
+
+  // STRIKE a term
+  function onStrikeClick(e){
+    if(S.busy || S.buyout || !S.inRound) return;
+    var idx = +e.currentTarget.dataset.strike;
+    if(isNaN(idx) || idx<0 || idx>=S.terms.length) return;
+    var cost = Math.ceil(strikeCostCredits());
+    // pay: from live multiplier — implemented as credits cost (prize-denominated)
+    if(S.credits + livePrizeCredits() < cost){
+      log("Can't cover the renegotiation fee.", "bust", "⛔");
+      return;
+    }
+    S.busy = true;
+    var t = S.terms[idx];
+    // pay the fee: reduce live multiplier by STRIKE_FRAC (paid from the prize), floor at 1.0
+    S.multi = Math.max(1.0, S.multi - strikeCostMulti());
+    // animate strikeout
+    var node = el.terms.querySelector('.term[data-idx="'+idx+'"]');
+    if(node){ node.classList.add("struck"); }
+    log("Renegotiated. Struck '"+t.label+"' for "+cost+" cr of prize. Odds pulled back toward normal.", "info", "✒️");
+    setTimeout(function(){
+      S.terms.splice(idx,1);
+      S.busy = false;
+      renderAll();
+    }, 380);
+  }
+
+  // BANK
+  function onBank(){
+    if(S.busy || !S.inRound || S.buyout) return;
+    if(S.multi <= 1.0001){
+      log("Nothing to bank yet — climb at least one rung first.", "info");
+      return;
+    }
+    var payout = bankPayout();
+    finishRound(payout, false);
+  }
+
+  // finish a normal round (win=banked, or bust=0)
+  function finishRound(payout, busted){
+    S.credits += payout;
+    S.inRound = false;
+    S.ended = true;
+    S.buyout = false;
+    if(busted){
+      log("Stake lost. SIGN again to put up a fresh "+S.stake+".", "bust", "💥");
+    } else {
+      var frac = calcBankFrac();
+      log("BANKED "+payout+" cr ("+S.multi.toFixed(2)+"x × "+pct(frac)+" slice). Ticket cashed.", "win", "💵");
+    }
+    renderAll(true);
+    if(S.credits < S.stake && S.credits < 10){
+      showReset();
+    }
+  }
+
+  // ---------- BUYOUT feature ----------
+  function buyoutBankFrac(){
+    // generous: restore all garnishments and add a bonus
+    return Math.min(2.0, 1.0 + 0.15*S.terms.length); // up to 2x slice
+  }
+  function buyoutStep(){
+    // every payout-boost term kept + all bust off; inflate the step
+    var st = calcStep() + 0.20; // base bonus
+    // hostile climb penalties are removed; payout sweeteners remain and get a kicker
+    return st + 0.05*S.terms.length;
+  }
+
+  function triggerBuyout(fromTest){
+    S.busy = true;
+    S.buyout = true;
+    S.buyLeft = BUYOUT_CLIMBS;
+    if(fromTest && !S.inRound){
+      // ensure a round exists for the test button
+      if(S.credits < S.stake){ S.credits = Math.max(S.credits, S.stake); }
+      S.credits -= S.stake;
+      S.inRound = true;
+      S.rung = Math.max(S.rung, 3);
+      S.multi = Math.max(S.multi, 1.0 * Math.pow(1.45, 2)); // give a starting prize
+      // give a few hostile terms so the flip is visible
+      S.terms = [JSON.parse(JSON.stringify(TERM_POOL[1])), // escalator
+                 JSON.parse(JSON.stringify(TERM_POOL[3])), // lien
+                 JSON.parse(JSON.stringify(TERM_POOL[4]))];// tightened
+    }
+    renderAll();
+    showBuyoutIntro();
+  }
+
+  function showBuyoutIntro(){
+    el.ovcard.className = "ovcard";
+    el.ovTitle.textContent = "⚑ BUYOUT";
+    el.ovBody.innerHTML =
+      '<p>The contract hit its <b>Term Cap</b>. Every clause you signed just <b>flipped to your side</b>.</p>'
+      + '<p class="num">'+S.multi.toFixed(2)+'x</p>'
+      + '<p>Busting is <b>OFF</b>. You get <b>'+BUYOUT_CLIMBS+' guaranteed climbs</b> at an inflated step, then one generous BANK at <b>'+pct(buyoutBankFrac())+'</b> slice.</p>'
+      + '<div class="buyrun" id="introDots"></div>';
+    var dots="";
+    for(var i=0;i<BUYOUT_CLIMBS;i++) dots+='<span class="buydot'+(i===0?' now':'')+'">'+(i+1)+'</span>';
+    el.ovRow.innerHTML = '<button id="ovGo">Start the run ⚡</button>';
+    el.ov.classList.add("on");
+    var introDots = $("introDots"); if(introDots) introDots.innerHTML = dots;
+    $("ovGo").addEventListener("click", function(){
+      el.ov.classList.remove("on");
+      S.busy = false;
+      runBuyoutStep();
+    });
+  }
+
+  function runBuyoutStep(){
+    if(S.buyLeft <= 0){ endBuyout(); return; }
+    S.busy = true; renderButtons();
+    var step = buyoutStep();
+    S.rung += 1;
+    S.multi = S.multi * (1 + step);
+    S.buyLeft -= 1;
+    log("BUYOUT climb — guaranteed. Rung "+S.rung+", prize "+S.multi.toFixed(2)+"x ("+livePrizeCredits()+" cr). "+S.buyLeft+" left.", "win", "⚡");
+    renderAll();
+    if(S.buyLeft > 0){
+      setTimeout(runBuyoutStep, 620);
+    } else {
+      setTimeout(endBuyout, 720);
+    }
+  }
+
+  function endBuyout(){
+    var frac = buyoutBankFrac();
+    var payout = Math.floor(S.multi * frac * S.stake);
+    el.ovcard.className = "ovcard";
+    el.ovTitle.textContent = "💵 BUYOUT PAYOUT";
+    el.ovBody.innerHTML =
+      '<p>The run is done. Final prize <b>'+S.multi.toFixed(2)+'x</b> at a <b>'+pct(frac)+'</b> slice.</p>'
+      + '<p class="num">+'+payout+' cr</p>'
+      + '<p>The shark\'s own contract, turned against the house.</p>';
+    el.ovRow.innerHTML = '<button id="ovTake">Cash the ticket</button>';
+    el.ov.classList.add("on");
+    $("ovTake").addEventListener("click", function(){
+      el.ov.classList.remove("on");
+      S.credits += payout;
+      S.inRound = false; S.buyout = false; S.busy = false; S.ended = true;
+      S.buyLeft = 0;
+      log("BUYOUT banked: +"+payout+" cr. SIGN to start a new contract.", "win", "💵");
+      renderAll(true);
+      if(S.credits < S.stake && S.credits < 10) showReset();
+    });
+  }
+
+  // ---------- reset / game over ----------
+  function showReset(){
+    el.ovcard.className = "ovcard bustcard";
+    el.ovTitle.textContent = "OUT OF CREDIT";
+    el.ovBody.innerHTML = '<p>The desk has cleaned you out.</p><p class="num">'+Math.floor(S.credits)+' cr</p>'
+      + '<p>Reset the float to keep prototyping.</p>';
+    el.ovRow.innerHTML = '<button id="ovReset">Reset to '+START_CREDITS+'</button>';
+    el.ov.classList.add("on");
+    $("ovReset").addEventListener("click", function(){ el.ov.classList.remove("on"); doReset(); });
+  }
+
+  function doReset(){
+    var keepStake = S ? S.stake : 25;
+    S = freshState();
+    S.stake = keepStake;
+    el.ov.classList.remove("on");
+    setBet(S.stake);
+    log("Float reset to "+START_CREDITS+" cr. Insert a stake and SIGN.", "info", "📜");
+    renderAll(true);
+  }
+
+  // ---------- wire up ----------
+  function init(){
+    S = freshState();
+    // bet chips
+    var chips = document.querySelectorAll(".chip");
+    for(var i=0;i<chips.length;i++){
+      chips[i].addEventListener("click", function(){ setBet(+this.dataset.bet); });
+    }
+    el.btnSign.addEventListener("click", function(){ try{ onSign(); }catch(e){ recover(e); } });
+    el.btnStrike.addEventListener("click", function(){
+      // strike via main button: target the worst term (first hostile) for convenience
+      try{
+        if(S.busy||S.buyout||!S.inRound||S.terms.length===0) return;
+        var idx = 0;
+        for(var k=0;k<S.terms.length;k++){ if(!S.terms[k].good){ idx=k; break; } }
+        onStrikeClick({currentTarget:{dataset:{strike:idx}}});
+      }catch(e){ recover(e); }
+    });
+    el.btnBank.addEventListener("click", function(){ try{ onBank(); }catch(e){ recover(e); } });
+    el.btnTest.addEventListener("click", function(){ try{ triggerBuyout(true); }catch(e){ recover(e); } });
+    el.btnReset.addEventListener("click", function(){ try{ doReset(); }catch(e){ recover(e); } });
+
+    // keyboard
+    document.addEventListener("keydown", function(ev){
+      if(ev.target && /input|textarea/i.test(ev.target.tagName)) return;
+      var k = ev.key.toLowerCase();
+      if(k===" " || k==="enter"){ ev.preventDefault(); if(!el.btnSign.disabled) el.btnSign.click(); }
+      else if(k==="b"){ if(!el.btnBank.disabled) el.btnBank.click(); }
+      else if(k==="s"){ if(!el.btnStrike.disabled) el.btnStrike.click(); }
+      else if(k==="t"){ if(!el.btnTest.disabled) el.btnTest.click(); }
+    });
+
+    setBet(S.stake);
+    renderAll();
+  }
+
+  // crash guard: never leave a blank/broken screen
+  function recover(e){
+    try{
+      if(window.console&&console.error) console.error("Recovered:", e);
+      S.busy = false;
+      if(!S) S = freshState();
+      log("Hiccup at the desk — recovered. Carry on.", "info", "🛠️");
+      renderAll();
+    }catch(_){ /* last resort: nothing */ }
+  }
+
+  window.addEventListener("error", function(){ try{ recover("window"); }catch(_){} });
+
+  // boot
+  try{ init(); }catch(e){
+    document.body.innerHTML = '<div style="color:#e8e8f0;font-family:monospace;padding:24px">'
+      +'The Long Odds failed to start. <button onclick="location.reload()">Reload</button></div>';
+  }
+})();
+</script>
+</body>
+</html>

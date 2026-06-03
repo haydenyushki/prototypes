@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trellis</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #topbar{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #3ef0c0}
+  #title{font-weight:bold;font-size:18px;color:#3ef0c0;letter-spacing:1px}
+  #credits{font-size:16px;color:#ffcf4d}
+  #main{flex:1;display:flex;min-height:0;padding:8px;gap:10px;justify-content:center}
+  #gridwrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
+  #grid{display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(6,1fr);gap:4px;background:#101820;padding:6px;border-radius:8px;aspect-ratio:5/6;max-height:100%;max-width:100%}
+  .cell{background:#1a2028;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:clamp(13px,4vmin,30px);position:relative;cursor:pointer;transition:.15s;user-select:none}
+  .cell.vine{background:linear-gradient(135deg,#1a4a3a,#2a6a52);box-shadow:0 0 8px #3ef0c0}
+  .cell.tip{box-shadow:0 0 16px #3ef0c0,inset 0 0 8px #3ef0c0;outline:2px solid #3ef0c0}
+  .cell.root{background:#3a2515}
+  .cell.node{background:#3a2f10;box-shadow:0 0 8px #ffcf4d;animation:pulse 1.4s infinite}
+  .cell.node.targeted{outline:3px solid #ff3e6e;box-shadow:0 0 18px #ff3e6e}
+  .cell.gold{background:#5a4510;box-shadow:0 0 14px #ffcf4d;animation:pulse 1s infinite}
+  @keyframes pulse{50%{filter:brightness(1.4)}}
+  .nodeval{position:absolute;bottom:1px;font-size:9px;color:#ffcf4d;font-weight:bold}
+  .cell.win{animation:burst .4s}
+  @keyframes burst{0%{transform:scale(1)}50%{transform:scale(1.3);box-shadow:0 0 24px #ffcf4d}100%{transform:scale(1)}}
+  #side{width:130px;display:flex;flex-direction:column;gap:6px;font-size:12px}
+  #controls{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:6px}
+  button{background:#262636;color:#e8e8f0;border:1px solid #3a3a4e;border-radius:6px;padding:8px 12px;font-family:inherit;font-size:13px;cursor:pointer}
+  button:hover:not(:disabled){background:#33334a}
+  button:disabled{opacity:.35;cursor:default}
+  #spinbtn{background:#3ef0c0;color:#0a2a23;font-weight:bold;border:none}
+  #testbtn{background:#ff3e6e;color:#fff;font-weight:bold;border:none}
+  #msg{padding:6px 14px;background:#1e1e2e;border-top:1px solid #2a2a3e;font-size:13px;min-height:30px;text-align:center}
+  .infobox{background:#1e1e2e;border-radius:6px;padding:8px}
+  .canopy #grid{box-shadow:0 0 40px #ffcf4d}
+  #bet{display:flex;align-items:center;gap:4px;font-size:13px;justify-content:center}
+  #betval{color:#ffcf4d;min-width:28px;text-align:center}
+</style>
+</head>
+<body>
+<div id="topbar">
+  <div id="title">🌱 TRELLIS</div>
+  <div id="credits">CREDITS <span id="creditval">1000</span></div>
+</div>
+<div id="main">
+  <div id="gridwrap"><div id="grid"></div></div>
+  <div id="side">
+    <div class="infobox">VINE LENGTH<br><span id="vinelen" style="color:#3ef0c0;font-size:18px">1</span></div>
+    <div class="infobox">SPIN WIN<br><span id="spinwin" style="color:#ffcf4d;font-size:18px">0</span></div>
+    <div class="infobox">MODE<br>
+      <label><input type="radio" name="mode" value="ground" checked>Groundcover</label><br>
+      <label><input type="radio" name="mode" value="sky">Skyreach</label>
+    </div>
+    <div class="infobox" style="font-size:11px;color:#aaa">Click a glowing fruit NODE to target it. Matching leaf-tiles touching the vine TIP grow toward it.</div>
+  </div>
+</div>
+<div id="controls">
+  <div id="bet"><button id="betdown">-</button>BET<span id="betval">10</span><button id="betup">+</button></div>
+  <button id="spinbtn">SPIN</button>
+  <button id="testbtn">⚡ TEST FEATURE</button>
+  <button id="resetbtn">Reset</button>
+</div>
+<div id="msg">Pick a mode, target a fruit node, then SPIN to grow your vine toward it.</div>
+<script>
+(function(){
+  const COLS=5, ROWS=6;
+  const LEAF=['🍃','🌿','🍂','🌾']; const LCOL=['#3ef0c0','#5aff9a','#c8a878','#d4c060'];
+  const $=id=>document.getElementById(id);
+  const gridEl=$('grid');
+  // cell types: {t:'leaf',k:0} {t:'vine'} {t:'root'} {t:'node',val,gold} {t:'tip'}
+  let grid=[], tips=[], nodes=[], vineLen=1, credits=1000, bet=10, spinWin=0, target=null, busy=false, cells=[];
+
+  function setMsg(t){$('msg').textContent=t;}
+  function idx(r,c){return r*COLS+c;}
+
+  function buildDom(){
+    gridEl.innerHTML='';cells=[];
+    for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+      const d=document.createElement('div');d.className='cell';
+      d.onclick=()=>onCellClick(r,c);
+      gridEl.appendChild(d);cells.push(d);
+    }
+  }
+  buildDom();
+
+  function newBoard(){
+    const sky = document.querySelector('input[name=mode]:checked').value==='sky';
+    grid=[];for(let i=0;i<ROWS*COLS;i++)grid.push({t:'leaf',k:Math.floor(Math.random()*LEAF.length)});
+    // root at bottom center
+    const rootC=2;
+    grid[idx(ROWS-1,rootC)]={t:'root'};
+    tips=[{r:ROWS-1,c:rootC}];
+    grid[idx(ROWS-1,rootC)]={t:'vine',tip:true};
+    vineLen=1;
+    nodes=[];
+    // scatter nodes
+    if(sky){
+      // rich nodes high
+      spawnNode(1,1,180);spawnNode(1,3,200);spawnNode(2,2,140);
+    } else {
+      spawnNode(3,1,40);spawnNode(3,3,45);spawnNode(2,0,55);spawnNode(2,4,60);spawnNode(4,2,30);
+    }
+    target=null;
+  }
+
+  function spawnNode(r,c,val,gold){
+    if(grid[idx(r,c)] && grid[idx(r,c)].t==='vine')return;
+    grid[idx(r,c)]={t:'node',val,gold:!!gold};
+    nodes.push({r,c});
+  }
+
+  function render(){
+    for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+      const cell=cells[idx(r,c)], g=grid[idx(r,c)];
+      cell.className='cell';cell.innerHTML='';cell.style.color='';
+      if(g.t==='leaf'){cell.textContent=LEAF[g.k];cell.style.color=LCOL[g.k];}
+      else if(g.t==='vine'){cell.classList.add('vine');cell.textContent='🌿';if(g.tip)cell.classList.add('tip');}
+      else if(g.t==='node'){cell.classList.add(g.gold?'gold':'node');cell.textContent=g.gold?'🏆':'🍑';
+        const v=document.createElement('div');v.className='nodeval';v.textContent=g.val;cell.appendChild(v);
+        if(target&&target.r===r&&target.c===c)cell.classList.add('targeted');}
+    }
+    $('vinelen').textContent=vineLen;
+    $('spinwin').textContent=Math.floor(spinWin);
+    $('creditval').textContent=Math.floor(credits);
+  }
+
+  function onCellClick(r,c){
+    const g=grid[idx(r,c)];
+    if(g.t==='node'){target={r,c};render();setMsg('Targeting node ('+g.val+'). SPIN to grow toward it.');}
+  }
+
+  function neighbors(r,c){return [[r-1,c],[r+1,c],[r,c-1],[r,c+1]].filter(([nr,nc])=>nr>=0&&nr<ROWS&&nc>=0&&nc<COLS);}
+
+  // find a tip, check for adjacent matching leaf cluster, grow one step toward target
+  function growStep(){
+    if(tips.length===0)return false;
+    // determine direction toward target from nearest tip
+    let tgt = target;
+    if(!tgt){ // auto pick nearest node
+      if(nodes.length===0)return false;
+      tgt=nodes.reduce((best,n)=>{
+        const d=Math.abs(n.r-tips[0].r)+Math.abs(n.c-tips[0].c);
+        return (!best||d<best.d)?{...n,d}:best;
+      },null);
+    }
+    // for each tip, try to step toward tgt onto a leaf cell, requiring a matching cluster touching tip
+    let grew=false;
+    const newTips=[];
+    for(const tip of tips){
+      // candidate next cells: neighbors that move toward tgt
+      let cand=neighbors(tip.r,tip.c).filter(([nr,nc])=>grid[idx(nr,nc)].t==='leaf');
+      if(cand.length===0){newTips.push(tip);continue;}
+      // sort by distance to target
+      cand.sort((a,b)=>(Math.abs(a[0]-tgt.r)+Math.abs(a[1]-tgt.c))-(Math.abs(b[0]-tgt.r)+Math.abs(b[1]-tgt.c)));
+      // pick the best leaf; require a "cluster" — at least 2 more matching leaves nearby (else weaker step but allow)
+      const [nr,nc]=cand[0];
+      const k=grid[idx(nr,nc)].k;
+      // count matching cluster of that leaf adjacent to chosen cell
+      let cluster=1;
+      neighbors(nr,nc).forEach(([ar,ac])=>{if(grid[idx(ar,ac)].t==='leaf'&&grid[idx(ar,ac)].k===k)cluster++;});
+      // convert to vine
+      grid[idx(tip.r,tip.c)]={t:'vine'}; // tip becomes mid
+      grid[idx(nr,nc)]={t:'vine',tip:true};
+      vineLen++;grew=true;
+      spinWin+=Math.round(bet*0.3*cluster);
+      cells[idx(nr,nc)].classList.add('win');
+      let reached=false;
+      // check if reached a node (the cell adjacent that is target)
+      newTips.push({r:nr,c:nc});
+    }
+    tips=newTips;
+    // node reach check: any tip adjacent to / on a node? We treat nodes as separate cells; tip must move ONTO node.
+    return grew;
+  }
+
+  function checkNodeReach(){
+    // if a tip is adjacent to a node, consume it
+    let paid=false;
+    for(const tip of tips){
+      for(const [nr,nc] of neighbors(tip.r,tip.c)){
+        const g=grid[idx(nr,nc)];
+        if(g.t==='node'){
+          credits+=g.val;spinWin+=g.val;
+          cells[idx(nr,nc)].classList.add('win');
+          const wasGold=g.gold;
+          // burst: convert to vine, advance tip there
+          grid[idx(tip.r,tip.c)]={t:'vine'};
+          grid[idx(nr,nc)]={t:'vine',tip:true};
+          tip.r=nr;tip.c=nc;vineLen++;
+          nodes=nodes.filter(n=>!(n.r===nr&&n.c===nc));
+          setMsg('🍑 Node burst! +'+g.val+(wasGold?' (GOLD JACKPOT!)':'')+'. New nodes sprout higher.');
+          // spawn 1-2 new nodes higher
+          spawnHigherNodes();
+          if(target&&target.r===nr&&target.c===nc)target=null;
+          paid=true;
+        }
+      }
+    }
+    return paid;
+  }
+
+  function spawnHigherNodes(){
+    const sky=document.querySelector('input[name=mode]:checked').value==='sky';
+    const n=1+Math.floor(Math.random()*2);
+    let placed=0,tries=0;
+    while(placed<n && tries<40){
+      tries++;
+      const r=Math.floor(Math.random()*2); // top 2 rows
+      const c=Math.floor(Math.random()*COLS);
+      if(grid[idx(r,c)].t==='leaf'){
+        const gold = r===0 && Math.random()<0.3;
+        spawnNode(r,c, gold?500:(sky?120+Math.floor(Math.random()*120):40+Math.floor(Math.random()*40)), gold);
+        placed++;
+      }
+    }
+  }
+
+  function refillNonVine(){
+    for(let i=0;i<grid.length;i++){
+      if(grid[i].t==='leaf')grid[i]={t:'leaf',k:Math.floor(Math.random()*LEAF.length)};
+    }
+  }
+
+  function tipAtTop(){return tips.some(t=>t.r===0);}
+
+  function cascadeLoop(){
+    busy=true;
+    // clear win flashes
+    cells.forEach(c=>c.classList.remove('win'));
+    let grew=growStep();
+    checkNodeReach();
+    render();
+    if(tipAtTop()){
+      setTimeout(canopyBonus,500);return;
+    }
+    if(grew){
+      setTimeout(()=>{ refillNonVine(); cascadeLoop(); },420);
+    } else {
+      busy=false;
+      setMsg('Cascade settled (tip blocked). Won '+Math.floor(spinWin)+' this spin. SPIN again.');
+      $('spinbtn').disabled=false;
+      if(credits<bet)outCheck();
+    }
+  }
+
+  function canopyBonus(){
+    document.body.classList.add('canopy');
+    // every node touched re-pays * vine length. We approximate: harvest = vineLen * base * something + jackpot
+    const harvest = Math.round(vineLen * bet * 2.5 * (1+Math.random()));
+    const jackpot = Math.round(bet*50);
+    credits+=harvest+jackpot;spinWin+=harvest+jackpot;
+    render();
+    setMsg('🌳 CANOPY! Vine length '+vineLen+' fruits at once → +'+harvest+' harvest +'+jackpot+' top golden jackpot!');
+    setTimeout(()=>{document.body.classList.remove('canopy');busy=false;$('spinbtn').disabled=false;if(credits<bet)outCheck();},2200);
+  }
+
+  function spin(){
+    if(busy)return;
+    if(credits<bet){outCheck();return;}
+    credits-=bet;
+    // if no vine yet or board fresh, build
+    if(tips.length===0 || grid.length===0 || vineLen===0) newBoard();
+    spinWin=0;
+    $('spinbtn').disabled=true;
+    setMsg('Growing toward '+(target?'your target':'nearest node')+'...');
+    cascadeLoop();
+  }
+
+  function outCheck(){if(credits<bet){setMsg('Out of credits — press Reset.');$('spinbtn').disabled=true;}}
+
+  $('spinbtn').onclick=spin;
+  $('betup').onclick=()=>{bet=Math.min(100,bet+10);$('betval').textContent=bet;};
+  $('betdown').onclick=()=>{bet=Math.max(10,bet-10);$('betval').textContent=bet;};
+  $('resetbtn').onclick=()=>{credits=1000;spinWin=0;busy=false;newBoard();render();$('spinbtn').disabled=false;setMsg('Credits restored. Target a node and SPIN.');};
+  $('testbtn').onclick=()=>{
+    if(busy)return;
+    // build a near-top vine to force canopy quickly
+    newBoard();
+    // grow vine straight up column 2
+    for(let r=ROWS-1;r>=1;r--){grid[idx(r,2)]={t:'vine'};}
+    grid[idx(1,2)]={t:'vine',tip:true};
+    tips=[{r:1,c:2}];vineLen=ROWS;
+    // put a node above so reaching top is trivial
+    grid[idx(0,2)]={t:'leaf',k:0};grid[idx(0,1)]={t:'leaf',k:0};grid[idx(0,3)]={t:'leaf',k:0};grid[idx(1,1)]={t:'leaf',k:0};grid[idx(1,3)]={t:'leaf',k:0};
+    spinWin=0;
+    if(credits>=bet)credits-=bet;
+    render();
+    setMsg('⚡ Forcing climb to CANOPY...');
+    busy=true;$('spinbtn').disabled=true;
+    setTimeout(cascadeLoop,300);
+  };
+
+  document.querySelectorAll('input[name=mode]').forEach(el=>el.onchange=()=>{ if(!busy){newBoard();render();setMsg('Mode set. Target a node and SPIN.');}});
+
+  newBoard();render();
+})();
+</script>
+</body>
+</html>

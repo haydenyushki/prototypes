@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Whittler</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  .topbar{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#1e1e2e;border-bottom:2px solid #ff3e6e;flex:0 0 auto}
+  .title{font-weight:700;letter-spacing:2px;color:#ff3e6e;font-size:20px}
+  .title small{color:#3ef0c0;font-size:11px;letter-spacing:1px;display:block}
+  .credits{font-size:18px;color:#ffcf4d;font-weight:700;text-align:right}
+  .credits span{color:#e8e8f0;font-size:11px;display:block}
+  .stage{flex:1 1 auto;display:flex;gap:12px;padding:12px;min-height:0}
+  .left{flex:1 1 auto;display:flex;flex-direction:column;gap:10px;min-width:0}
+  .blockwrap{background:#1e1e2e;border-radius:8px;padding:14px;flex:1 1 auto;display:flex;flex-direction:column;gap:10px;position:relative}
+  .gauges{display:flex;gap:14px;align-items:center}
+  .gauge{flex:1}
+  .gauge .lbl{font-size:11px;color:#aaa;margin-bottom:3px}
+  .bar{height:14px;background:#101019;border:1px solid #2a2a3d;border-radius:7px;overflow:hidden}
+  .barfill{height:100%;transition:width .25s,background .25s}
+  #integrityfill{background:#3ef0c0;width:100%}
+  #depthfill{background:#ffcf4d;width:20%}
+  .blockgrid{flex:1 1 auto;display:flex;align-items:center;justify-content:center}
+  .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:min(100%,340px);aspect-ratio:1}
+  .cell{background:#26262f;border:1px solid #33333f;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:18px;position:relative;transition:.2s;color:#888}
+  .cell.fog{background:linear-gradient(135deg,#2c2c38,#22222c)}
+  .cell.cut{background:#161620;border-color:#101018;color:#444}
+  .cell.value{background:#243a30;border-color:#3ef0c0;color:#3ef0c0;font-weight:700;font-size:13px}
+  .cell.hollow{background:#1c1c28;color:#666}
+  .cell.fault{background:#3a1622;border-color:#ff3e6e;color:#ff3e6e}
+  .cell.geode{background:#3a3018;border-color:#ffcf4d;color:#ffcf4d;box-shadow:0 0 14px rgba(255,207,77,.6);animation:glow 1s infinite}
+  @keyframes glow{50%{box-shadow:0 0 22px rgba(255,207,77,.9)}}
+  .col-aim{outline:2px solid #ff3e6e;outline-offset:-1px}
+  .facebtns{display:flex;gap:6px}
+  .facebtns button{flex:1}
+  .tray{flex:0 0 auto;background:#181824;border-radius:8px;padding:10px;min-height:64px}
+  .tray .tlbl{font-size:11px;color:#aaa;margin-bottom:6px}
+  .slivers{display:flex;flex-wrap:wrap;gap:5px}
+  .sliver{padding:4px 8px;border-radius:4px;font-size:12px;font-weight:700;animation:pop .35s}
+  .sliver.v{background:#243a30;color:#3ef0c0}
+  .sliver.h{background:#262630;color:#888}
+  @keyframes pop{0%{transform:scale(.3);opacity:0}100%{transform:scale(1)}}
+  .right{flex:0 0 150px;display:flex;flex-direction:column;gap:8px}
+  .panel{background:#1e1e2e;border-radius:8px;padding:10px}
+  .panel .pl{font-size:11px;color:#aaa}
+  .panel .pv{font-size:20px;font-weight:800;color:#ffcf4d}
+  button{font-family:inherit;font-weight:700;border:none;border-radius:6px;padding:11px 10px;cursor:pointer;font-size:12px;letter-spacing:1px;transition:.12s}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .b-face{background:#23232f;color:#cfcfe0;border:1px solid #33333f;padding:8px 4px}
+  .b-face.sel{background:#33223a;color:#ff8ec0;border-color:#ff3e6e}
+  .b-carve{background:#ff3e6e;color:#fff;width:100%;padding:13px}
+  .b-keep{background:#ffcf4d;color:#1a1505;width:100%}
+  .b-test{background:#33223a;color:#ff8ec0;border:1px solid #ff3e6e;width:100%}
+  .b-reset{background:#23232f;color:#aaa;border:1px solid #444;width:100%}
+  button:not(:disabled):hover{filter:brightness(1.15)}
+  .betrow{display:flex;align-items:center;gap:6px;justify-content:center}
+  .betrow button{padding:5px 11px;background:#23232f;color:#3ef0c0}
+  .bet{color:#ffcf4d;font-weight:700}
+  .log{flex:0 0 auto;padding:9px 16px;background:#181824;border-top:1px solid #2a2a3d;font-size:13px;min-height:38px;display:flex;align-items:center;color:#cfcfe0}
+  .log b{color:#ffcf4d}
+  .overlay{position:absolute;inset:0;background:rgba(10,10,18,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:20;border-radius:8px;text-align:center;padding:20px}
+  .overlay.hidden{display:none}
+  .big{font-size:40px;font-weight:800;color:#ffcf4d;text-shadow:0 0 24px #ffcf4d;animation:pop2 .5s}
+  .big.bad{color:#ff3e6e;text-shadow:0 0 24px #ff3e6e}
+  @keyframes pop2{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+  .facets{display:flex;gap:14px;margin-top:8px}
+  .facet{background:#3a3018;border:2px solid #ffcf4d;border-radius:8px;padding:18px 22px;cursor:pointer;font-weight:800;color:#ffcf4d;font-size:16px}
+  .facet:hover{background:#4a3e20;box-shadow:0 0 14px rgba(255,207,77,.6)}
+  .shatter{animation:shake .4s}
+  @keyframes shake{0%,100%{transform:translate(0)}20%{transform:translate(-6px,3px)}40%{transform:translate(6px,-2px)}60%{transform:translate(-4px,2px)}80%{transform:translate(4px,-3px)}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="title">🪓 THE WHITTLER<small>maintenance-ring workbench</small></div>
+  <div class="credits"><span>CREDITS</span><span id="credits">1000</span></div>
+</div>
+<div class="stage">
+  <div class="left">
+    <div class="blockwrap" id="blockwrap">
+      <div class="gauges">
+        <div class="gauge"><div class="lbl">DEPTH (deeper = richer + denser faults)</div><div class="bar"><div class="barfill" id="depthfill"></div></div></div>
+        <div class="gauge"><div class="lbl">INTEGRITY (red = shatter odds rising)</div><div class="bar"><div class="barfill" id="integrityfill"></div></div></div>
+      </div>
+      <div class="blockgrid"><div class="grid" id="grid"></div></div>
+      <div class="overlay hidden" id="overlay"></div>
+    </div>
+    <div class="tray"><div class="tlbl">CARVED SLIVERS — banked value (×bet)</div><div class="slivers" id="slivers"></div></div>
+  </div>
+  <div class="right">
+    <div class="panel"><div class="pl">RUN VALUE</div><div class="pv" id="runval">0</div></div>
+    <div class="betrow"><button id="betdown">–</button><span class="bet">BET <span id="bet">10</span></span><button id="betup">+</button></div>
+    <div style="font-size:11px;color:#aaa">CUT FACE</div>
+    <div class="facebtns">
+      <button class="b-face sel" data-face="top">TOP</button>
+      <button class="b-face" data-face="left">LEFT</button>
+    </div>
+    <div class="facebtns">
+      <button class="b-face" data-face="right">RIGHT</button>
+      <button class="b-face" data-face="core">CORE</button>
+    </div>
+    <button class="b-carve" id="carve">CARVE</button>
+    <button class="b-keep" id="keep">KEEP &amp; BANK</button>
+    <button class="b-test" id="test">⚡ TEST FEATURE</button>
+    <button class="b-reset" id="reset">Reset</button>
+  </div>
+</div>
+<div class="log" id="log">Pick a face, CARVE a sliver. VALUE banks credits, HOLLOW is free, FAULT shatters everything. KEEP to bank safely.</div>
+
+<script>
+(function(){
+  var credits=1000,bet=10;
+  var SIZE=5;
+  var grid=[];           // depth index per column (how many cut on that column)
+  var content=[];        // content[col][depthRow] = {type,val}
+  var face='top';
+  var runVal=0, deepCuts=0, running=false, splitting=false, splitGeodeLeft=0;
+  var $=function(id){return document.getElementById(id);};
+
+  function fmt(n){return Math.round(n).toLocaleString();}
+  function setCredits(v){credits=Math.max(0,Math.round(v));$('credits').textContent=fmt(credits);}
+  function log(h){$('log').innerHTML=h;}
+  function setBet(v){bet=Math.max(5,Math.min(200,v));$('bet').textContent=bet;}
+
+  // Map face -> column index on the 5x5 visible grid (we treat columns as faces' cut lanes)
+  // We use a 5-wide grid; the "depth" of each column increases as you carve that lane.
+  // top->col2(center-ish lanes vary). Simplest: each face maps to a set of columns.
+  var faceCols={top:[0,1,2,3,4],left:[0,1],right:[3,4],core:[2]};
+
+  function genColumn(){
+    // 5 deep cells; outer (row0) safe small, deeper richer + more faults
+    var col=[];
+    for(var d=0;d<SIZE;d++){
+      var faultChance=0.05+d*0.11;      // deeper = more faults
+      var r=Math.random();
+      if(r<faultChance) col.push({type:'fault'});
+      else if(r<faultChance+0.22) col.push({type:'hollow'});
+      else{
+        var base=2+d*4;                 // deeper richer
+        col.push({type:'value',val:base+Math.floor(Math.random()*(2+d*3))});
+      }
+    }
+    return col;
+  }
+
+  function buildGrid(){
+    grid=[];content=[];
+    for(var c=0;c<SIZE;c++){grid[c]=0;content[c]=genColumn();}
+    renderGrid();
+  }
+
+  function renderGrid(){
+    var g=$('grid');g.innerHTML='';
+    var aimCols=faceCols[face];
+    for(var row=0;row<SIZE;row++){
+      for(var col=0;col<SIZE;col++){
+        var cell=document.createElement('div');
+        var cut=grid[col];
+        var aim=aimCols.indexOf(col)>=0;
+        if(row<cut){
+          // this row already carved on this column - show revealed content
+          var con=content[col][row];
+          if(con.type==='value'){cell.className='cell value';cell.textContent=con.val;}
+          else if(con.type==='hollow'){cell.className='cell hollow';cell.textContent='○';}
+          else{cell.className='cell fault';cell.textContent='✕';}
+        } else if(row===cut && splitting && col===2){
+          cell.className='cell geode';cell.textContent='◆';
+        } else {
+          cell.className='cell fog';
+          if(splitting && col===2)cell.classList.add('geode'),cell.textContent='◆';
+        }
+        if(aim && !splitting)cell.classList.add('col-aim');
+        g.appendChild(cell);
+      }
+    }
+    // gauges
+    var totalCut=0;for(var c=0;c<SIZE;c++)totalCut+=grid[c];
+    var maxDepth=Math.max.apply(null,grid);
+    $('depthfill').style.width=(20+maxDepth/SIZE*80)+'%';
+    var integ=Math.max(0,100-totalCut*5-maxDepth*8);
+    var ifill=$('integrityfill');ifill.style.width=integ+'%';
+    ifill.style.background= integ<35?'#ff3e6e':integ<60?'#ffcf4d':'#3ef0c0';
+  }
+
+  function startRun(){
+    buildGrid();runVal=0;deepCuts=0;running=true;splitting=false;
+    $('slivers').innerHTML='';$('runval').textContent='0';
+    $('keep').disabled=false;$('carve').disabled=false;
+    overlay(false);
+    log('Block clamped. Carve outer slivers safely, or push deep for richer veins.');
+  }
+
+  function addSliver(type,val){
+    var s=document.createElement('div');
+    s.className='sliver '+(type==='value'?'v':'h');
+    s.textContent=type==='value'?('+'+fmt(val*bet)):(type==='hollow'?'○':'◆');
+    $('slivers').appendChild(s);
+  }
+
+  function carve(){
+    if(!running)return;
+    if(splitting){splitCarve();return;}
+    var cols=faceCols[face];
+    // choose the column in this face with the least depth (next sliver)
+    var col=cols[0];for(var i=0;i<cols.length;i++)if(grid[cols[i]]<grid[col])col=cols[i];
+    if(grid[col]>=SIZE){log('That face is fully carved — pick another face.');return;}
+    var depth=grid[col];
+    var con=content[col][depth];
+    grid[col]++;
+    if(con.type==='fault'){
+      shatter();return;
+    }
+    if(con.type==='value'){
+      runVal+=con.val;
+      addSliver('value',con.val);
+      if(depth>=2)deepCuts++;
+      log('VALUE sliver +'+fmt(con.val*bet)+' cr. Run value '+fmt(runVal*bet)+'. '+(deepCuts>=3?'Core-geode exposed!':'KEEP or carve deeper?'));
+    } else {
+      addSliver('hollow');
+      if(depth>=2)deepCuts++;
+      log('HOLLOW — empty but free. Integrity unchanged.');
+    }
+    $('runval').textContent=fmt(runVal*bet);
+    renderGrid();
+    if(deepCuts>=3 && !splitting){enterSplitting();}
+  }
+
+  function shatter(){
+    running=false;$('carve').disabled=true;$('keep').disabled=true;
+    $('blockwrap').classList.add('shatter');
+    setTimeout(function(){$('blockwrap').classList.remove('shatter');},450);
+    renderGrid();
+    overlay(true,'<div class="big bad">SHATTER</div><div>Hit a FAULT-line. The block cracked — '+fmt(runVal*bet)+' cr of carved value wiped out.</div>',true);
+    log('<b style="color:#ff3e6e">SHATTER!</b> Fault hit — run value lost. Start a new block.');
+    runVal=0;deepCuts=0;
+  }
+
+  function enterSplitting(){
+    splitting=true;splitGeodeLeft=4;
+    log('<b style="color:#ffcf4d">CORE-GEODE exposed!</b> SPLITTING mode — fault-free high-value carving. Pick a facet each split.');
+    showSplitChoice();
+  }
+
+  function showSplitChoice(){
+    if(splitGeodeLeft<=0){sealGeode(false);return;}
+    var a=8+Math.floor(Math.random()*10), b=8+Math.floor(Math.random()*10);
+    overlay(true,'<div class="big">SPLIT</div><div>Choose a facet ('+(5-splitGeodeLeft+1)+' of 4) — or SEAL to bank.</div>'+
+      '<div class="facets"><div class="facet" id="facetA">+'+fmt(a*bet)+'</div><div class="facet" id="facetB">+'+fmt(b*bet)+'</div></div>'+
+      '<button class="b-keep" id="sealbtn" style="margin-top:10px;max-width:200px">SEAL GEODE &amp; BANK</button>');
+    $('facetA').onclick=function(){pickFacet(a);};
+    $('facetB').onclick=function(){pickFacet(b);};
+    $('sealbtn').onclick=function(){sealGeode(false);};
+  }
+
+  function pickFacet(v){
+    runVal+=v;splitGeodeLeft--;
+    addSliver('value',v);
+    $('runval').textContent=fmt(runVal*bet);
+    log('Facet split +'+fmt(v*bet)+' cr. '+(splitGeodeLeft>0?'Keep splitting or seal.':'Geode fully extracted!'));
+    if(splitGeodeLeft<=0)sealGeode(true);
+    else showSplitChoice();
+  }
+
+  function splitCarve(){ /* CARVE during splitting just opens the choice */ showSplitChoice(); }
+
+  function sealGeode(full){
+    var bank=runVal*bet;
+    if(full){bank+=200*bet; // MOTHER-VEIN jackpot
+      overlay(true,'<div class="big">MOTHER-VEIN!</div><div>Flawless full core-geode extracted. JACKPOT +'+fmt(200*bet)+'<br>Total banked <b style="color:#ffcf4d">'+fmt(bank)+'</b> cr</div>',false);
+      log('<b style="color:#ff3e6e">MOTHER-VEIN JACKPOT!</b> +'+fmt(bank)+' cr banked.');
+    } else {
+      overlay(true,'<div class="big">SEALED</div><div>Geode sealed. Banked <b style="color:#ffcf4d">'+fmt(bank)+'</b> cr.</div>',false);
+      log('Geode sealed — banked '+fmt(bank)+' cr.');
+    }
+    setCredits(credits+bank);
+    running=false;splitting=false;$('carve').disabled=true;$('keep').disabled=true;
+  }
+
+  function keep(){
+    if(!running||splitting)return;
+    var bank=runVal*bet;
+    if(bank<=0){log('Nothing carved yet to keep.');return;}
+    setCredits(credits+bank);
+    overlay(true,'<div class="big">KEPT</div><div>Banked '+fmt(bank)+' cr safely.</div>',false);
+    log('<b>KEEP</b> — banked '+fmt(bank)+' cr. Clamp a fresh block to play again.');
+    running=false;$('carve').disabled=true;$('keep').disabled=true;
+  }
+
+  function overlay(show,html,bad){var o=$('overlay');if(show){o.classList.remove('hidden');o.innerHTML=html;
+    if(!html.match(/facet|sealbtn/)){var btn=document.createElement('button');btn.className='b-carve';btn.style.maxWidth='220px';btn.style.marginTop='8px';btn.textContent='NEW BLOCK';btn.onclick=startRun;o.appendChild(btn);}}
+    else o.classList.add('hidden');}
+
+  // inputs
+  var faceBtns=document.querySelectorAll('.b-face');
+  faceBtns.forEach(function(b){b.onclick=function(){
+    faceBtns.forEach(function(x){x.classList.remove('sel');});
+    b.classList.add('sel');face=b.dataset.face;renderGrid();
+    log('Face set to '+face.toUpperCase()+(face==='core'?' — deepest, richest, most faults.':'.'));
+  };});
+  $('carve').onclick=carve;
+  $('keep').onclick=keep;
+  $('betup').onclick=function(){setBet(bet+5);};
+  $('betdown').onclick=function(){setBet(bet-5);};
+  $('test').onclick=function(){
+    if(!running)startRun();
+    // force deep carves toward geode
+    deepCuts=3;runVal+=12;$('runval').textContent=fmt(runVal*bet);
+    enterSplitting();
+  };
+  $('reset').onclick=function(){setCredits(1000);running=false;splitting=false;
+    $('carve').disabled=true;$('keep').disabled=true;buildGrid();$('slivers').innerHTML='';
+    $('runval').textContent='0';runVal=0;
+    overlay(true,'<div class="big">READY</div><div>1000 credits restored. Clamp a block to begin.</div>',false);
+    log('Reset. 1000 credits restored.');};
+
+  setBet(10);setCredits(1000);buildGrid();
+  $('carve').disabled=true;$('keep').disabled=true;
+  overlay(true,'<div class="big">READY</div><div>Clamp a fresh block and carve toward the value inside.</div>',false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sluiceworks</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+#top h1{margin:0;font-size:18px;color:#ff3e6e;letter-spacing:2px}
+#cred{font-size:16px;color:#ffcf4d}
+#wrap{flex:1;display:flex;gap:10px;padding:10px;min-height:0}
+#left{flex:1;display:flex;flex-direction:column;gap:8px;min-height:0}
+#grid{flex:1;display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(6,1fr);gap:3px;background:#0d0d16;padding:6px;border-radius:6px;min-height:0}
+.cell{background:#1a1a28;border:1px solid #2a2a3c;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:clamp(12px,2.4vw,26px);position:relative;cursor:pointer;transition:background .1s}
+.cell.empty:hover{background:#26263a}
+.cell.inlet{background:#13384a;color:#3ef0c0;border-color:#3ef0c0}
+.cell.outlet{background:#4a1326;color:#ff3e6e;border-color:#ff3e6e}
+.cell.cistern{background:#3a2a0d;color:#ffcf4d;border-color:#ffcf4d}
+.cell.flood{background:#1d3a4a;box-shadow:inset 0 0 12px #3ef0c0}
+.cell.pulse{background:#ff3e6e !important;box-shadow:0 0 16px #ff3e6e;color:#fff}
+.cell .mult{position:absolute;bottom:1px;right:2px;font-size:9px;color:#ffcf4d}
+.cell .tt{position:absolute;top:1px;left:3px;font-size:8px;color:#888}
+#side{width:180px;display:flex;flex-direction:column;gap:8px}
+.panel{background:#1e1e2e;border-radius:6px;padding:8px}
+.panel h2{margin:0 0 6px;font-size:12px;color:#3ef0c0;letter-spacing:1px}
+#hand{display:flex;flex-wrap:wrap;gap:6px}
+.tile{flex:1 1 30%;min-width:44px;background:#26263a;border:1px solid #3a3a52;border-radius:5px;padding:6px 2px;text-align:center;cursor:grab;font-size:20px;user-select:none}
+.tile.sel{border-color:#ff3e6e;box-shadow:0 0 10px #ff3e6e;background:#3a1a28}
+.tile .lbl{display:block;font-size:8px;color:#aaa;margin-top:2px}
+.tile.gone{opacity:.25;pointer-events:none}
+#tank{font-size:22px;color:#ffcf4d;text-align:center}
+#bet{display:flex;align-items:center;gap:6px;justify-content:center;font-size:13px}
+button{background:#26263a;color:#e8e8f0;border:1px solid #3a3a52;border-radius:5px;padding:7px 8px;font-family:inherit;font-size:12px;cursor:pointer}
+button:hover{background:#33334a}
+button.main{background:#ff3e6e;color:#fff;border-color:#ff3e6e;font-weight:bold}
+button.test{background:#3ef0c0;color:#0d0d16;border-color:#3ef0c0}
+button:disabled{opacity:.4;cursor:default}
+#msg{padding:6px 14px;background:#1e1e2e;border-top:1px solid #2a2a3c;font-size:13px;min-height:30px;display:flex;align-items:center}
+.lock #lockbar{display:block}
+#lockbar{display:none;color:#ff3e6e;font-weight:bold;text-align:center;font-size:12px;padding:4px;background:#3a0d1a;border-radius:4px}
+.btnrow{display:flex;gap:6px}
+.btnrow button{flex:1}
+</style>
+</head>
+<body>
+<div id="top"><h1>SLUICEWORKS</h1><div id="cred">CREDITS <span id="credv">1000</span></div></div>
+<div id="wrap">
+  <div id="left">
+    <div id="lockbar">⚡ PRESSURE-LOCK — every end pays! Surges left: <span id="lockleft">0</span></div>
+    <div id="grid"></div>
+  </div>
+  <div id="side">
+    <div class="panel"><h2>TANK (round)</h2><div id="tank">0</div></div>
+    <div class="panel"><h2>BET / PRESSURE</h2>
+      <div id="bet"><button id="betdn">−</button><span id="betv">10</span><button id="betup">+</button></div>
+    </div>
+    <div class="panel"><h2>HAND — click tile, click cell</h2><div id="hand"></div>
+      <div style="font-size:10px;color:#888;margin-top:4px">Boosters left: <span id="boost">3</span></div>
+    </div>
+    <div class="panel"><h2>SURGES: <span id="surges">3</span> · relays: <span id="relays">2</span></h2>
+      <button id="surge" class="main" style="width:100%">⚡ SURGE</button>
+    </div>
+    <div class="panel btnrow">
+      <button id="test" class="test">⚡ TEST FEATURE</button>
+      <button id="reset">Reset</button>
+    </div>
+    <div class="panel" style="font-size:10px;color:#999;line-height:1.4">
+      Connect INLET (top-left) → OUTLET (bottom-right). Route a pulse through the gold CISTERN 3× to flood into PRESSURE-LOCK. Full diagonal in lock = BURST-MAIN jackpot.
+    </div>
+  </div>
+</div>
+<div id="msg">Lay pipes from inlet to outlet, then SURGE.</div>
+<script>
+(function(){
+const N=6;
+let credits=1000,bet=10;
+let grid=[]; // each cell: {type:null|'straight'|'boost'|'split'|'cap', flood:false}
+let boosters=3, surges=3, relays=2, tank=0;
+let cisternHits=0, lock=false, lockLeft=0;
+let sel=null; // selected tile index in hand
+let hand=[];
+const CISTERN={r:2,c:4};
+const INLET={r:0,c:0}, OUTLET={r:5,c:5};
+const TILES={
+  straight:{e:'━',lbl:'STRAIGHT'},
+  boost:{e:'✦',lbl:'×1.5 BOOST'},
+  split:{e:'Y',lbl:'SPLITTER'},
+  cap:{e:'■',lbl:'CAP +5×bet'}
+};
+const $=id=>document.getElementById(id);
+
+function newHand(){
+  hand=[];
+  const pool=['straight','straight','split','boost','cap'];
+  for(let i=0;i<5;i++) hand.push(pool[i]);
+}
+function resetGrid(){
+  grid=[];
+  for(let r=0;r<N;r++){grid.push([]);for(let c=0;c<N;c++)grid[r].push({type:null,flood:false});}
+}
+function fullReset(){
+  credits=1000;startRound();
+  msg('Tanks refilled. Lay your route.');
+}
+function startRound(){
+  resetGrid();boosters=3;surges=3;relays=2;tank=0;cisternHits=0;lock=false;lockLeft=0;sel=null;
+  newHand();document.body.classList.remove('lock');render();
+}
+function msg(t){$('msg').textContent=t;}
+
+function render(){
+  $('credv').textContent=credits;
+  $('betv').textContent=bet;
+  $('tank').textContent=Math.round(tank);
+  $('boost').textContent=boosters;
+  $('surges').textContent=surges;
+  $('relays').textContent=relays;
+  $('lockleft').textContent=lockLeft;
+  // grid
+  const g=$('grid');g.innerHTML='';
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    const cell=grid[r][c];
+    const d=document.createElement('div');
+    d.className='cell';
+    let label='';
+    if(r===INLET.r&&c===INLET.c){d.classList.add('inlet');label='IN';}
+    else if(r===OUTLET.r&&c===OUTLET.c){d.classList.add('outlet');label='OUT';}
+    else if(r===CISTERN.r&&c===CISTERN.c){d.classList.add('cistern');label='CIS';}
+    if(cell.type){
+      d.innerHTML='<span>'+TILES[cell.type].e+'</span>';
+      const tt=document.createElement('span');tt.className='tt';tt.textContent=({straight:'',boost:'×1.5',split:'Y',cap:'cap'})[cell.type];d.appendChild(tt);
+    } else if(label){d.textContent=label;}
+    else {d.classList.add('empty');}
+    if(cell.flood||lock){d.classList.add('flood');}
+    d.dataset.r=r;d.dataset.c=c;
+    d.onclick=()=>cellClick(r,c);
+    g.appendChild(d);
+  }
+  // hand
+  const h=$('hand');h.innerHTML='';
+  hand.forEach((t,i)=>{
+    const d=document.createElement('div');
+    d.className='tile'+(sel===i?' sel':'')+(t===null?' gone':'');
+    if(t){d.innerHTML=TILES[t].e+'<span class="lbl">'+TILES[t].lbl+'</span>';}
+    else {d.innerHTML='<span class="lbl">used</span>';}
+    d.onclick=()=>{ if(t){sel=(sel===i?null:i);render();} };
+    h.appendChild(d);
+  });
+}
+
+function cellClick(r,c){
+  if(sel===null){return;}
+  if((r===INLET.r&&c===INLET.c)||(r===OUTLET.r&&c===OUTLET.c)){msg('Inlet/outlet are fixed.');return;}
+  const t=hand[sel];
+  if(grid[r][c].type){msg('Cell occupied.');return;}
+  if(t==='boost'&&boosters<=0){msg('No boosters left.');return;}
+  grid[r][c].type=t;
+  if(t==='boost')boosters--;
+  hand[sel]=null;
+  // refill that slot with a fresh tile so hand stays useful
+  const pool=['straight','straight','split','boost','cap'];
+  hand[sel]=pool[Math.floor(Math.random()*pool.length)];
+  if(hand[sel]==='boost'&&boosters<=0)hand[sel]='straight';
+  sel=null;
+  render();
+}
+
+// flow: BFS-ish pulse from inlet. Treat any placed tile or inlet/outlet/cistern as connected if orthogonally adjacent.
+function neighbors(r,c){
+  const out=[];
+  [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dr,dc])=>{
+    const nr=r+dr,nc=c+dc;if(nr>=0&&nr<N&&nc>=0&&nc<N)out.push([nr,nc]);
+  });
+  return out;
+}
+function isPipe(r,c){
+  if(r===INLET.r&&c===INLET.c)return true;
+  if(r===OUTLET.r&&c===OUTLET.c)return true;
+  if(r===CISTERN.r&&c===CISTERN.c)return true; // cistern is reachable
+  return !!grid[r][c].type;
+}
+
+async function surge(){
+  if(surges<=0){msg('No surges left this round. Auto-cashing.');return;}
+  surges--;
+  sel=null;
+  // run a pulse. Use BFS along connected pipes, accumulating value.
+  // value model: start = bet. boost multiplies by 1.5. split: branch (each branch keeps value). cap: bank flat. outlet: pay value*?
+  let outletPays=0, capBank=0, leaks=0, ends=0;
+  let diagonalFull=false;
+  const start=INLET;
+  // visited per pulse
+  const visited={};
+  // queue carries {r,c,val,path}
+  const queue=[{r:start.r,c:start.c,val:1,diag:true}];
+  visited[start.r+','+start.c]=true;
+  const lit=[];
+  while(queue.length){
+    const cur=queue.shift();
+    lit.push([cur.r,cur.c]);
+    let val=cur.val;
+    const t=(grid[cur.r][cur.c]||{}).type;
+    if(cur.r===CISTERN.r&&cur.c===CISTERN.c){cisternHits++;}
+    if(t==='boost')val*=1.5;
+    // is this an end? outlet / cap / no further pipe neighbors
+    if(cur.r===OUTLET.r&&cur.c===OUTLET.c){
+      outletPays+=val;ends++;
+      if(cur.diag)diagonalFull=true;
+      continue;
+    }
+    if(t==='cap'){capBank+=5;ends++;continue;}
+    // find pipe neighbors not visited
+    const nb=neighbors(cur.r,cur.c).filter(([nr,nc])=>isPipe(nr,nc)&&!visited[nr+','+nc]);
+    if(nb.length===0){
+      // dead open end -> leak unless lock
+      if(!lock&&!(cur.r===OUTLET.r&&cur.c===OUTLET.c)){
+        if(t&&t!=='cap'){leaks++;grid[cur.r][cur.c].flood=true;}
+      } else if(lock){ends++; outletPays+=val*0.4; }
+      continue;
+    }
+    // splitter splits value; straight passes; in lock everything flows on
+    let branches=nb;
+    if(t==='split'){ branches=nb.slice(0,2); }
+    else { branches=nb.slice(0,1); }
+    if(lock) branches=nb; // in lock, flow to all ends
+    const share=(t==='split')?val:val;
+    branches.forEach(([nr,nc])=>{
+      visited[nr+','+nc]=true;
+      const stillDiag=cur.diag && (nr===cur.r+1 && nc===cur.c+1);
+      queue.push({r:nr,c:nc,val:share,diag:stillDiag});
+    });
+  }
+  // animate lit cells
+  await animatePath(lit);
+  // payout
+  let win=Math.round(outletPays*bet + capBank*bet);
+  if(lock) win=Math.round(win*1.5);
+  tank+=win;
+  let m='Pulse done. ';
+  if(outletPays>0)m+='Outlet paid '+Math.round(outletPays)+'×bet. ';
+  if(capBank>0)m+='Caps banked '+capBank*bet+'. ';
+  if(leaks>0)m+=leaks+' leak(s)! ';
+  // burst-main jackpot
+  if(lock&&diagonalFull){
+    const jp=bet*200;tank+=jp;m='💥 BURST-MAIN JACKPOT! +'+jp+' 💥';
+  }
+  msg(m+' Tank: '+Math.round(tank));
+  // cistern trigger
+  if(cisternHits>=3&&!lock){
+    triggerLock();return;
+  }
+  if(lock){lockLeft--; if(lockLeft<=0){endLock();}}
+  if(surges<=0){endRound();}
+  render();
+}
+
+function animatePath(lit){
+  return new Promise(res=>{
+    const cells=$('grid').children;
+    function idx(r,c){return r*N+c;}
+    let i=0;
+    const step=()=>{
+      if(i>0){const p=lit[i-1];cells[idx(p[0],p[1])].classList.remove('pulse');}
+      if(i>=lit.length){res();return;}
+      const cur=lit[i];cells[idx(cur[0],cur[1])].classList.add('pulse');
+      i++;setTimeout(step,70);
+    };
+    step();
+  });
+}
+
+function triggerLock(){
+  lock=true;lockLeft=4;cisternHits=0;
+  document.body.classList.add('lock');
+  // flood whole board
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++)grid[r][c].flood=true;
+  msg('⚡ CISTERN FLOODED → PRESSURE-LOCK! Every end pays for 4 surges. Thread the full diagonal for BURST-MAIN!');
+  surges=Math.max(surges,4);
+  render();
+}
+function endLock(){
+  lock=false;document.body.classList.remove('lock');
+  msg('Pressure-Lock ended. Tank: '+Math.round(tank));
+}
+function endRound(){
+  credits+=Math.round(tank);
+  msg('Round cashed out: +'+Math.round(tank)+' credits. New route ready.');
+  const saved=credits;startRound();credits=saved;render();
+}
+
+// events
+$('betdn').onclick=()=>{bet=Math.max(5,bet-5);render();};
+$('betup').onclick=()=>{bet=Math.min(100,bet+5);render();};
+$('surge').onclick=()=>{ if(credits<bet&&tank===0){msg('Not enough credits — Reset.');return;} surge(); };
+$('reset').onclick=fullReset;
+$('test').onclick=()=>{ if(!lock){triggerLock();} else {msg('Already in Pressure-Lock!');} };
+
+startRound();
+render();
+})();
+</script>
+</body>
+</html>

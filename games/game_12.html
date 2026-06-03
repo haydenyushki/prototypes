@@ -1,0 +1,1126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>SPLICE — Signal-Relay Switchboard</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#262638; --text:#e8e8f0;
+    --accent:#ff3e6e; --accent2:#3ef0c0; --gold:#ffcf4d;
+    --dim:#3a3a52; --hazard:#ff4d4d; --source:#ffcf4d; --sink:#5ab0ff;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;
+    display:flex; flex-direction:column; height:100%; overflow:hidden;
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent;
+  }
+  /* top bar */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:8px 14px; background:linear-gradient(180deg,#22223a,#1a1a28);
+    border-bottom:1px solid #34344e; flex:0 0 auto;
+  }
+  .title{font-weight:700; letter-spacing:3px; font-size:18px;}
+  .title .spark{color:var(--accent);}
+  .title small{display:block; letter-spacing:1px; font-size:9px; color:#8a8aa8; font-weight:400; margin-top:1px;}
+  .credits{text-align:right; line-height:1.1;}
+  .credits .lbl{font-size:9px; letter-spacing:2px; color:#8a8aa8;}
+  .credits .val{font-size:22px; font-weight:700; color:var(--gold); font-variant-numeric:tabular-nums;}
+
+  /* main */
+  .main{flex:1 1 auto; display:flex; min-height:0; gap:8px; padding:8px; overflow:hidden;}
+  .stage{flex:1 1 auto; position:relative; min-width:0; display:flex; align-items:center; justify-content:center;}
+  canvas{
+    display:block; background:radial-gradient(120% 120% at 50% 30%,#1c1c2c 0%,#121220 70%);
+    border:1px solid #34344e; border-radius:10px; touch-action:none;
+    box-shadow:inset 0 0 60px #0a0a14, 0 0 0 1px #0006;
+    max-width:100%; max-height:100%;
+  }
+
+  /* side rail */
+  .rail{
+    flex:0 0 168px; background:var(--panel); border:1px solid #34344e; border-radius:10px;
+    padding:10px; display:flex; flex-direction:column; gap:9px; overflow-y:auto;
+  }
+  .gauge-wrap{font-size:10px; letter-spacing:1px; color:#9a9ac0;}
+  .gauge-wrap .top{display:flex; justify-content:space-between; margin-bottom:3px;}
+  .bar{height:12px; background:#11111c; border-radius:7px; overflow:hidden; border:1px solid #34344e;}
+  .bar > i{display:block; height:100%; width:0%; transition:width .18s ease;}
+  #cableBar > i{background:linear-gradient(90deg,#3ef0c0,#1fae8a);}
+  #riskBar > i{background:linear-gradient(90deg,#ffcf4d,#ff3e6e);}
+  .bignum{font-size:18px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums;}
+  .bignum.acc{color:var(--accent2);}
+  hr.sep{border:none; border-top:1px dashed #34344e; margin:2px 0;}
+
+  .betrow{display:flex; align-items:center; gap:6px;}
+  .betrow .bx{
+    flex:1; text-align:center; background:#11111c; border:1px solid #34344e; border-radius:7px;
+    padding:6px 0; font-weight:700; font-size:16px; color:var(--gold); font-variant-numeric:tabular-nums;
+  }
+  .step{
+    width:30px; height:30px; border-radius:7px; border:1px solid #34344e; background:var(--panel2);
+    color:var(--text); font-size:18px; font-weight:700; cursor:pointer;
+  }
+  .step:active{transform:translateY(1px);}
+  .hint{font-size:9px; color:#7a7a98; line-height:1.35;}
+  .legend{display:flex; flex-direction:column; gap:4px; font-size:10px;}
+  .legend .li{display:flex; align-items:center; gap:6px;}
+  .dot{width:12px; height:12px; border-radius:50%; flex:0 0 auto; box-shadow:0 0 6px currentColor;}
+  .dot.src{background:var(--source); color:var(--source);}
+  .dot.snk{background:var(--sink); color:var(--sink);}
+  .dot.haz{background:var(--hazard); color:var(--hazard);}
+  .dot.dead{background:var(--dim); color:var(--dim); box-shadow:none;}
+  .dot.ovl{background:var(--accent); color:var(--accent);}
+
+  /* buttons under stage */
+  .controls{flex:0 0 auto; display:flex; gap:8px; padding:0 8px 8px; flex-wrap:wrap; align-items:center;}
+  button.btn{
+    border:none; border-radius:9px; padding:11px 16px; font-weight:700; cursor:pointer;
+    font-family:inherit; font-size:14px; letter-spacing:.5px; color:#101018; transition:transform .05s, filter .15s;
+  }
+  button.btn:active{transform:translateY(1px);}
+  button.btn:disabled{opacity:.4; cursor:not-allowed; filter:grayscale(.4);}
+  .btn.power{background:linear-gradient(180deg,#ff5c84,#ff2e62); color:#fff; flex:1 1 auto; min-width:150px;
+    box-shadow:0 0 18px #ff3e6e66;}
+  .btn.undo{background:var(--panel2); color:var(--text);}
+  .btn.clear{background:var(--panel2); color:var(--text);}
+  .btn.test{background:linear-gradient(180deg,#5af0c8,#22c79c); color:#06231b;}
+  .btn.reset{background:var(--panel2); color:#ffb0b0;}
+
+  .msg{
+    flex:0 0 auto; margin:0 8px 8px; padding:8px 12px; background:#11111c; border:1px solid #34344e;
+    border-radius:8px; font-size:13px; min-height:34px; display:flex; align-items:center; gap:8px;
+  }
+  .msg .tag{font-size:10px; padding:2px 7px; border-radius:6px; background:#2a2a40; color:#9a9ac0; letter-spacing:1px;}
+  .msg.win{border-color:var(--gold); color:var(--gold);}
+  .msg.fb{border-color:var(--accent); color:#ffd0e0;}
+  .msg.bad{border-color:var(--hazard); color:#ffb0b0;}
+
+  /* overlay for feedback timer + game over */
+  .overlay{
+    position:absolute; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column;
+    background:#0b0b14cc; border-radius:10px; z-index:5; text-align:center; padding:20px; gap:14px;
+  }
+  .overlay.show{display:flex;}
+  .overlay h2{margin:0; font-size:30px; letter-spacing:4px; color:var(--accent);}
+  .overlay p{margin:0; color:#c8c8e0; font-size:14px;}
+  .feedbadge{
+    position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:6; display:none;
+    background:#1a0a18; border:2px solid var(--accent); border-radius:30px; padding:6px 18px;
+    color:#ffd0e0; font-weight:700; letter-spacing:2px; font-size:15px; box-shadow:0 0 24px #ff3e6e88;
+  }
+  .feedbadge.show{display:block;}
+  .feedbadge b{color:var(--accent2); font-size:18px;}
+  @media (max-width:620px){
+    .main{flex-direction:column;}
+    .rail{flex:0 0 auto; flex-direction:row; flex-wrap:wrap; align-items:center;}
+    .rail .legend{display:none;}
+    .rail .hint{display:none;}
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="title">SP<span class="spark">⚡</span>LICE<small>SIGNAL-RELAY SWITCHBOARD</small></div>
+    <div class="credits"><span class="lbl">CREDITS</span><br><span class="val" id="credits">1000</span></div>
+  </div>
+
+  <div class="main">
+    <div class="stage" id="stage">
+      <canvas id="board" width="560" height="560"></canvas>
+      <div class="feedbadge" id="feedBadge">⚡ FEEDBACK SURGE — GRAB SINKS! <b id="feedTime">3.0</b>s</div>
+      <div class="overlay" id="overlay">
+        <h2 id="ovTitle">OUT OF CREDITS</h2>
+        <p id="ovText">The board's gone dark. Re-energise to play again.</p>
+        <button class="btn reset" id="ovReset" style="background:linear-gradient(180deg,#ff5c84,#ff2e62);color:#fff;">↻ RESET — 1000 CREDITS</button>
+      </div>
+    </div>
+
+    <div class="rail">
+      <div class="gauge-wrap">
+        <div class="top"><span>CABLE LEFT</span><span class="bignum acc" id="cableNum">0</span></div>
+        <div class="bar" id="cableBar"><i></i></div>
+      </div>
+      <div class="gauge-wrap">
+        <div class="top"><span>SHORT-RISK</span><span class="bignum" id="riskNum">0%</span></div>
+        <div class="bar" id="riskBar"><i></i></div>
+      </div>
+      <hr class="sep">
+      <div class="gauge-wrap"><div class="top"><span>BET (CABLE)</span></div></div>
+      <div class="betrow">
+        <button class="step" id="betDown">−</button>
+        <div class="bx"><span id="betVal">6</span></div>
+        <button class="step" id="betUp">+</button>
+      </div>
+      <hr class="sep">
+      <div class="legend">
+        <div class="li"><span class="dot src"></span> SOURCE (power)</div>
+        <div class="li"><span class="dot snk"></span> SINK (×payout)</div>
+        <div class="li"><span class="dot ovl"></span> OVERLOAD → bonus</div>
+        <div class="li"><span class="dot haz"></span> HAZARD (kills cable)</div>
+        <div class="li"><span class="dot dead"></span> dead node</div>
+      </div>
+      <hr class="sep">
+      <div class="hint">Click a <b style="color:var(--gold)">gold</b> source, then neighbouring cells to lay cable to a <b style="color:var(--sink)">blue</b> sink. POWER UP stakes the cable you laid; a surviving path pays <b>cable × ×mult</b>, a shorted one loses its stake. Crossings make a sparking <b style="color:var(--accent)">✕</b> that can short the path.</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn power" id="powerBtn">⚡ POWER UP</button>
+    <button class="btn undo" id="undoBtn">↶ UNDO</button>
+    <button class="btn clear" id="clearBtn">✕ CLEAR</button>
+    <button class="btn test" id="testBtn">⚡ TEST FEATURE</button>
+    <button class="btn reset" id="resetBtn">↻ RESET</button>
+  </div>
+
+  <div class="msg" id="msg"><span class="tag" id="msgTag">PATCH</span><span id="msgText">New board energised. Wire a gold source to a blue sink.</span></div>
+
+<script>
+"use strict";
+(function(){
+/* ====================================================================
+   SPLICE — wiring-puzzle gambling prototype
+   Build paths from gold SOURCE nodes to blue SINK nodes on a 7x7 grid,
+   spending a finite cable budget. Crossings add short-out risk.
+   OVERLOAD sinks trigger a FEEDBACK free-cable land-grab bonus.
+   ==================================================================== */
+
+  // ---- safe helpers ------------------------------------------------
+  var $ = function(id){ return document.getElementById(id); };
+  function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+  function ri(a,b){ return a + Math.floor(Math.random()*(b-a+1)); } // inclusive
+  function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+  function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i];a[i]=a[j];a[j]=t;} return a; }
+
+  // ---- config ------------------------------------------------------
+  var N = 7;                  // grid is N x N nodes
+  var BASE_LEAK = 0.012;      // per-cable-square short chance
+  var CROSS_PEN = 0.16;       // added short chance per crossing
+  var FEEDBACK_MS = 6000;     // feedback round duration (generous for testing)
+  var FEEDBACK_CABLE = 14;    // free cable during feedback
+
+  // node types
+  var DEAD=0, SOURCE=1, SINK=2, HAZARD=3;
+
+  // ---- DOM refs ----------------------------------------------------
+  var cv = $("board"), ctx = cv.getContext("2d");
+  var creditsEl=$("credits"), cableNumEl=$("cableNum"), cableBarEl=$("cableBar").firstElementChild;
+  var riskNumEl=$("riskNum"), riskBarEl=$("riskBar").firstElementChild;
+  var betValEl=$("betVal"), msgEl=$("msg"), msgTagEl=$("msgTag"), msgTextEl=$("msgText");
+  var feedBadge=$("feedBadge"), feedTimeEl=$("feedTime");
+  var overlay=$("overlay"), ovTitle=$("ovTitle"), ovText=$("ovText");
+
+  // ---- game state --------------------------------------------------
+  var credits = 1000;
+  var bet = 6;
+  var betSteps = [3,4,6,8,10,14,20];
+  var grid = [];        // grid[r][c] = {type, mult, overload, alive}
+  var cables = [];       // list of segments {ar,ac,br,bc, pathId, dead}
+  var paths = [];        // list of {id, cells:[{r,c}], segs:[idx], complete, sinkR,sinkC}
+  var cableLeft = 0;
+  var building = null;   // current path being built {id, cells:[...], lastR,lastC}
+  var nextPathId = 1;
+  var phase = "build";   // build | resolving | feedback | gameover
+  var feedbackEnd = 0;
+  var feedbackBonus = 0;
+  var sparks = [];       // active spark animations
+  var floaters = [];     // floating win text {x,y,text,t,color}
+  var arcs = [];         // crossing arc visual cache (computed each frame)
+  var feedbackArmed = false; // a finished path hit an overload -> feedback after resolve
+
+  // geometry (recomputed on resize)
+  var GP = {pad:46, step:0, ox:0, oy:0, r:13};
+
+  // ============================================================
+  //  BOARD GENERATION
+  // ============================================================
+  function emptyCell(){ return {type:DEAD, mult:0, overload:false, alive:false}; }
+
+  function genBoard(){
+    grid = [];
+    for(var r=0;r<N;r++){ var row=[]; for(var c=0;c<N;c++){ row.push(emptyCell()); } grid.push(row); }
+
+    // all coordinates, shuffled
+    var all=[]; for(var rr=0;rr<N;rr++) for(var cc=0;cc<N;cc++) all.push({r:rr,c:cc});
+    shuffle(all);
+
+    // place 3 sources
+    var sources=[];
+    var nSrc=3;
+    for(var i=0;i<nSrc;i++){ var s=all.pop(); grid[s.r][s.c].type=SOURCE; sources.push(s); }
+
+    // place sinks: 5-6, multiplier scales with distance from nearest source
+    var nSink = ri(5,6);
+    var sinkCells=[];
+    for(var k=0;k<nSink;k++){
+      // bias: try a few candidates, keep the one giving a nice spread of distances
+      var cell=all.pop();
+      sinkCells.push(cell);
+    }
+    // compute distance-from-nearest-source for each sink, assign multiplier
+    function nearestSrcDist(cell){
+      var best=99; for(var q=0;q<sources.length;q++){ var d=Math.max(Math.abs(cell.r-sources[q].r),Math.abs(cell.c-sources[q].c)); if(d<best)best=d; } return best;
+    }
+    for(var k2=0;k2<sinkCells.length;k2++){
+      var sc=sinkCells[k2]; var d=nearestSrcDist(sc);
+      var mult;
+      if(d<=1) mult=pick([2,3]);
+      else if(d===2) mult=pick([3,4,5]);
+      else if(d===3) mult=pick([6,8,10]);
+      else mult=pick([12,15,20]);
+      grid[sc.r][sc.c].type=SINK; grid[sc.r][sc.c].mult=mult;
+    }
+    // OVERLOAD: spec says 1-2 sinks wear the amp icon. For an easy-to-feel
+    // prototype we mark TWO: the CLOSEST sink (so feedback is reachable in casual
+    // play) and the HIGHEST-value one (the dramatic far-overload gamble). If they
+    // collide we fall back to a second distinct sink.
+    var byDist = sinkCells.slice().sort(function(a,b){ return nearestSrcDist(a)-nearestSrcDist(b); });
+    var byMult = sinkCells.slice().sort(function(a,b){ return grid[b.r][b.c].mult - grid[a.r][a.c].mult; });
+    function markOv(cell){ if(cell) grid[cell.r][cell.c].overload=true; }
+    markOv(byDist[0]);                 // nearest sink — easy feedback trigger
+    var farPick = byMult[0];
+    if(farPick && (farPick.r!==byDist[0].r || farPick.c!==byDist[0].c)) markOv(farPick);
+    else if(byDist[1]) markOv(byDist[1]);
+
+    // HAZARDS: 4-6 red nodes
+    var nHaz = ri(4,6);
+    for(var h=0; h<nHaz && all.length; h++){ var hz=all.pop(); grid[hz.r][hz.c].type=HAZARD; }
+
+    // remaining stay DEAD
+  }
+
+  // ============================================================
+  //  ROUND / BET
+  // ============================================================
+  function startRound(){
+    phase="build";
+    genBoard();
+    cables=[]; paths=[]; building=null; nextPathId=1;
+    cableLeft = bet;
+    feedbackArmed=false; feedbackBonus=0;
+    sparks=[]; floaters=[]; arcs=[];
+    hideFeed(); hideOverlay();
+    updateHUD();
+    setMsg("PATCH","New board energised. Click a gold source, then lay cable to a blue sink.","");
+  }
+
+  function changeBet(dir){
+    if(phase!=="build") return;
+    if(building || cables.length>0){
+      // bet change resets current wiring (budget changes)
+    }
+    var idx = betSteps.indexOf(bet);
+    if(idx<0) idx=2;
+    idx = clamp(idx+dir,0,betSteps.length-1);
+    bet = betSteps[idx];
+    betValEl.textContent = bet;
+    // re-arm budget for the round if nothing committed yet
+    cableLeft = bet - usedCable();
+    if(cableLeft<0){ // shouldn't happen but guard
+      clearWiring(); cableLeft=bet;
+    }
+    updateHUD();
+  }
+
+  function usedCable(){ return cables.filter(function(s){return !s.dead;}).length; }
+
+  // ============================================================
+  //  GEOMETRY
+  // ============================================================
+  function fitCanvas(){
+    var stage=$("stage");
+    var avail = Math.min(stage.clientWidth, stage.clientHeight);
+    if(!isFinite(avail) || avail<120) avail=520;
+    var size = Math.max(300, Math.min(640, avail-4));
+    cv.width = size; cv.height = size;
+    GP.pad = Math.round(size*0.085);
+    GP.step = (size - GP.pad*2)/(N-1);
+    GP.ox = GP.pad; GP.oy = GP.pad;
+    GP.r = clamp(Math.round(GP.step*0.22),9,18);
+  }
+  function nodeXY(r,c){ return { x: GP.ox + c*GP.step, y: GP.oy + r*GP.step }; }
+  // nearest grid node to pixel
+  function pickNode(px,py){
+    var best=null, bd=1e9;
+    for(var r=0;r<N;r++) for(var c=0;c<N;c++){
+      var p=nodeXY(r,c); var dx=px-p.x, dy=py-p.y; var d=dx*dx+dy*dy;
+      if(d<bd){ bd=d; best={r:r,c:c,d:Math.sqrt(d)}; }
+    }
+    if(best && best.d <= GP.step*0.55) return best;
+    return null;
+  }
+
+  // ============================================================
+  //  WIRING LOGIC
+  // ============================================================
+  function cellAt(r,c){ if(r<0||c<0||r>=N||c>=N) return null; return grid[r][c]; }
+
+  function adjacent(ar,ac,br,bc){
+    var dr=Math.abs(ar-br), dc=Math.abs(ac-bc);
+    return (dr<=1 && dc<=1) && !(dr===0 && dc===0);
+  }
+
+  // is there already a non-dead cable between these two nodes (either direction)?
+  function segExists(ar,ac,br,bc){
+    for(var i=0;i<cables.length;i++){ var s=cables[i]; if(s.dead) continue;
+      if((s.ar===ar&&s.ac===ac&&s.br===br&&s.bc===bc)||(s.ar===br&&s.ac===bc&&s.br===ar&&s.bc===ac)) return true;
+    }
+    return false;
+  }
+
+  // begin a path at a source
+  function beginPath(r,c){
+    var cell=cellAt(r,c);
+    if(!cell || cell.type!==SOURCE) { setMsg("PATCH","Start a path on a GOLD source node.","bad"); return; }
+    building = { id: nextPathId++, cells:[{r:r,c:c}] };
+    setMsg("PATCH","Source tapped. Click adjacent cells to extend the cable toward a sink.","");
+  }
+
+  // try to extend the building path to node (r,c)
+  function extendTo(r,c){
+    if(!building) return;
+    var last = building.cells[building.cells.length-1];
+    if(last.r===r && last.c===c) return; // same node
+
+    // clicking the previous-but-one acts like an inline undo of last segment
+    if(building.cells.length>=2){
+      var prev = building.cells[building.cells.length-2];
+      if(prev.r===r && prev.c===c){ undoSegment(); return; }
+    }
+
+    if(!adjacent(last.r,last.c,r,c)){ setMsg("PATCH","Cable can only reach a neighbouring cell (incl. diagonals).","bad"); return; }
+    var cell=cellAt(r,c);
+    if(cell.type===HAZARD){ setMsg("PATCH","That's a HAZARD node — it would kill the cable. Route around it.","bad"); return; }
+    if(cableLeft<=0){ setMsg("PATCH","Out of cable. UNDO, CLEAR, or POWER UP.","bad"); return; }
+    if(segExists(last.r,last.c,r,c)){ setMsg("PATCH","That exact segment already exists.","bad"); return; }
+
+    // prevent a path from re-entering its own node (no self-loops on a single path)
+    for(var i=0;i<building.cells.length;i++){ if(building.cells[i].r===r && building.cells[i].c===c){ setMsg("PATCH","This path already passes through that node.","bad"); return; } }
+
+    // lay the segment
+    var seg = {ar:last.r,ac:last.c,br:r,bc:c,pathId:building.id,dead:false};
+    cables.push(seg);
+    building.cells.push({r:r,c:c});
+    cableLeft--;
+
+    // reaching a sink ends the path (it can pay)
+    if(cell.type===SINK){
+      finishBuildingPath(r,c,true);
+    } else {
+      updateHUD();
+    }
+  }
+
+  function finishBuildingPath(sinkR,sinkC,reachedSink){
+    if(!building) return;
+    var p = { id:building.id, cells:building.cells.slice(), complete:!!reachedSink, sinkR:sinkR, sinkC:sinkC, resolved:false };
+    paths.push(p);
+    if(reachedSink){
+      var snk = cellAt(sinkR,sinkC);
+      var ov = snk.overload ? "  ⚡OVERLOAD — finishing this arms FEEDBACK!" : "";
+      setMsg("PATCH","Circuit complete → ×"+snk.mult+" sink."+ov+"  Build more or POWER UP.", snk.overload?"fb":"win");
+    }
+    building=null;
+    updateHUD();
+  }
+
+  // undo last laid segment (works on building path, else last committed path's last seg)
+  function undoSegment(){
+    if(phase!=="build" && phase!=="feedback") return;
+    if(building && building.cells.length>=2){
+      // remove last cable of the building path
+      removeLastCableOfPath(building.id);
+      building.cells.pop();
+      cableLeft++;
+      if(building.cells.length<=1){ /* still at source, keep building anchor */ }
+      updateHUD();
+      return;
+    }
+    if(!building && paths.length){
+      // re-open the most recently completed path and pop its last segment
+      var p = paths[paths.length-1];
+      removeLastCableOfPath(p.id);
+      p.cells.pop();
+      cableLeft++;
+      p.complete=false;
+      // turn it back into the building path
+      building = { id:p.id, cells:p.cells.slice() };
+      paths.pop();
+      updateHUD();
+      return;
+    }
+    setMsg("PATCH","Nothing to undo.","");
+  }
+  function removeLastCableOfPath(pid){
+    for(var i=cables.length-1;i>=0;i--){ if(cables[i].pathId===pid && !cables[i].dead){ cables.splice(i,1); return; } }
+  }
+
+  function clearWiring(){
+    if(phase!=="build" && phase!=="feedback") return;
+    cables=[]; paths=[]; building=null;
+    cableLeft = (phase==="feedback") ? cableLeft : bet; // feedback handled elsewhere
+    if(phase==="build"){ cableLeft=bet; nextPathId=1; }
+    floaters=[];
+    updateHUD();
+    setMsg("PATCH","Board cleared. Re-wire from a gold source.","");
+  }
+
+  // ============================================================
+  //  CROSSING DETECTION  (diagonal X-crossings between segments)
+  // ============================================================
+  // Two diagonal segments cross at a cell-center if one goes "\" and the other "/"
+  // through the same unit square. We index by the shared crossing point.
+  function computeCrossings(){
+    // returns array of {x,y, paths:[idA,idB]} crossing points among NON-dead cables
+    var live = cables.filter(function(s){return !s.dead;});
+    var crosses=[];
+    // map of diagonal segments keyed by their crossing center "r5_c5"
+    // a diagonal between (r,c)-(r+1,c+1) crosses center (r+0.5,c+0.5) on the "\" diagonal
+    // a diagonal between (r+1,c)-(r,c+1) crosses center (r+0.5,c+0.5) on the "/" diagonal
+    var buckets={};
+    for(var i=0;i<live.length;i++){
+      var s=live[i];
+      var dr=s.br-s.ar, dc=s.bc-s.ac;
+      if(Math.abs(dr)===1 && Math.abs(dc)===1){
+        var cr=Math.min(s.ar,s.br), cc=Math.min(s.ac,s.bc); // top-left of the unit square
+        var key=cr+"_"+cc;
+        var slope = (dr===dc)? "back" : "fwd"; // "\" vs "/"
+        if(!buckets[key]) buckets[key]={};
+        if(!buckets[key][slope]) buckets[key][slope]=[];
+        buckets[key][slope].push(s);
+      }
+    }
+    for(var k in buckets){
+      var b=buckets[k];
+      if(b.back && b.fwd){
+        // every back x every fwd that belong to DIFFERENT segments counts as a crossing point (one visual)
+        var parts=k.split("_"); var cr2=+parts[0], cc2=+parts[1];
+        var p=nodeXY(cr2+0.5, cc2+0.5);
+        // collect involved path ids
+        var ids={};
+        b.back.forEach(function(s){ ids[s.pathId]=true; });
+        b.fwd.forEach(function(s){ ids[s.pathId]=true; });
+        crosses.push({x:p.x,y:p.y, ids:Object.keys(ids).map(Number), cr:cr2, cc:cc2});
+      }
+    }
+    return crosses;
+  }
+
+  // count crossings that lie on a given path (by id)
+  function crossingsOnPath(pid, crosses){
+    var n=0;
+    for(var i=0;i<crosses.length;i++){ if(crosses[i].ids.indexOf(pid)>=0) n++; }
+    return n;
+  }
+
+  // current overall risk for the most-fragile completed path (for the gauge)
+  function liveRisk(){
+    var crosses=computeCrossings();
+    var worst=0;
+    for(var i=0;i<paths.length;i++){
+      var p=paths[i]; if(!p.complete) continue;
+      var segCount = p.cells.length-1;
+      var nc = crossingsOnPath(p.id, crosses);
+      var risk = 1 - Math.pow(1-BASE_LEAK, segCount); // leak compounding
+      risk = risk + nc*CROSS_PEN;
+      risk = clamp(risk,0,0.97);
+      if(risk>worst) worst=risk;
+    }
+    // also factor building path's crossings so the gauge moves as you wire
+    if(building){
+      var nc2 = crossingsOnPath(building.id, crosses);
+      var sc2 = building.cells.length-1;
+      var r2 = 1-Math.pow(1-BASE_LEAK,sc2) + nc2*CROSS_PEN;
+      r2=clamp(r2,0,0.97);
+      if(r2>worst) worst=r2;
+    }
+    return worst;
+  }
+
+  // ============================================================
+  //  POWER UP → resolve each completed path with a travelling spark
+  // ============================================================
+  function powerUp(){
+    if(phase!=="build") return;
+    if(building){ // auto-finalise an incomplete dangling path (won't pay)
+      if(building.cells.length>=2){
+        var lastc = building.cells[building.cells.length-1];
+        var lc = cellAt(lastc.r,lastc.c);
+        finishBuildingPath(lastc.r,lastc.c, lc.type===SINK);
+      } else { building=null; }
+    }
+    var completed = paths.filter(function(p){return p.complete;});
+    if(completed.length===0){
+      setMsg("POWER","No completed source→sink circuit to energise. Wire one first.","bad");
+      return;
+    }
+    // STAKE: you wager the cable you laid into the circuits you're energising
+    // (1 credit per segment). Surviving paths pay segments x multiplier; shorted
+    // paths lose their stake. This is the bet — and how credits can run out.
+    var stake = 0;
+    for(var s=0;s<completed.length;s++){ stake += (completed[s].cells.length-1); }
+    credits -= stake;
+    creditsEl.textContent = credits;
+    phase="resolving";
+    var crosses=computeCrossings();
+    var queue = completed.slice();
+    feedbackArmed=false;
+    setMsg("POWER","Energising "+completed.length+" circuit"+(completed.length===1?"":"s")+" — staked "+stake+" cable. Hold breath…","");
+    resolveNext(queue, crosses, 0);
+  }
+
+  function resolveNext(queue, crosses, totalWon){
+    if(queue.length===0){
+      // all paths resolved
+      finishResolve(totalWon);
+      return;
+    }
+    var p = queue.shift();
+    var segCount = p.cells.length-1;
+    var nc = crossingsOnPath(p.id, crosses);
+    var risk = clamp(1-Math.pow(1-BASE_LEAK,segCount) + nc*CROSS_PEN, 0, 0.97);
+    var snk = cellAt(p.sinkR,p.sinkC);
+
+    // animate a spark travelling along the path; decide failure point if it shorts
+    var shorts = Math.random() < risk;
+    var failIndex = -1;
+    if(shorts){
+      // prefer to fail AT a crossing (honest near-miss); else random late segment
+      var crossIdx = [];
+      for(var i=1;i<p.cells.length;i++){
+        // is the segment ending at cell i adjacent to a crossing? approximate: crossing center near this cell
+        for(var x=0;x<crosses.length;x++){
+          if(crosses[x].ids.indexOf(p.id)>=0){
+            // crossing belongs to this path; pick a representative segment index near it
+            crossIdx.push(i);
+          }
+        }
+      }
+      if(crossIdx.length && Math.random()<0.8){
+        failIndex = pick(crossIdx);
+      } else {
+        failIndex = ri(Math.max(1,Math.floor(segCount*0.4)), segCount); // fail somewhere in 2nd half
+      }
+    }
+
+    runSpark(p, failIndex, function(survived){
+      if(survived){
+        // payout = cable spent on this path x sink multiplier (longer/riskier reaches pay more)
+        var win = Math.round(segCount * snk.mult);
+        credits += win;
+        spawnFloater(p.sinkR,p.sinkC, "+"+win, "#ffcf4d");
+        if(snk.overload){ feedbackArmed=true; }
+        setMsg("POWER","✅ ×"+snk.mult+" held — "+segCount+" cable paid +"+win+(snk.overload?"  ⚡OVERLOAD!":""), snk.overload?"fb":"win");
+        updateHUD();
+        setTimeout(function(){ resolveNext(queue, crosses, totalWon+win); }, 380);
+      } else {
+        spawnFloater(p.sinkR,p.sinkC, "SHORT", "#ff4d4d");
+        setMsg("POWER","✗ Path shorted out — current died "+(segCount-failIndex)+" cell"+((segCount-failIndex)===1?"":"s")+" from the ×"+snk.mult+" sink.","bad");
+        setTimeout(function(){ resolveNext(queue, crosses, totalWon); }, 520);
+      }
+    });
+  }
+
+  function finishResolve(totalWon){
+    if(feedbackArmed){
+      startFeedback(totalWon);
+      return;
+    }
+    // round over -> next board
+    if(totalWon>0){
+      setMsg("BANK","Round banked +"+totalWon+". New board incoming…","win");
+    } else {
+      setMsg("BANK","Nothing held this round. New board incoming…","bad");
+    }
+    afterRound();
+  }
+
+  function afterRound(){
+    setTimeout(function(){
+      if(credits<=0){ gameOver(); return; }
+      startRound();
+    }, 1100);
+  }
+
+  // ============================================================
+  //  FEEDBACK BONUS — free-cable land-grab, crossings safe
+  // ============================================================
+  function startFeedback(carryWon){
+    phase="feedback";
+    feedbackBonus=0;
+    // light every dead node as a temporary SINK with a modest multiplier; hazards go dormant
+    for(var r=0;r<N;r++) for(var c=0;c<N;c++){
+      var cell=grid[r][c];
+      if(cell.type===DEAD){ cell.type=SINK; cell.mult=pick([2,2,3,3,4,5]); cell._fbtemp=true; cell.overload=false; }
+      if(cell.type===HAZARD){ cell._wasHaz=true; cell.type=DEAD; } // hazards safe during surge
+    }
+    // existing committed cables stay on the board but are "spent"; give fresh free cable
+    cables.forEach(function(s){ s.fbLocked=true; }); // visually keep, no undo
+    paths.forEach(function(p){ p.complete=false; }); // can't double-bank old paths
+    building=null;
+    cableLeft = FEEDBACK_CABLE;
+    feedbackEnd = performance.now() + FEEDBACK_MS;
+    showFeed();
+    setMsg("FEEDBACK","⚡ SURGE! Free cable — grab as many sinks as you can. Crossings are SAFE now!","fb");
+    updateHUD();
+    feedTimeEl.textContent=(FEEDBACK_MS/1000).toFixed(1);
+  }
+  // feedback countdown is pumped from update() so it survives rAF throttling
+  function feedbackTimerStep(){
+    if(phase!=="feedback") return;
+    var left=Math.max(0,(feedbackEnd-performance.now())/1000);
+    feedTimeEl.textContent=left.toFixed(1);
+    if(left<=0){ endFeedback(); }
+  }
+
+  // during feedback, completing a path banks its sink instantly (no short risk)
+  function feedbackBankPath(p){
+    var snk=cellAt(p.sinkR,p.sinkC);
+    if(!snk || snk.type!==SINK) return;
+    var mult = snk.mult;                    // capture before consuming
+    var add = Math.round(mult * 3);         // feedback flourish: flat-ish per sink, but you grab a boardful
+    feedbackBonus += add;
+    spawnFloater(p.sinkR,p.sinkC,"+"+add,"#3ef0c0");
+    // consume the sink so it can't be re-banked
+    snk.type=DEAD; snk.mult=0; snk._spent=true;
+    setMsg("FEEDBACK","⚡ Grabbed ×"+mult+"!  Bonus so far +"+feedbackBonus+"  ("+feedTimeEl.textContent+"s)","fb");
+    updateHUD();
+  }
+
+  function endFeedback(){
+    hideFeed();
+    // restore hazards / clear temp sinks for cleanliness (round ends anyway)
+    credits += feedbackBonus;
+    spawnBigBanner(feedbackBonus);
+    setMsg("FEEDBACK","SURGE ENDED — banked a +"+feedbackBonus+" feedback haul!","fb");
+    phase="resolving";
+    updateHUD();
+    afterRound();
+  }
+
+  // ============================================================
+  //  SPARK ANIMATION
+  // ============================================================
+  function runSpark(p, failIndex, done){
+    // travels node->node along p.cells; if failIndex>=1 it dies entering that cell
+    var spark = {
+      cells:p.cells, i:0, t:0, speed:0.045 + 0.02*Math.random(),
+      failIndex: failIndex, done:done, finished:false, fizz:0, pathId:p.id
+    };
+    sparks.push(spark);
+  }
+
+  // ============================================================
+  //  FLOATERS / BANNERS
+  // ============================================================
+  function spawnFloater(r,c,text,color){
+    var p=nodeXY(r,c);
+    floaters.push({x:p.x,y:p.y-GP.r-6,text:text,color:color,t:0,life:1.1});
+  }
+  var bigBanner=null;
+  function spawnBigBanner(amt){
+    bigBanner={amt:amt,t:0,life:2.2};
+  }
+
+  // ============================================================
+  //  RENDER / SIM LOOP
+  //  Driven by BOTH requestAnimationFrame (smooth when visible) AND a
+  //  setInterval heartbeat (so resolution/feedback never freeze if the
+  //  iframe is backgrounded and rAF is throttled). A shared clock + guard
+  //  keep the timestep correct no matter which caller fires.
+  // ============================================================
+  var lastT=performance.now();
+  var ticking=false;
+  function tick(now){
+    if(ticking) return;            // re-entrancy guard (rAF + interval overlap)
+    ticking=true;
+    try{
+      var dt=(now-lastT)/1000;
+      if(dt<0) dt=0;
+      if(dt>0.25) dt=0.25;          // clamp big gaps (tab was hidden) so sim stays stable but still progresses
+      lastT=now;
+      update(dt); draw(now);
+    }catch(e){ /* never crash to blank */ }
+    ticking=false;
+  }
+  function frame(){ tick(performance.now()); requestAnimationFrame(frame); }
+  // heartbeat: keeps the simulation alive even when rAF is paused
+  setInterval(function(){ tick(performance.now()); }, 33);
+
+  function update(dt){
+    // advance sparks
+    for(var i=sparks.length-1;i>=0;i--){
+      var s=sparks[i];
+      if(s.finished){
+        s.fizz += dt;
+        if(s.fizz>0.6){ var cb=s.done; sparks.splice(i,1); if(cb) cb(s.survived); }
+        continue;
+      }
+      s.t += s.speed*(dt*60);
+      while(s.t>=1){
+        s.t-=1; s.i++;
+        // arriving at node index s.i
+        if(s.failIndex>=1 && s.i>=s.failIndex){
+          s.finished=true; s.survived=false; s.t=0; break;
+        }
+        if(s.i>=s.cells.length-1){
+          s.finished=true; s.survived=true; s.t=0; s.i=s.cells.length-1; break;
+        }
+      }
+    }
+    // floaters
+    for(var f=floaters.length-1;f>=0;f--){ floaters[f].t+=dt; floaters[f].y-=18*dt; if(floaters[f].t>floaters[f].life) floaters.splice(f,1); }
+    if(bigBanner){ bigBanner.t+=dt; if(bigBanner.t>bigBanner.life) bigBanner=null; }
+    // feedback countdown (rAF-independent)
+    if(phase==="feedback") feedbackTimerStep();
+  }
+
+  function draw(now){
+    ctx.clearRect(0,0,cv.width,cv.height);
+    var crosses = computeCrossings();
+
+    // --- faint grid guide lines ---
+    ctx.lineWidth=1; ctx.strokeStyle="rgba(120,120,160,0.06)";
+    for(var r=0;r<N;r++){ var a=nodeXY(r,0), b=nodeXY(r,N-1); ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); }
+    for(var c=0;c<N;c++){ var a2=nodeXY(0,c), b2=nodeXY(N-1,c); ctx.beginPath(); ctx.moveTo(a2.x,a2.y); ctx.lineTo(b2.x,b2.y); ctx.stroke(); }
+
+    // --- cables ---
+    drawCables(now);
+
+    // --- crossing X markers ---
+    for(var i=0;i<crosses.length;i++){
+      drawCrossX(crosses[i].x, crosses[i].y, now);
+    }
+
+    // --- nodes ---
+    for(var rr=0;rr<N;rr++) for(var cc=0;cc<N;cc++){ drawNode(rr,cc,now); }
+
+    // --- sparks ---
+    for(var k=0;k<sparks.length;k++){ drawSpark(sparks[k], now); }
+
+    // --- floaters ---
+    ctx.textAlign="center"; ctx.textBaseline="middle";
+    for(var f=0;f<floaters.length;f++){
+      var fl=floaters[f]; var a=clamp(1-fl.t/fl.life,0,1);
+      ctx.globalAlpha=a;
+      ctx.font="700 "+Math.round(GP.r*1.4)+"px ui-monospace, monospace";
+      ctx.lineWidth=4; ctx.strokeStyle="rgba(0,0,0,0.8)"; ctx.strokeText(fl.text,fl.x,fl.y);
+      ctx.fillStyle=fl.color; ctx.fillText(fl.text,fl.x,fl.y);
+      ctx.globalAlpha=1;
+    }
+
+    // --- big feedback banner ---
+    if(bigBanner){
+      var a2=clamp(1-bigBanner.t/bigBanner.life,0,1);
+      var scale=1+ (1-a2)*0.4;
+      ctx.save();
+      ctx.globalAlpha=a2; ctx.textAlign="center"; ctx.textBaseline="middle";
+      ctx.translate(cv.width/2, cv.height/2);
+      ctx.scale(scale,scale);
+      ctx.font="800 "+Math.round(cv.width*0.075)+"px ui-monospace, monospace";
+      ctx.lineWidth=8; ctx.strokeStyle="#1a0a18";
+      ctx.strokeText("FEEDBACK +"+bigBanner.amt, 0, 0);
+      ctx.fillStyle="#3ef0c0";
+      ctx.fillText("FEEDBACK +"+bigBanner.amt, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  function segColor(s, now){
+    // building path = neon cyan; committed = warm; feedback-locked = dim
+    if(s.fbLocked) return "rgba(120,140,200,0.45)";
+    if(building && s.pathId===building.id) return "#3ef0c0";
+    return "#ff8f5a";
+  }
+
+  function drawCables(now){
+    for(var i=0;i<cables.length;i++){
+      var s=cables[i]; if(s.dead) continue;
+      var a=nodeXY(s.ar,s.ac), b=nodeXY(s.br,s.bc);
+      // glow underlay
+      ctx.lineCap="round";
+      ctx.strokeStyle = s.fbLocked ? "rgba(80,100,160,0.18)" : "rgba(255,120,80,0.18)";
+      if(building && s.pathId===building.id) ctx.strokeStyle="rgba(62,240,192,0.22)";
+      ctx.lineWidth = GP.r*0.95;
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+      // core
+      ctx.strokeStyle = segColor(s,now);
+      ctx.lineWidth = clamp(GP.r*0.34,3,6);
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+      // moving energy dashes for feel
+      ctx.save();
+      ctx.globalAlpha=0.5;
+      ctx.setLineDash([3, GP.r*0.9]);
+      ctx.lineDashOffset = -(now*0.05) % 1000;
+      ctx.strokeStyle="rgba(255,255,255,0.7)";
+      ctx.lineWidth = clamp(GP.r*0.14,1.5,3);
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawCrossX(x,y,now){
+    var pulse = 0.6+0.4*Math.sin(now*0.012);
+    var rr=GP.r*0.7;
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.globalAlpha=pulse;
+    // halo
+    ctx.fillStyle="rgba(255,62,110,0.18)";
+    ctx.beginPath(); ctx.arc(0,0,rr*1.6,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle="#ff3e6e"; ctx.lineWidth=clamp(GP.r*0.22,2,4); ctx.lineCap="round";
+    ctx.beginPath(); ctx.moveTo(-rr,-rr); ctx.lineTo(rr,rr); ctx.moveTo(rr,-rr); ctx.lineTo(-rr,rr); ctx.stroke();
+    // tiny sparks
+    ctx.fillStyle="#ffe08a";
+    for(var i=0;i<3;i++){ var ang=now*0.02+i*2.1; ctx.beginPath(); ctx.arc(Math.cos(ang)*rr*1.2, Math.sin(ang)*rr*1.2, 1.6, 0,Math.PI*2); ctx.fill(); }
+    ctx.restore();
+  }
+
+  function drawNode(r,c,now){
+    var cell=grid[r][c]; var p=nodeXY(r,c); var R=GP.r;
+    ctx.save();
+    ctx.translate(p.x,p.y);
+    if(cell.type===DEAD){
+      ctx.fillStyle="#2a2a3e"; ctx.strokeStyle="#3a3a52"; ctx.lineWidth=1.5;
+      ctx.beginPath(); ctx.arc(0,0,R*0.62,0,Math.PI*2); ctx.fill(); ctx.stroke();
+      ctx.restore(); return;
+    }
+    var col, glow;
+    if(cell.type===SOURCE){ col="#ffcf4d"; glow="rgba(255,207,77,0.55)"; }
+    else if(cell.type===SINK){ col="#5ab0ff"; glow="rgba(90,176,255,0.5)"; }
+    else { col="#ff4d4d"; glow="rgba(255,77,77,0.5)"; }
+
+    // glow halo
+    var pulse=0.7+0.3*Math.sin(now*0.006 + (r*3+c));
+    ctx.shadowColor=glow; ctx.shadowBlur=R*1.4*pulse;
+    ctx.fillStyle=col;
+    ctx.beginPath(); ctx.arc(0,0,R,0,Math.PI*2); ctx.fill();
+    ctx.shadowBlur=0;
+
+    // inner ring
+    ctx.strokeStyle="rgba(255,255,255,0.5)"; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.arc(0,0,R*0.62,0,Math.PI*2); ctx.stroke();
+
+    // icons / labels
+    ctx.textAlign="center"; ctx.textBaseline="middle";
+    if(cell.type===SOURCE){
+      ctx.fillStyle="#5a3a00"; ctx.font="700 "+Math.round(R*0.95)+"px ui-monospace, monospace";
+      ctx.fillText("⚡", 0, 1);
+    } else if(cell.type===HAZARD){
+      ctx.fillStyle="#fff"; ctx.font="700 "+Math.round(R*0.9)+"px ui-monospace, monospace";
+      ctx.fillText("✕", 0, 1);
+    } else if(cell.type===SINK){
+      // multiplier text below
+      ctx.fillStyle="#06243f"; ctx.font="800 "+Math.round(R*0.78)+"px ui-monospace, monospace";
+      ctx.fillText("×"+cell.mult, 0, 1);
+      // overload amp icon ring
+      if(cell.overload){
+        ctx.strokeStyle="#ff3e6e"; ctx.lineWidth=clamp(R*0.18,2,4);
+        var op=0.5+0.5*Math.sin(now*0.012);
+        ctx.globalAlpha=op;
+        ctx.beginPath(); ctx.arc(0,0,R*1.25,0,Math.PI*2); ctx.stroke();
+        ctx.globalAlpha=1;
+        ctx.fillStyle="#ff3e6e"; ctx.font="700 "+Math.round(R*0.7)+"px ui-monospace, monospace";
+        ctx.fillText("⚡", R*1.0, -R*1.0);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawSpark(s, now){
+    var i=Math.min(s.i, s.cells.length-1);
+    var a=nodeXY(s.cells[i].r, s.cells[i].c);
+    var bx, by;
+    if(i+1<s.cells.length){
+      var b=nodeXY(s.cells[i+1].r, s.cells[i+1].c);
+      bx=a.x+(b.x-a.x)*s.t; by=a.y+(b.y-a.y)*s.t;
+    } else { bx=a.x; by=a.y; }
+
+    // bright travelling head
+    ctx.save();
+    if(s.finished && !s.survived){
+      // fizzle: red flicker shrinking
+      var fz=clamp(1-s.fizz/0.6,0,1);
+      ctx.globalAlpha=fz*(0.5+0.5*Math.random());
+      ctx.fillStyle="#ff4d4d"; ctx.shadowColor="#ff4d4d"; ctx.shadowBlur=22*fz;
+      ctx.beginPath(); ctx.arc(bx,by,GP.r*0.7*fz+2,0,Math.PI*2); ctx.fill();
+      // little dying sparks
+      for(var q=0;q<4;q++){ ctx.beginPath(); ctx.arc(bx+(Math.random()-0.5)*20*fz, by+(Math.random()-0.5)*20*fz, 1.5,0,Math.PI*2); ctx.fill(); }
+    } else {
+      ctx.fillStyle="#fff"; ctx.shadowColor= s.survived?"#3ef0c0":"#fff"; ctx.shadowBlur=20;
+      ctx.beginPath(); ctx.arc(bx,by,GP.r*0.5,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle="#aef6ff"; ctx.beginPath(); ctx.arc(bx,by,GP.r*0.28,0,Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ============================================================
+  //  HUD
+  // ============================================================
+  function updateHUD(){
+    creditsEl.textContent = credits;
+    cableNumEl.textContent = cableLeft;
+    var maxCable = (phase==="feedback") ? FEEDBACK_CABLE : bet;
+    cableBarEl.style.width = clamp(cableLeft/Math.max(1,maxCable)*100,0,100)+"%";
+    var risk = (phase==="feedback") ? 0 : liveRisk();
+    riskNumEl.textContent = Math.round(risk*100)+"%";
+    riskBarEl.style.width = clamp(risk*100,0,100)+"%";
+    betValEl.textContent = bet;
+    // disable bet stepping unless building fresh
+    var canBet = phase==="build" && cables.length===0 && !building;
+    $("betUp").disabled=!canBet; $("betDown").disabled=!canBet;
+    $("powerBtn").disabled = !(phase==="build");
+    $("undoBtn").disabled = !((phase==="build"||phase==="feedback"));
+    $("clearBtn").disabled = !(phase==="build");
+  }
+
+  function setMsg(tag,text,cls){
+    msgTagEl.textContent=tag;
+    msgTextEl.textContent=text;
+    msgEl.className="msg"+(cls?(" "+cls):"");
+  }
+
+  function showFeed(){ feedBadge.classList.add("show"); }
+  function hideFeed(){ feedBadge.classList.remove("show"); }
+  function showOverlay(){ overlay.classList.add("show"); }
+  function hideOverlay(){ overlay.classList.remove("show"); }
+
+  function gameOver(){
+    phase="gameover";
+    ovTitle.textContent="OUT OF CREDITS";
+    ovText.textContent="The board's gone dark. Re-energise to play again.";
+    showOverlay();
+  }
+
+  // ============================================================
+  //  INPUT
+  // ============================================================
+  function canvasPoint(ev){
+    var rect=cv.getBoundingClientRect();
+    var cx = (ev.touches&&ev.touches[0]) ? ev.touches[0].clientX : ev.clientX;
+    var cy = (ev.touches&&ev.touches[0]) ? ev.touches[0].clientY : ev.clientY;
+    return { x:(cx-rect.left)*(cv.width/rect.width), y:(cy-rect.top)*(cv.height/rect.height) };
+  }
+
+  function onTap(ev){
+    if(phase!=="build" && phase!=="feedback") return;
+    var pt=canvasPoint(ev);
+    var node=pickNode(pt.x,pt.y);
+    if(!node) return;
+    handleNode(node.r,node.c);
+  }
+
+  function handleNode(r,c){
+    var cell=cellAt(r,c);
+    if(phase==="build"){
+      if(!building){
+        if(cell.type===SOURCE){ beginPath(r,c); }
+        else if(cell.type===SINK){ setMsg("PATCH","Start from a GOLD source, not a sink.","bad"); }
+        else if(cell.type===HAZARD){ setMsg("PATCH","That's a hazard. Start on a gold source.","bad"); }
+        else { setMsg("PATCH","Dead node. Start on a gold source.","bad"); }
+      } else {
+        extendTo(r,c);
+      }
+    } else if(phase==="feedback"){
+      // in feedback, wiring is the same but completing a sink banks instantly
+      if(!building){
+        if(cell.type===SOURCE){ beginPath(r,c); }
+        else setMsg("FEEDBACK","Start a grab from a gold source, then reach lit sinks!","fb");
+      } else {
+        feedbackExtend(r,c);
+      }
+    }
+  }
+
+  // feedback variant of extendTo (no short risk, banks on sink)
+  function feedbackExtend(r,c){
+    if(!building) return;
+    var last=building.cells[building.cells.length-1];
+    if(last.r===r&&last.c===c) return;
+    if(building.cells.length>=2){
+      var prev=building.cells[building.cells.length-2];
+      if(prev.r===r&&prev.c===c){ undoSegment(); return; }
+    }
+    if(!adjacent(last.r,last.c,r,c)){ setMsg("FEEDBACK","Reach a neighbouring cell.","fb"); return; }
+    var cell=cellAt(r,c);
+    if(cell.type===HAZARD){ return; } // hazards are dormant anyway
+    if(cableLeft<=0){ setMsg("FEEDBACK","Out of surge cable!","fb"); return; }
+    if(segExists(last.r,last.c,r,c)){ return; }
+    for(var i=0;i<building.cells.length;i++){ if(building.cells[i].r===r&&building.cells[i].c===c) return; }
+    var seg={ar:last.r,ac:last.c,br:r,bc:c,pathId:building.id,dead:false};
+    cables.push(seg); building.cells.push({r:r,c:c}); cableLeft--;
+    if(cell.type===SINK){
+      var p={id:building.id,cells:building.cells.slice(),complete:true,sinkR:r,sinkC:c};
+      feedbackBankPath(p);
+      // keep building FROM the sink onward (sink consumed -> now dead, but cable chain continues)
+      // start a fresh anchor at the sink so player can chain across the board
+      building={ id:nextPathId++, cells:[{r:r,c:c}] };
+    }
+    updateHUD();
+  }
+
+  // ============================================================
+  //  TEST FEATURE — force feedback immediately
+  // ============================================================
+  function testFeature(){
+    if(phase==="feedback"){ setMsg("FEEDBACK","Already in a surge!","fb"); return; }
+    if(phase==="resolving"){ return; }
+    // ensure there's a board; force-start feedback from current state
+    if(phase==="gameover"){ credits=1000; }
+    // make sure at least one source exists for the grab
+    var hasSource=false;
+    for(var r=0;r<N;r++) for(var c=0;c<N;c++){ if(grid[r][c] && grid[r][c].type===SOURCE) hasSource=true; }
+    if(!grid.length || !hasSource){ genBoard(); }
+    phase="build"; // normalise
+    cables=cables.filter(function(s){return false;}); // clear any half-wires for a clean surge
+    paths=[]; building=null;
+    setMsg("TEST","Forcing FEEDBACK surge for testing…","fb");
+    startFeedback(0);
+  }
+
+  // ============================================================
+  //  WIRE UP CONTROLS
+  // ============================================================
+  cv.addEventListener("mousedown", function(ev){ ev.preventDefault(); onTap(ev); });
+  cv.addEventListener("touchstart", function(ev){ ev.preventDefault(); onTap(ev); }, {passive:false});
+
+  $("betUp").addEventListener("click", function(){ changeBet(1); });
+  $("betDown").addEventListener("click", function(){ changeBet(-1); });
+  $("powerBtn").addEventListener("click", powerUp);
+  $("undoBtn").addEventListener("click", undoSegment);
+  $("clearBtn").addEventListener("click", clearWiring);
+  $("testBtn").addEventListener("click", testFeature);
+  $("resetBtn").addEventListener("click", function(){ credits=1000; hideOverlay(); startRound(); });
+  $("ovReset").addEventListener("click", function(){ credits=1000; hideOverlay(); startRound(); });
+
+  // keyboard niceties
+  window.addEventListener("keydown", function(e){
+    if(e.key==="z"||e.key==="Z"){ undoSegment(); }
+    else if(e.key===" "||e.key==="Enter"){ if(phase==="build"){ e.preventDefault(); powerUp(); } }
+  });
+
+  // resize
+  var rT=null;
+  window.addEventListener("resize", function(){ if(rT) clearTimeout(rT); rT=setTimeout(function(){ fitCanvas(); updateHUD(); },80); });
+
+  // ============================================================
+  //  BOOT
+  // ============================================================
+  function boot(){
+    fitCanvas();
+    credits=1000; bet=6;
+    startRound();
+    requestAnimationFrame(frame);
+  }
+  // guard boot so a failure never leaves a blank screen
+  try{ boot(); }catch(e){
+    document.body.insertAdjacentHTML("beforeend","<div style='position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#ff8;background:#14141f'>Boot error — press Reset.</div>");
+  }
+})();
+</script>
+</body>
+</html>

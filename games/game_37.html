@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GRAVE TIDE</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+#top h1{margin:0;font-size:18px;letter-spacing:2px;color:#ff3e6e;text-shadow:0 0 8px #ff3e6e88}
+#cred{font-size:16px;color:#ffcf4d}
+#main{flex:1;display:flex;min-height:0}
+#left{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;position:relative}
+#right{width:200px;background:#1a1a28;border-left:1px solid #333;padding:10px;display:flex;flex-direction:column;gap:8px}
+#grid{display:grid;grid-template-columns:repeat(5,64px);grid-template-rows:repeat(5,64px);gap:4px;background:#0c0c14;padding:6px;border-radius:6px}
+.cell{border-radius:5px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:22px;position:relative;transition:background .3s;border:2px solid transparent}
+.cell .val{font-size:11px;font-weight:bold;color:#0c0c14;margin-top:-2px}
+.sprout{background:#2e7d4f}
+.ripe{background:#3ef0c0}
+.overripe{background:#ff9d3e}
+.rot{background:#262630}
+.rotfront{border:2px solid #ff3e6e;box-shadow:0 0 10px #ff3e6e}
+.bloodmoon{box-shadow:0 0 12px #ff3e6e inset}
+.golden{animation:gh .4s 4}
+@keyframes gh{50%{box-shadow:0 0 16px #ffcf4d;border-color:#ffcf4d}}
+#harvest{position:absolute;width:90px;height:90px;border-radius:50%;background:#ffcf4d;color:#0c0c14;border:3px solid #fff;font-weight:bold;font-size:14px;cursor:pointer;box-shadow:0 0 18px #ffcf4d;animation:pulse 1.5s infinite}
+@keyframes pulse{50%{box-shadow:0 0 28px #ffcf4d}}
+button{background:#ff3e6e;color:#fff;border:none;padding:9px;border-radius:5px;font-weight:bold;cursor:pointer;font-family:inherit;font-size:13px}
+button:hover{filter:brightness(1.15)}
+button:disabled{opacity:.4;cursor:default}
+.alt{background:#3ef0c0;color:#0c0c14}
+.gold{background:#ffcf4d;color:#0c0c14}
+#bet{display:flex;align-items:center;gap:6px;justify-content:center}
+#bet button{padding:4px 10px}
+#msg{padding:6px 14px;background:#1a1a28;border-top:1px solid #333;font-size:13px;min-height:20px;color:#3ef0c0}
+.lbl{font-size:11px;color:#9999b0;text-transform:uppercase;letter-spacing:1px}
+#info{font-size:11px;color:#9999b0;line-height:1.5}
+</style>
+</head>
+<body>
+<div id="top"><h1>GRAVE TIDE</h1><div id="cred">CREDITS <span id="credVal">1000</span></div></div>
+<div id="main">
+<div id="left">
+<div id="grid"></div>
+<button id="harvest">HARVEST</button>
+</div>
+<div id="right">
+<div class="lbl">Bet (ante)</div>
+<div id="bet"><button id="betDown">-</button><span id="betVal">10</span><button id="betUp">+</button></div>
+<button id="start">NEW ROUND</button>
+<button id="tick" disabled>TICK ▶</button>
+<button id="test" class="alt">⚡ TEST FEATURE</button>
+<button id="reset" class="gold">Reset</button>
+<div class="lbl">Live value</div>
+<div id="live" style="font-size:20px;color:#ffcf4d;font-weight:bold">0</div>
+<div id="info">Pay ante, then TICK to age blooms. Red border = rots next tick. HARVEST to cash living blooms.</div>
+</div>
+</div>
+<div id="msg">Press NEW ROUND to pay your ante and seed the trellis.</div>
+<script>
+(function(){
+const N=5,TOTAL=25;
+const STAGE={SPROUT:0,RIPE:1,OVERRIPE:2,ROT:3};
+const STAGENAME=["sprout","ripe","overripe","rot"];
+const EMOJI=["🌱","🌸","🍂","🪦"];
+let credits=1000,bet=10;
+let stage=[],value=[],colossal=[];
+let active=false,bloodFreeze=0;
+const $=id=>document.getElementById(id);
+const gridEl=$("grid");
+let cells=[];
+for(let i=0;i<TOTAL;i++){const d=document.createElement("div");d.className="cell";d.innerHTML='<div class="em"></div><div class="val"></div>';gridEl.appendChild(d);cells.push(d);}
+// center harvest button position
+function placeHarvest(){const g=gridEl.getBoundingClientRect(),l=$("left").getBoundingClientRect();
+  $("harvest").style.left=(g.left-l.left+g.width/2-45)+"px";$("harvest").style.top=(g.top-l.top+g.height/2-45)+"px";}
+window.addEventListener("resize",placeHarvest);
+
+function setCred(v){credits=Math.max(0,Math.round(v));$("credVal").textContent=credits;}
+function msg(t){$("msg").textContent=t;}
+function neigh(i){const r=Math.floor(i/N),c=i%N,o=[];if(r>0)o.push(i-N);if(r<N-1)o.push(i+N);if(c>0)o.push(i-1);if(c<N-1)o.push(i+1);return o;}
+
+function seed(i){stage[i]=STAGE.SPROUT;value[i]=2+Math.floor(Math.random()*3);colossal[i]=false;}
+function newRound(){
+  if(credits<bet){msg("Not enough credits for the ante.");return;}
+  setCred(credits-bet);
+  stage=new Array(TOTAL);value=new Array(TOTAL);colossal=new Array(TOTAL).fill(false);
+  for(let i=0;i<TOTAL;i++){seed(i);}
+  active=true;bloodFreeze=0;
+  $("tick").disabled=false;$("start").disabled=true;
+  render();updateLive();
+  msg("Trellis seeded. TICK to ripen, or HARVEST any time.");
+}
+function rotFrontSet(){
+  // cells that will rot next tick = currently OVERRIPE (and not frozen)
+  let s=new Set();
+  if(bloodFreeze>0)return s;
+  for(let i=0;i<TOTAL;i++)if(stage[i]===STAGE.OVERRIPE)s.add(i);
+  return s;
+}
+function render(){
+  const rf=rotFrontSet();
+  for(let i=0;i<TOTAL;i++){
+    const c=cells[i];
+    c.className="cell "+["sprout","ripe","overripe","rot"][stage[i]];
+    if(rf.has(i))c.classList.add("rotfront");
+    if(bloodFreeze>0)c.classList.add("bloodmoon");
+    c.querySelector(".em").textContent= colossal[i]?"💠":EMOJI[stage[i]];
+    c.querySelector(".val").textContent= stage[i]===STAGE.ROT?"—":value[i];
+  }
+}
+function livingTotal(){let t=0;for(let i=0;i<TOTAL;i++)if(stage[i]!==STAGE.ROT)t+= value[i]*(colossal[i]?3:1);return t;}
+function updateLive(){$("live").textContent=Math.round(livingTotal()*bet/10);}
+
+function tick(){
+  if(!active)return;
+  if(bloodFreeze>0){
+    // frozen: values climb, no aging, no rot
+    bloodFreeze--;
+    for(let i=0;i<TOTAL;i++)if(stage[i]!==STAGE.ROT)value[i]+=stage[i]+2;
+    msg("BLOODMOON freeze — values grow, no rot ("+bloodFreeze+" left).");
+    render();updateLive();return;
+  }
+  // 1. mark which were overripe -> will rot
+  let willRot=[];
+  let extraAge=new Array(TOTAL).fill(0);
+  for(let i=0;i<TOTAL;i++)if(stage[i]===STAGE.OVERRIPE)willRot.push(i);
+  // 2. age every living bloom by 1 + value climb
+  for(let i=0;i<TOTAL;i++){
+    if(stage[i]===STAGE.ROT)continue;
+    let gain=[1,3,6][stage[i]]||0;
+    value[i]+=gain;
+    stage[i]++;
+    if(stage[i]>STAGE.ROT)stage[i]=STAGE.ROT;
+  }
+  // 3. rot spread from cells that were overripe (now rot)
+  willRot.forEach(i=>{stage[i]=STAGE.ROT;value[i]=0;colossal[i]=false;
+    neigh(i).forEach(j=>{extraAge[j]++;});});
+  for(let i=0;i<TOTAL;i++){if(extraAge[i]>0&&stage[i]!==STAGE.ROT){
+    let was=stage[i];stage[i]=Math.min(STAGE.ROT,stage[i]+extraAge[i]);
+    if(stage[i]===STAGE.ROT&&was!==STAGE.ROT){value[i]=0;colossal[i]=false;}
+  }}
+  // 4. reseed rotted cells
+  for(let i=0;i<TOTAL;i++)if(stage[i]===STAGE.ROT)seed(i);
+  // bloodmoon chance
+  let trigger=false;
+  if(Math.random()<0.10){bloodFreeze=3;trigger=true;
+    // colossal mark overripe ones at next harvest -> we mark overripe now as colossal-eligible
+    for(let i=0;i<TOTAL;i++)if(stage[i]===STAGE.OVERRIPE)colossal[i]=true;
+    msg("🌑 BLOODMOON! Aging frozen 3 ticks; overripe blooms become Colossal.");
+  }
+  // golden harvest: any full row all RIPE
+  checkGolden(trigger);
+  render();updateLive();
+}
+function checkGolden(already){
+  for(let r=0;r<N;r++){
+    let allRipe=true;
+    for(let c=0;c<N;c++)if(stage[r*N+c]!==STAGE.RIPE)allRipe=false;
+    if(allRipe){
+      let bonus=0;
+      for(let c=0;c<N;c++){let i=r*N+c;bonus+=value[i]*5;value[i]=2+Math.floor(Math.random()*3);stage[i]=STAGE.RIPE;cells[i].classList.add("golden");}
+      let pay=Math.round(bonus*bet/10);
+      setCred(credits+pay);
+      if(!already)msg("✨ GOLDEN HARVEST! Row "+(r+1)+" pays x5 → +"+pay);
+      return;
+    }
+  }
+}
+function harvest(){
+  if(!active)return;
+  let total=livingTotal();
+  let pay=Math.round(total*bet/10);
+  setCred(credits+pay);
+  active=false;$("tick").disabled=true;$("start").disabled=false;
+  msg("HARVEST! Living blooms paid +"+pay+" (rotted tiles paid nothing).");
+  render();$("live").textContent="0";
+}
+
+$("start").onclick=newRound;
+$("tick").onclick=tick;
+$("harvest").onclick=harvest;
+$("betUp").onclick=()=>{bet=Math.min(100,bet+10);$("betVal").textContent=bet;updateLive();};
+$("betDown").onclick=()=>{bet=Math.max(10,bet-10);$("betVal").textContent=bet;updateLive();};
+$("test").onclick=()=>{
+  if(!active){newRound();}
+  if(!active)return;
+  bloodFreeze=3;
+  for(let i=0;i<TOTAL;i++){stage[i]=STAGE.OVERRIPE;value[i]=Math.max(value[i],12);colossal[i]=true;}
+  msg("⚡ TEST: BLOODMOON forced — board overripe & frozen 3 ticks. TICK to grow, then HARVEST!");
+  render();updateLive();
+};
+$("reset").onclick=()=>{setCred(1000);bet=10;$("betVal").textContent=bet;active=false;bloodFreeze=0;
+  stage=new Array(TOTAL).fill(STAGE.ROT);value=new Array(TOTAL).fill(0);colossal=new Array(TOTAL).fill(false);
+  $("tick").disabled=true;$("start").disabled=false;$("live").textContent="0";render();msg("Reset. Press NEW ROUND.");};
+
+// init blank
+stage=new Array(TOTAL).fill(STAGE.ROT);value=new Array(TOTAL).fill(0);colossal=new Array(TOTAL).fill(false);
+render();
+setTimeout(placeHarvest,30);
+})();
+</script>
+</body>
+</html>

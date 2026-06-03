@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OVERCLOCK</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  .topbar{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#1e1e2e;border-bottom:1px solid #2c2c40}
+  .title{color:#ff3e6e;font-weight:700;letter-spacing:2px;font-size:18px}
+  .credits{color:#ffcf4d;font-weight:700;font-size:16px}
+  .stage{flex:1;display:flex;gap:14px;padding:14px;min-height:0}
+  .rig{flex:1;background:#1e1e2e;border-radius:10px;border:1px solid #2c2c40;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;overflow:hidden}
+  .core{width:160px;height:160px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ffcf4d,#ff3e6e 55%,#5a1030 100%);box-shadow:0 0 40px #ff3e6e88;transition:box-shadow .2s;display:flex;align-items:center;justify-content:center;font-size:54px}
+  .mined{margin-top:22px;font-size:40px;font-weight:800;color:#3ef0c0;text-shadow:0 0 10px #3ef0c055}
+  .mined.hot{color:#ff3e6e;text-shadow:0 0 14px #ff3e6e}
+  .minedlbl{font-size:11px;letter-spacing:2px;color:#9a9ab0;margin-top:4px}
+  .panel{width:240px;background:#1e1e2e;border-radius:10px;border:1px solid #2c2c40;padding:14px;display:flex;flex-direction:column;gap:12px}
+  .bar{height:22px;background:#0d0d16;border-radius:6px;overflow:hidden;position:relative;border:1px solid #2c2c40}
+  .barfill{height:100%;width:0%;transition:width .15s}
+  .heatfill{background:linear-gradient(90deg,#3ef0c0,#ffcf4d,#ff3e6e)}
+  .coolfill{background:linear-gradient(90deg,#3ea0f0,#3ef0c0)}
+  .barlbl{font-size:11px;letter-spacing:1px;color:#9a9ab0;display:flex;justify-content:space-between}
+  .ozone{position:absolute;top:0;bottom:0;left:90%;width:10%;background:#ff3e6e33;border-left:1px dashed #ff3e6e}
+  .throttlewrap{display:flex;flex-direction:column;align-items:center;gap:6px}
+  input[type=range]{writing-mode:vertical-lr;direction:rtl;width:26px;height:130px;accent-color:#ff3e6e}
+  button{font-family:inherit;font-weight:700;border:none;border-radius:7px;padding:10px;cursor:pointer;letter-spacing:1px;font-size:13px}
+  .b-extract{background:#3ef0c0;color:#0d0d16}
+  .b-cool{background:#3ea0f0;color:#0d0d16}
+  .b-start{background:#ff3e6e;color:#fff}
+  .b-test{background:#ffcf4d;color:#0d0d16}
+  .b-reset{background:#2c2c40;color:#e8e8f0}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .btnrow{display:flex;gap:8px}
+  .btnrow button{flex:1}
+  .betrow{display:flex;align-items:center;gap:8px;font-size:13px}
+  .betrow button{padding:4px 10px}
+  .msg{padding:8px 16px;background:#1a1a28;border-top:1px solid #2c2c40;font-size:13px;color:#9a9ab0;min-height:20px}
+  .motherlode{color:#ffcf4d;font-weight:800;text-shadow:0 0 8px #ffcf4d}
+  .shake{animation:shk .12s infinite}
+  @keyframes shk{0%{transform:translate(0,0)}25%{transform:translate(-2px,1px)}50%{transform:translate(2px,-1px)}75%{transform:translate(-1px,-1px)}}
+  .ml-banner{position:absolute;top:16px;left:0;right:0;text-align:center;font-size:26px;font-weight:800;color:#ffcf4d;text-shadow:0 0 12px #ffcf4d;display:none}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="title">OVERCLOCK</div>
+  <div class="credits">CREDITS <span id="credits">1000</span></div>
+</div>
+<div class="stage">
+  <div class="rig" id="rig">
+    <div class="ml-banner" id="mlBanner">★ MOTHERLODE ★</div>
+    <div class="core" id="core">⚙️</div>
+    <div class="mined" id="mined">0</div>
+    <div class="minedlbl">CREDITS MINED</div>
+  </div>
+  <div class="panel">
+    <div class="betrow">
+      BET <button id="betDown">−</button><span id="bet">20</span><button id="betUp">+</button>
+    </div>
+    <div class="barlbl"><span>HEAT</span><span id="heatPct">0%</span></div>
+    <div class="bar"><div class="ozone"></div><div class="barfill heatfill" id="heatBar"></div></div>
+    <div class="barlbl"><span>COOLANT</span><span id="coolPct">100%</span></div>
+    <div class="bar"><div class="barfill coolfill" id="coolBar" style="width:100%"></div></div>
+    <div class="throttlewrap">
+      <input type="range" id="throttle" min="0" max="10" value="2" step="1">
+      <div class="barlbl">THROTTLE <span id="thrVal">2</span></div>
+    </div>
+    <button class="b-start" id="startBtn">▶ START MINING</button>
+    <div class="btnrow">
+      <button class="b-cool" id="coolBtn" disabled>COOLANT</button>
+      <button class="b-extract" id="extractBtn" disabled>EXTRACT</button>
+    </div>
+    <div class="btnrow">
+      <button class="b-test" id="testBtn">⚡ TEST FEATURE</button>
+      <button class="b-reset" id="resetBtn">Reset</button>
+    </div>
+  </div>
+</div>
+<div class="msg" id="msg">Set a throttle and START MINING. Higher throttle = more credits but exponential heat.</div>
+<script>
+(function(){
+  var credits=1000, bet=20;
+  var running=false, heat=0, coolant=100, mined=0;
+  var ozTime=0, mother=false, motherTime=0;
+  var loop=null;
+  var $=function(id){return document.getElementById(id);};
+  function fmt(n){return Math.floor(n).toLocaleString();}
+  function setCredits(v){credits=Math.max(0,Math.round(v));$('credits').textContent=fmt(credits);}
+  function msg(t,cls){var m=$('msg');m.innerHTML=t;m.className='msg'+(cls?' '+cls:'');}
+
+  function render(){
+    $('thrVal').textContent=$('throttle').value;
+    $('heatBar').style.width=Math.min(100,heat)+'%';
+    $('heatPct').textContent=Math.floor(heat)+'%';
+    $('coolBar').style.width=Math.max(0,coolant)+'%';
+    $('coolPct').textContent=Math.floor(Math.max(0,coolant))+'%';
+    $('mined').textContent=fmt(mined);
+    var core=$('core'), rig=$('rig'), m=$('mined');
+    var glow=20+heat*1.0;
+    core.style.boxShadow='0 0 '+glow+'px #ff3e6e'+(heat>70?'cc':'88');
+    if(heat>=85){m.classList.add('hot');rig.classList.add('shake');}
+    else{m.classList.remove('hot');rig.classList.remove('shake');}
+  }
+
+  function tick(){
+    if(!running)return;
+    var thr=parseInt($('throttle').value,10);
+    var rate=thr; // credits/sec
+    if(mother)rate*=3;
+    mined+=rate*0.1*(bet/20); // scale a touch by bet
+    // heat
+    if(mother){
+      // frozen during motherlode
+    } else {
+      var dh=(thr*thr)*0.1*0.1; // per 100ms; thr^2 per sec *0.1
+      heat+=dh;
+      // slight passive cool at low throttle, coolant refill
+      if(thr<=2){coolant=Math.min(100,coolant+0.15);}
+    }
+    // motherlode timing
+    if(mother){
+      motherTime-=0.1;
+      if(motherTime<=0){mother=false;$('mlBanner').style.display='none';msg('Motherlode ended. Heat unfrozen — keep going or EXTRACT.');}
+    } else {
+      if(heat>=90 && heat<100){
+        ozTime+=0.1;
+        if(ozTime>=5 && !mother){ startMother(); }
+      } else { ozTime=0; }
+    }
+    if(heat>=100){ meltdown(); return; }
+    render();
+  }
+
+  function startMother(){
+    mother=true; motherTime=4; ozTime=0;
+    $('mlBanner').style.display='block';
+    msg('★ MOTHERLODE! ★ Triple rate, heat FROZEN for 4s!','motherlode');
+  }
+
+  function meltdown(){
+    running=false; clearInterval(loop);
+    heat=100; mined=0; mother=false; $('mlBanner').style.display='none';
+    $('core').textContent='💥';
+    render();
+    msg('CORE MELTDOWN — all mined credits lost!');
+    endRound(false);
+  }
+
+  function endRound(banked){
+    running=false; clearInterval(loop);
+    $('startBtn').disabled=false; $('throttle').disabled=true;
+    $('coolBtn').disabled=true; $('extractBtn').disabled=true;
+    if(credits<=0 && !banked){ msg('Out of credits — press Reset.'); }
+  }
+
+  function startRound(){
+    if(running)return;
+    if(credits<bet){msg('Not enough credits to ante. Press Reset.');return;}
+    setCredits(credits-bet);
+    running=true; heat=0; coolant=100; mined=0; ozTime=0; mother=false; motherTime=0;
+    $('mlBanner').style.display='none';
+    $('core').textContent='⚙️';
+    $('throttle').disabled=false; $('throttle').value=2;
+    $('startBtn').disabled=true; $('coolBtn').disabled=false; $('extractBtn').disabled=false;
+    msg('Mining! Throttle up to earn faster. Watch the heat.');
+    render();
+    loop=setInterval(tick,100);
+  }
+
+  $('startBtn').onclick=startRound;
+  $('throttle').oninput=render;
+  $('coolBtn').onclick=function(){
+    if(!running)return;
+    if(coolant<10){msg('Coolant tank too low!');return;}
+    heat=Math.max(0,heat-30); coolant=Math.max(0,coolant-30);
+    msg('Coolant dumped — heat down 30%.'); render();
+  };
+  $('extractBtn').onclick=function(){
+    if(!running)return;
+    var payout=Math.round(mined);
+    setCredits(credits+payout);
+    $('core').textContent='✅';
+    msg('EXTRACTED '+fmt(payout)+' credits. Safe.');
+    endRound(true);
+    render();
+  };
+  $('betUp').onclick=function(){if(running)return;bet=Math.min(200,bet+20);$('bet').textContent=bet;};
+  $('betDown').onclick=function(){if(running)return;bet=Math.max(20,bet-20);$('bet').textContent=bet;};
+  $('testBtn').onclick=function(){
+    if(!running)startRound();
+    if(!running)return;
+    heat=95; ozTime=4.9; mother=false;
+    msg('TEST: heat slammed to 95% — hold a moment for Motherlode!');
+    render();
+  };
+  $('resetBtn').onclick=function(){
+    clearInterval(loop); running=false; heat=0; coolant=100; mined=0; mother=false; ozTime=0;
+    $('mlBanner').style.display='none'; $('core').textContent='⚙️';
+    setCredits(1000); bet=20; $('bet').textContent=bet; $('throttle').value=2; $('throttle').disabled=true;
+    $('startBtn').disabled=false; $('coolBtn').disabled=true; $('extractBtn').disabled=true;
+    msg('Reset. 1000 credits.'); render();
+  };
+  render();
+})();
+</script>
+</body>
+</html>

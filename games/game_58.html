@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blackout Bureau</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  .topbar{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#1e1e2e;border-bottom:2px solid #ff3e6e;flex:0 0 auto}
+  .title{font-weight:700;letter-spacing:2px;color:#ff3e6e;font-size:19px}
+  .title small{color:#3ef0c0;font-size:11px;letter-spacing:1px;display:block}
+  .credits{font-size:18px;color:#ffcf4d;font-weight:700;text-align:right}
+  .credits span{color:#e8e8f0;font-size:11px;display:block}
+  .multiladder{display:flex;gap:4px;padding:6px 12px;background:#181824;flex:0 0 auto;justify-content:center}
+  .mrung{padding:3px 9px;border:1px solid #2a2a3d;border-radius:4px;font-size:11px;color:#666}
+  .mrung.on{background:#33223a;border-color:#ff3e6e;color:#ff8ec0}
+  .mrung.cur{background:#3a3018;border-color:#ffcf4d;color:#ffcf4d;font-weight:700}
+  .stage{flex:1 1 auto;display:flex;gap:12px;padding:12px;min-height:0}
+  .left{flex:1 1 auto;display:flex;align-items:center;justify-content:center;min-width:0}
+  .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:min(100%,540px)}
+  .cell{aspect-ratio:1;background:#26262f;border:1px solid #33333f;border-radius:5px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:20px;color:#888;transition:.15s;position:relative}
+  .cell .v{font-size:12px;font-weight:700;color:#ffcf4d}
+  .cell.stamp{background:#243a30;border-color:#3ef0c0;box-shadow:0 0 8px rgba(62,240,192,.3)}
+  .cell.siren{background:#3a1622;border-color:#ff3e6e;color:#ff3e6e}
+  .cell.spinning{animation:flick .15s infinite}
+  @keyframes flick{50%{opacity:.4}}
+  .cell.newlock{animation:lockin .4s}
+  @keyframes lockin{0%{transform:scale(1.3);box-shadow:0 0 20px #3ef0c0}100%{transform:scale(1)}}
+  .right{flex:0 0 170px;display:flex;flex-direction:column;gap:10px}
+  .powerwrap{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;background:#1e1e2e;border-radius:8px;padding:10px}
+  .powerwrap .pl{font-size:11px;color:#aaa;margin-bottom:6px}
+  .powerbar{flex:1;width:42px;background:#101019;border:1px solid #2a2a3d;border-radius:8px;overflow:hidden;display:flex;flex-direction:column-reverse;min-height:120px}
+  .powerfill{width:100%;background:linear-gradient(#3ef0c0,#ffcf4d);transition:height .3s}
+  .powerpct{font-size:15px;font-weight:800;color:#ffcf4d;margin-top:6px}
+  .bankpanel{background:#1e1e2e;border-radius:8px;padding:10px}
+  .bankpanel .pl{font-size:11px;color:#aaa}
+  .bankpanel .pv{font-size:20px;font-weight:800;color:#ffcf4d}
+  button{font-family:inherit;font-weight:700;border:none;border-radius:6px;padding:11px 10px;cursor:pointer;font-size:12px;letter-spacing:1px;transition:.12s}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .b-spin{background:#ff3e6e;color:#fff;width:100%;padding:13px}
+  .b-collect{background:#3ef0c0;color:#0a1a16;width:100%;padding:13px}
+  .b-breaker{background:#7a1020;color:#fff;width:100%;border:2px solid #ff3e6e;padding:13px}
+  .b-test{background:#33223a;color:#ff8ec0;border:1px solid #ff3e6e;width:100%}
+  .b-reset{background:#23232f;color:#aaa;border:1px solid #444;width:100%}
+  button:not(:disabled):hover{filter:brightness(1.15)}
+  .betrow{display:flex;align-items:center;gap:6px;justify-content:center}
+  .betrow button{padding:5px 11px;background:#23232f;color:#3ef0c0}
+  .bet{color:#ffcf4d;font-weight:700}
+  .log{flex:0 0 auto;padding:9px 16px;background:#181824;border-top:1px solid #2a2a3d;font-size:13px;min-height:38px;display:flex;align-items:center;color:#cfcfe0}
+  .log b{color:#ffcf4d}
+  .stage{position:relative}
+  .overlay{position:absolute;inset:0;background:rgba(8,8,14,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:20;text-align:center;padding:20px}
+  .overlay.hidden{display:none}
+  .big{font-size:42px;font-weight:800;color:#ffcf4d;text-shadow:0 0 24px #ffcf4d;animation:pop .5s}
+  .big.bad{color:#ff3e6e;text-shadow:0 0 24px #ff3e6e}
+  @keyframes pop{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+  .flicker{animation:fl .12s 4}
+  @keyframes fl{50%{filter:brightness(.3)}}
+  .sirenprog{font-size:11px;color:#aaa;text-align:center;padding:2px}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="title">📋 BLACKOUT BUREAU<small>stamp-cell hold &amp; win</small></div>
+  <div class="credits"><span>CREDITS</span><span id="credits">1000</span></div>
+</div>
+<div class="multiladder" id="multiladder"></div>
+<div class="stage" id="stage">
+  <div class="left"><div class="grid" id="grid"></div></div>
+  <div class="right">
+    <div class="powerwrap">
+      <div class="pl">POWER</div>
+      <div class="powerbar"><div class="powerfill" id="powerfill" style="height:0%"></div></div>
+      <div class="powerpct" id="powerpct">—</div>
+    </div>
+    <div class="bankpanel"><div class="pl">BANK × MULT</div><div class="pv" id="bankval">0</div></div>
+    <div class="sirenprog" id="sirenprog">SIRENS: 0 / 3</div>
+    <div class="betrow"><button id="betdown">–</button><span class="bet">BET <span id="bet">10</span></span><button id="betup">+</button></div>
+    <button class="b-spin" id="spin">SPIN</button>
+    <button class="b-collect" id="collect" disabled>COLLECT</button>
+    <button class="b-breaker" id="breaker" disabled>⚠ BREAKER — CLEAN BANK</button>
+    <button class="b-test" id="test">⚡ TEST FEATURE</button>
+    <button class="b-reset" id="reset">Reset</button>
+  </div>
+</div>
+<div class="log" id="log">Spin the office grid. Lines pay; 3 SIREN scatters trigger BLACKOUT. In BLACKOUT each lock drains power — bank before the lights die.</div>
+
+<script>
+(function(){
+  var credits=1000,bet=10;
+  var COLS=5,ROWS=4,N=COLS*ROWS;
+  var cells=[];          // {type:'empty'|'stamp', val}
+  var inBlackout=false, power=0, bank=0, locked=0, mult=1, spinning=false;
+  var sirenCount=0;
+  var symbols=['📄','📁','🗂️','📋','📎'];
+  var $=function(id){return document.getElementById(id);};
+
+  function fmt(n){return Math.round(n).toLocaleString();}
+  function setCredits(v){credits=Math.max(0,Math.round(v));$('credits').textContent=fmt(credits);}
+  function log(h){$('log').innerHTML=h;}
+  function setBet(v){bet=Math.max(5,Math.min(200,v));$('bet').textContent=bet;}
+
+  var multTiers=[1,1.5,2,3,4,5,7,10];
+  function buildLadder(){var m=$('multiladder');m.innerHTML='';
+    multTiers.forEach(function(t,i){var d=document.createElement('div');d.className='mrung';d.id='mr'+i;d.textContent='x'+t;m.appendChild(d);});}
+  function multIndex(){var lvl=Math.floor(locked/3);return Math.min(multTiers.length-1,lvl);}
+  function updateLadder(){var ci=multIndex();mult=multTiers[ci];
+    for(var i=0;i<multTiers.length;i++){var el=$('mr'+i);el.className='mrung'+(i<ci?' on':i===ci?' cur':'');}}
+
+  function buildGrid(){var g=$('grid');g.innerHTML='';cells=[];
+    for(var i=0;i<N;i++){cells[i]={type:'empty'};var c=document.createElement('div');c.className='cell';c.id='c'+i;c.textContent='';g.appendChild(c);}}
+
+  function renderCell(i){var c=$('c'+i),cell=cells[i];
+    c.className='cell';
+    if(cell.type==='stamp'){c.className='cell stamp';c.innerHTML='🪙<div class="v">'+fmt(cell.val*bet)+'</div>';}
+    else if(cell.type==='siren'){c.className='cell siren';c.textContent='🚨';}
+    else c.innerHTML=cell.sym||'';
+  }
+
+  // ---- BASE GAME ----
+  function spin(){
+    if(inBlackout||spinning)return;
+    if(credits<bet){log('Not enough credits.');return;}
+    setCredits(credits-bet);
+    spinning=true;$('spin').disabled=true;
+    var rolls=0;
+    var iv=setInterval(function(){
+      for(var i=0;i<N;i++){$('c'+i).className='cell spinning';$('c'+i).textContent=symbols[Math.floor(Math.random()*symbols.length)];}
+      if(++rolls>6){clearInterval(iv);resolveBase();}
+    },70);
+  }
+
+  function resolveBase(){
+    var sirens=0,linePay=0,counts={};
+    for(var i=0;i<N;i++){
+      var r=Math.random();
+      if(r<0.10){cells[i]={type:'siren'};sirens++;}
+      else{var s=symbols[Math.floor(Math.random()*symbols.length)];cells[i]={type:'empty',sym:s};counts[s]=(counts[s]||0)+1;}
+      renderCell(i);
+    }
+    // simple line-ish pay: any symbol with >=8 on board pays
+    for(var s in counts){if(counts[s]>=8)linePay+=counts[s]*bet*0.5;}
+    spinning=false;
+    if(linePay>0){setCredits(credits+linePay);log('Line pay +'+fmt(linePay)+' cr. '+(sirens?'':' '));}
+    sirenCount=sirens;
+    $('sirenprog').textContent='SIRENS: '+sirens+' / 3';
+    if(sirens>=3){startBlackout();}
+    else{$('spin').disabled=false;
+      if(!linePay)log(sirens+' siren(s). Need 3 to trigger BLACKOUT. Spin again.');}
+  }
+
+  // ---- BLACKOUT FEATURE ----
+  function startBlackout(){
+    inBlackout=true;power=100;bank=0;locked=0;mult=1;
+    // clear board to empty cells
+    for(var i=0;i<N;i++)cells[i]={type:'empty'},renderCell(i);
+    $('spin').disabled=true;$('collect').disabled=false;$('breaker').disabled=false;
+    updatePower();updateLadder();updateBank();
+    log('<b style="color:#ff3e6e">⚡ BLACKOUT!</b> Power 100%. COLLECT to respin empty cells — each stamp locks &amp; drains power. Flip the BREAKER to bank.');
+  }
+
+  function lockCost(){ // base + surcharge that grows with locked count
+    return 6 + locked*locked*0.45;
+  }
+
+  function collect(){
+    if(!inBlackout||spinning)return;
+    spinning=true;$('collect').disabled=true;$('breaker').disabled=true;
+    var empties=[];for(var i=0;i<N;i++)if(cells[i].type==='empty')empties.push(i);
+    if(empties.length===0){spinning=false;fullGrid();return;}
+    var rolls=0;
+    var iv=setInterval(function(){
+      empties.forEach(function(i){$('c'+i).className='cell spinning';$('c'+i).textContent=symbols[Math.floor(Math.random()*symbols.length)];});
+      if(++rolls>5){clearInterval(iv);resolveCollect(empties);}
+    },70);
+  }
+
+  function resolveCollect(empties){
+    var landed=[];
+    empties.forEach(function(i){
+      if(Math.random()<0.32){var val=2+Math.floor(Math.random()*14);cells[i]={type:'stamp',val:val};landed.push(i);}
+      else{cells[i]={type:'empty',sym:symbols[Math.floor(Math.random()*symbols.length)]};}
+    });
+    // apply each lock: pay+drain (surcharge grows as we go through this batch too)
+    if(landed.length===0){
+      power=Math.max(0,power-1.5); // idle cost
+      log('No stamp landed — idle drain. Power '+power.toFixed(0)+'%.');
+    } else {
+      landed.forEach(function(i){
+        renderCell(i);$('c'+i).classList.add('newlock');
+        bank+=cells[i].val;
+        var cost=lockCost();
+        power=Math.max(0,power-cost);
+        locked++;
+      });
+      log(landed.length+' stamp(s) locked! Bank +'+fmt(landed.reduce(function(a,i){return a+cells[i].val*bet;},0))+' cr, power −'+(landed.length)+' locks. Power '+power.toFixed(0)+'%.');
+    }
+    spinning=false;
+    updatePower();updateLadder();updateBank();
+    var filled=cells.every(function(c){return c.type==='stamp';});
+    if(filled){fullGrid();return;}
+    if(power<=0){blackoutEnd();return;}
+    $('collect').disabled=false;$('breaker').disabled=false;
+    if(power<15)$('stage').classList.add('flicker'),setTimeout(function(){$('stage').classList.remove('flicker');},500);
+  }
+
+  function updatePower(){power=Math.max(0,power);$('powerfill').style.height=power+'%';
+    $('powerpct').textContent=inBlackout?power.toFixed(0)+'%':'—';
+    $('powerfill').style.background=power<15?'#ff3e6e':power<40?'linear-gradient(#ffcf4d,#ff3e6e)':'linear-gradient(#3ef0c0,#ffcf4d)';}
+  function updateBank(){$('bankval').textContent=fmt(bank*bet)+(mult>1?(' ×'+mult):'');}
+
+  function breaker(){
+    if(!inBlackout)return;
+    var payout=bank*bet*mult;
+    setCredits(credits+payout);
+    overlay(true,'<div class="big">CLEAN BANK</div><div>Breaker flipped — bank '+fmt(bank*bet)+' × '+mult+' = <b style="color:#ffcf4d">'+fmt(payout)+'</b> cr, paid safely.</div>',false);
+    log('<b>CLEAN BANK</b> — '+fmt(payout)+' cr secured before blackout.');
+    finishBlackout();
+  }
+
+  function blackoutEnd(){
+    var payout=Math.round(bank*bet*mult*0.5);
+    setCredits(credits+payout);
+    $('stage').classList.add('flicker');
+    overlay(true,'<div class="big bad">BLACKOUT</div><div>Power hit zero. Emergency 0.5× penalty.<br>Bank '+fmt(bank*bet)+' × '+mult+' × 0.5 = <b style="color:#ffcf4d">'+fmt(payout)+'</b> cr</div>',true);
+    log('<b style="color:#ff3e6e">BLACKOUT!</b> Lights died — paid '+fmt(payout)+' cr at half rate.');
+    finishBlackout();
+  }
+
+  function fullGrid(){
+    var top=multTiers[multTiers.length-1];
+    var jackpot=(bet>=100)?500*bet:0;
+    var payout=bank*bet*top+jackpot;
+    setCredits(credits+payout);
+    overlay(true,'<div class="big">FULL GRID!</div><div>All 20 cells stamped &amp; banked!<br>'+(jackpot?('<b style="color:#ff3e6e">GENERATOR JACKPOT +'+fmt(jackpot)+'</b><br>'):'(max bet for GENERATOR jackpot)<br>')+'Top multiplier ×'+top+' → <b style="color:#ffcf4d">'+fmt(payout)+'</b> cr</div>',false);
+    log('<b style="color:#3ef0c0">FULL GRID!</b> Load-bearing paperwork complete — '+fmt(payout)+' cr.');
+    finishBlackout();
+  }
+
+  function finishBlackout(){
+    inBlackout=false;spinning=false;
+    $('collect').disabled=true;$('breaker').disabled=true;$('spin').disabled=false;
+    setTimeout(function(){$('stage').classList.remove('flicker');},700);
+    power=0;updatePower();sirenCount=0;$('sirenprog').textContent='SIRENS: 0 / 3';
+  }
+
+  function overlay(show,html,bad){var o=$('ov');
+    if(!o){o=document.createElement('div');o.id='ov';o.className='overlay';$('stage').appendChild(o);}
+    if(show){o.classList.remove('hidden');o.innerHTML=html;
+      var b=document.createElement('button');b.className='b-spin';b.style.maxWidth='220px';b.style.marginTop='10px';b.textContent='CONTINUE';b.onclick=function(){o.classList.add('hidden');buildGrid();};o.appendChild(b);}
+    else o.classList.add('hidden');}
+
+  // inputs
+  $('spin').onclick=spin;
+  $('collect').onclick=collect;
+  $('breaker').onclick=breaker;
+  $('betup').onclick=function(){setBet(bet+5);};
+  $('betdown').onclick=function(){setBet(bet-5);};
+  $('test').onclick=function(){if(inBlackout)return;buildGrid();startBlackout();};
+  $('reset').onclick=function(){setCredits(1000);inBlackout=false;spinning=false;buildGrid();
+    $('collect').disabled=true;$('breaker').disabled=true;$('spin').disabled=false;
+    power=0;bank=0;locked=0;mult=1;updatePower();updateBank();updateLadder();
+    $('sirenprog').textContent='SIRENS: 0 / 3';
+    var o=$('ov');if(o)o.classList.add('hidden');log('Reset. 1000 credits restored.');};
+
+  buildLadder();buildGrid();setBet(10);setCredits(1000);updateLadder();updateBank();updatePower();
+})();
+</script>
+</body>
+</html>

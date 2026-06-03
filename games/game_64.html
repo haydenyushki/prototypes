@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tide Lock</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e;flex:0 0 auto}
+  #top h1{margin:0;font-size:18px;color:#3ef0c0;letter-spacing:1px}
+  #cred{font-size:16px;color:#ffcf4d}
+  #main{flex:1;display:flex;overflow:hidden;padding:10px;gap:10px}
+  #canalwrap{flex:1;position:relative;background:#0a1418;border:2px solid #2a3e3e;border-radius:8px;overflow:hidden;min-width:0}
+  #water{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(0deg,#0e3a40,rgba(62,240,192,.35));border-top:2px solid #3ef0c0;transition:height .35s;z-index:1}
+  #water:before{content:"~~~~~~~~~~~~~~~~~~~~";position:absolute;top:-9px;left:0;right:0;color:#3ef0c0;font-size:14px;overflow:hidden;white-space:nowrap}
+  .step{position:absolute;height:11%;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;border-bottom:1px dashed #1e3a3e;z-index:2;font-size:11px;color:#9a9ab0}
+  .step.deck{color:#ffcf4d;border-color:#ffcf4d}
+  #crate{position:absolute;left:14px;width:38px;height:34px;background:#5a3a1a;border:2px solid #ffcf4d;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#ffcf4d;transition:bottom .35s;z-index:4;flex-direction:column;text-align:center}
+  #crate.grounded{border-color:#ff3e6e}
+  #side{width:220px;background:#1e1e2e;border:1px solid #3ef0c0;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:10px}
+  .big{font-size:22px;color:#3ef0c0}
+  .small{font-size:11px;color:#9a9ab0}
+  #slider{width:100%}
+  .row{display:flex;justify-content:space-between;font-size:12px}
+  button{background:#2a2a3e;color:#e8e8f0;border:1px solid #ff3e6e;border-radius:5px;padding:8px 12px;font-family:inherit;font-size:13px;cursor:pointer}
+  button:hover:not(:disabled){background:#ff3e6e;color:#14141f}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button.accent{border-color:#3ef0c0;width:100%}
+  button.gold{border-color:#ffcf4d}
+  button.rel{border-color:#ffcf4d;width:100%}
+  #controls{display:flex;gap:8px;padding:8px 14px;background:#1e1e2e;border-top:2px solid #ff3e6e;flex:0 0 auto;flex-wrap:wrap;align-items:center}
+  #msg{flex:1;min-width:160px;color:#3ef0c0;font-size:13px}
+  #flood{position:absolute;inset:0;background:rgba(62,240,192,.15);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:20;color:#ffcf4d}
+  .splash{position:absolute;font-size:22px;animation:wash 1.2s ease-in forwards}
+  @keyframes wash{from{top:-10%;opacity:1}to{top:110%;opacity:.2}}
+</style>
+</head>
+<body>
+<div id="top">
+  <h1>🌊 TIDE LOCK</h1>
+  <div id="cred">CREDITS <b id="credv">1000</b></div>
+</div>
+<div id="main">
+  <div id="canalwrap">
+    <div id="water"></div>
+    <div id="crate">📦<span id="climbval" style="font-size:9px"></span></div>
+    <div id="flood"><div style="font-size:30px">🌊 FLOODGATE 🌊</div><div id="floodtxt" class="small"></div></div>
+  </div>
+  <div id="side">
+    <div class="small">WATER GAUGE (safe band: cover your step, stay under top)</div>
+    <div class="big" id="waterv">0.0</div>
+    <div class="row"><span>Crate step</span><span id="stepv">1</span>/8</div>
+    <div class="row"><span>Step mult</span><span id="multv">×1</span></div>
+    <div class="row"><span>Climb value</span><span id="cval" style="color:#ffcf4d">0</span></div>
+    <hr style="border-color:#2a2a3e;width:100%">
+    <div class="small">Allocate bet: <span id="alloc">PUMP 50% / HOIST 50%</span></div>
+    <input type="range" id="slider" min="0" max="100" value="50">
+    <div class="row"><span style="color:#3ef0c0">◀ PUMP</span><span style="color:#ff3e6e">HOIST ▶</span></div>
+    <button class="rel" id="release" disabled>RELEASE — BANK</button>
+  </div>
+</div>
+<div id="controls">
+  <button class="accent" id="surge">SURGE (bet 20)</button>
+  <button class="gold" id="test">⚡ TEST FEATURE</button>
+  <button id="reset">Reset</button>
+  <div id="msg">Split your bet: PUMP holds the flood, HOIST lifts the crate. Float, don't spill.</div>
+</div>
+<script>
+(function(){
+  "use strict";
+  var STEPS=8, TOP=9.0, RISE=0.55, bet=20;
+  var STEP_MULT=[1,1.5,2.2,3.1,4.3,6.0,8.5,13,20]; // index = step (1..8)+openSea
+  var credits=1000;
+  var water=2.5;   // numeric water level (0..TOP)
+  var step=1;      // crate step 1..8
+  var staked=0;    // total staked this climb
+  var atDeck=false, openSea=false, busy=false;
+
+  function $(id){return document.getElementById(id);}
+  function msg(t){$("msg").textContent=t;}
+
+  function layout(){
+    // build step markers
+    var w=$("canalwrap");
+    // remove old markers
+    [].slice.call(w.querySelectorAll(".step")).forEach(function(e){e.remove();});
+    for(var s=1;s<=STEPS;s++){
+      var d=document.createElement("div");
+      d.className="step"+(s===STEPS?" deck":"");
+      d.style.bottom=((s-1)/STEPS*100)+"%";
+      d.style.left="0";d.style.right="0";
+      d.textContent=(s===STEPS?"DECK ×"+STEP_MULT[STEPS-1]:"×"+STEP_MULT[s-1]);
+      w.appendChild(d);
+    }
+  }
+
+  function render(){
+    var h=$("canalwrap").clientHeight||300;
+    // water height as fraction of TOP
+    $("water").style.height=Math.min(100,water/TOP*100)+"%";
+    $("waterv").textContent=water.toFixed(1)+(water>=TOP-0.4?" ⚠":"");
+    // crate vertical position by step
+    var frac=(step-1)/STEPS;
+    $("crate").style.bottom=(frac*100)+"%";
+    var stepWaterLevel=(step-1)/STEPS*TOP; // approx water needed to cover step
+    var covered=water>= (step-1)*(TOP/STEPS) - 0.01 + 0.3*0; // simpler: water must reach step base
+    var grounded= water < stepBase(step);
+    $("crate").classList.toggle("grounded",grounded);
+    $("stepv").textContent=step;
+    $("multv").textContent="×"+STEP_MULT[step-1];
+    var cv=Math.round(staked*STEP_MULT[step-1]);
+    $("cval").textContent=cv;
+    $("climbval").textContent=cv;
+    $("credv").textContent=credits;
+    $("release").disabled=!(atDeck);
+  }
+
+  function stepBase(s){
+    // water level required to cover step s (floats the crate)
+    return (s-1)*(TOP/ (STEPS+1));
+  }
+
+  function surge(){
+    if(busy)return;
+    if(atDeck){msg("At the deck — RELEASE to bank or SURGE again to gamble open-sea.");}
+    if(credits<bet){msg("Not enough credits.");return;}
+    if(openSea){msg("Open-sea step already resolved.");return;}
+    credits-=bet;staked+=bet;busy=true;
+    var slider=parseInt($("slider").value,10); // 0=all pump,100=all hoist
+    var hoistShare=slider/100, pumpShare=1-hoistShare;
+    // weighted surge strength
+    var strength=1.0+Math.random()*2.4; // 1..3.4
+    if(Math.random()<0.12)strength+=1.5; // occasional strong surge
+    var pumpAmt=strength*pumpShare;
+    var hoistAmt=strength*hoistShare;
+    // pump lowers water
+    water=Math.max(0,water-pumpAmt);
+    // hoist lifts crate only if water covers step
+    var covered = water>=stepBase(step);
+    var lifted=0;
+    if(atDeck){
+      // gamble open-sea
+      if(hoistAmt>1.2 && covered){
+        openSeaWin();busy=false;return;
+      } else {
+        msg("Open-sea gamble failed — crate slides back. Climb lost.");
+        endClimb(false);busy=false;return;
+      }
+    }
+    if(covered && hoistAmt>=1.0){
+      lifted = hoistAmt>=2.2?2:1;
+      step=Math.min(STEPS,step+lifted);
+    }
+    // inflow always
+    water+=RISE;
+    render();
+    if(water>=TOP){
+      spill();busy=false;return;
+    }
+    if(step>=STEPS){
+      atDeck=true;
+      msg("🏁 Crate reached the PAYOUT DECK (×"+STEP_MULT[STEPS-1]+")! RELEASE to bank, or SURGE to gamble open-sea.");
+      render();busy=false;return;
+    }
+    var t="Surge "+strength.toFixed(1)+": pumped −"+pumpAmt.toFixed(1)+", ";
+    if(lifted)t+="HOISTED +"+lifted+" step → step "+step+". ";
+    else if(!covered)t+="crate GROUNDED (water below step — pump up first). ";
+    else t+="surge too weak to lift. ";
+    t+="Tide rose to "+water.toFixed(1)+".";
+    msg(t);
+    busy=false;
+  }
+
+  function spill(){
+    busy=true;
+    msg("🌊 SPILL! Water overtopped the lock — FLOODGATE bonus!");
+    var fl=$("flood");fl.style.display="flex";
+    var total=0;
+    var splashes=0;
+    var iv=setInterval(function(){
+      // crates wash down paying out
+      var pay=Math.round((Math.random()*3+1)*bet*STEP_MULT[Math.min(step-1,STEPS-1)]*0.4);
+      total+=pay;
+      var sp=document.createElement("div");sp.className="splash";sp.textContent="📦"+pay;
+      sp.style.left=(10+Math.random()*70)+"%";
+      $("canalwrap").appendChild(sp);
+      setTimeout(function(){if(sp.parentNode)sp.parentNode.removeChild(sp);},1200);
+      $("floodtxt").textContent="washed down: +"+total;
+      splashes++;
+      if(splashes>=10){
+        clearInterval(iv);
+        credits+=total;
+        setTimeout(function(){
+          fl.style.display="none";
+          msg("FLOODGATE paid +"+total+". Climb resets to step 1.");
+          // reset climb
+          water=2.5;step=1;staked=0;atDeck=false;openSea=false;
+          render();busy=false;
+        },700);
+      }
+    },180);
+  }
+
+  function release(){
+    if(!atDeck){msg("Crate must reach the deck to RELEASE.");return;}
+    var pay=Math.round(staked*STEP_MULT[step-1]);
+    credits+=pay;
+    msg("🎟️ RELEASED at ×"+STEP_MULT[step-1]+" — banked +"+pay+"!");
+    endClimb(true);
+  }
+
+  function openSeaWin(){
+    openSea=true;
+    var pay=Math.round(staked*STEP_MULT[STEPS]); // open-sea jackpot tier
+    credits+=pay;
+    msg("🏆 OPEN-SEA JACKPOT! ×"+STEP_MULT[STEPS]+" — banked +"+pay+"!");
+    endClimb(true);
+  }
+
+  function endClimb(won){
+    water=2.5;step=1;staked=0;atDeck=false;openSea=false;
+    render();
+  }
+
+  $("slider").oninput=function(){
+    var v=parseInt(this.value,10);
+    $("alloc").textContent="PUMP "+(100-v)+"% / HOIST "+v+"%";
+  };
+  $("surge").onclick=surge;
+  $("release").onclick=release;
+  $("test").onclick=function(){
+    // force a spill -> floodgate
+    msg("⚡ Forcing SPILL → FLOODGATE...");
+    water=TOP+0.5;
+    if(step<3)step=3;
+    spill();
+  };
+  $("reset").onclick=function(){
+    credits=1000;water=2.5;step=1;staked=0;atDeck=false;openSea=false;busy=false;
+    $("flood").style.display="none";
+    layout();render();msg("Reset. Fresh lock — build your climb.");
+  };
+
+  layout();render();
+  window.addEventListener("resize",render);
+})();
+</script>
+</body>
+</html>

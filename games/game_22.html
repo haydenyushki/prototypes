@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tidewall</title>
+<style>
+html,body{margin:0;height:100%}*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#bar{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #3ef0c0;flex:0 0 auto}
+#bar h1{font-size:18px;margin:0;color:#3ef0c0;letter-spacing:1px}
+#cred{font-size:16px;color:#3ef0c0}#cred b{color:#ffcf4d}
+#play{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;padding:8px;gap:8px}
+#top{display:flex;gap:18px;align-items:center;font-size:12px;color:#9a9ab0;flex-wrap:wrap;justify-content:center}
+#top b{color:#ffcf4d}
+#dialwrap{position:relative;display:flex;align-items:center;justify-content:center}
+#dial{position:absolute;inset:-14px;border:2px solid #3ef0c0;border-radius:50%;pointer-events:none;opacity:.5}
+#arrow{position:absolute;font-size:20px;color:#3ef0c0;transition:transform .3s;pointer-events:none;z-index:5}
+#grid{display:grid;grid-template-columns:repeat(6,1fr);gap:3px}
+.cell{width:40px;height:40px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:20px;transition:transform .12s,opacity .12s;background:#1e1e2e}
+.cell.pop{transform:scale(1.3);opacity:0}
+.cell.lit{box-shadow:0 0 8px #ffcf4d}
+#controls{display:flex;gap:8px;padding:8px 14px;flex-wrap:wrap;align-items:center;background:#1e1e2e;border-top:1px solid #2a2a3e;flex:0 0 auto;justify-content:center}
+button{background:#2a2a3e;color:#e8e8f0;border:1px solid #44445e;padding:8px 12px;border-radius:6px;font:inherit;font-size:13px;cursor:pointer}
+button:hover{border-color:#3ef0c0}button:disabled{opacity:.4;cursor:not-allowed}
+#spin{background:#3ef0c0;color:#14141f;font-weight:bold;border-color:#3ef0c0}
+#nudge{background:#ffcf4d;color:#14141f;border-color:#ffcf4d}
+#test{background:#ff3e6e;color:#14141f;border-color:#ff3e6e}
+.bet{display:flex;gap:4px;align-items:center;font-size:12px}
+#dirsel{display:none;gap:4px}
+#dirsel.show{display:flex}
+#dirsel button{min-width:36px}
+#msg{padding:6px 14px;background:#0c0c14;color:#3ef0c0;font-size:13px;min-height:20px;flex:0 0 auto;text-align:center}
+.flood #grid{background:#0a2030;box-shadow:0 0 20px #3ef0c044}
+</style>
+</head>
+<body>
+<div id="bar"><h1>TIDEWALL</h1><div id="cred">CREDITS <b id="credv">1000</b></div></div>
+<div id="play">
+  <div id="top">
+    <span>CHAIN x<b id="chainv">1</b></span>
+    <span>PEARLS / NUDGE <b id="nudgev">0</b></span>
+    <span><b id="statv">Press SPIN</b></span>
+  </div>
+  <div id="dialwrap">
+    <div id="dial"></div>
+    <div id="arrow">⬇</div>
+    <div id="grid"></div>
+  </div>
+</div>
+<div id="controls">
+  <span class="bet">BET <button id="betdn">−</button><b id="betv">20</b><button id="betup">+</button></span>
+  <button id="spin">SPIN</button>
+  <button id="nudge">TIDE-NUDGE</button>
+  <span id="dirsel"><button data-d="up">⬆</button><button data-d="down">⬇</button><button data-d="left">⬅</button><button data-d="right">➡</button></span>
+  <button id="test">⚡ TEST FEATURE</button>
+  <button id="reset">Reset</button>
+</div>
+<div id="msg">Match 5+ connected symbols to pop. After each pop gravity rotates 90°. Pop pearls (🦪) to earn Tide-Nudge charges that let you pick the fall direction.</div>
+<script>
+(function(){
+const G=6,SYMS=['🟦','🟩','🟧','🟪','🟥'],PEARL='🦪';
+const credv=document.getElementById('credv'),betv=document.getElementById('betv');
+const gridEl=document.getElementById('grid'),arrow=document.getElementById('arrow');
+const chainv=document.getElementById('chainv'),nudgev=document.getElementById('nudgev'),statv=document.getElementById('statv');
+const msg=document.getElementById('msg'),dirsel=document.getElementById('dirsel');
+let credits=1000,bet=20,board=[],dir='down',chain=1,pearls=0,busy=false;
+let nudgePending=false,floodgate=0;
+let els=[];
+const DIRS={up:'⬆',down:'⬇',left:'⬅',right:'➡'};
+const NEXT={down:'left',left:'up',up:'right',right:'down'};
+const ROT={down:90,left:180,up:270,right:0}; // arrow glyph already directional; we rotate container instead
+
+function mk(){gridEl.innerHTML='';els=[];for(let i=0;i<G*G;i++){const d=document.createElement('div');d.className='cell';gridEl.appendChild(d);els.push(d);}}
+function ri(r,c){return r*G+c;}
+function rndSym(){return Math.random()<0.06?PEARL:SYMS[Math.floor(Math.random()*SYMS.length)];}
+function fmt(n){return Math.round(n).toLocaleString();}
+function fill(){board=[];for(let i=0;i<G*G;i++)board.push(rndSym());}
+function render(){
+  for(let i=0;i<G*G;i++)els[i].textContent=board[i]||'';
+  arrow.textContent=DIRS[dir];
+  chainv.textContent=chain;nudgev.textContent=pearls;credv.textContent=fmt(credits);betv.textContent=bet;
+  document.getElementById('nudge').disabled=(pearls<=0||!busy);
+  document.body.classList.toggle('flood',floodgate>0);
+}
+function say(t){statv.textContent=t;msg.textContent=t;}
+
+// find connected clusters of 5+
+function clusters(){
+  const seen=new Array(G*G).fill(false),out=[];
+  for(let i=0;i<G*G;i++){
+    if(seen[i]||!board[i]||board[i]===PEARL){seen[i]=true;continue;}
+    const sym=board[i],stack=[i],grp=[];seen[i]=true;
+    while(stack.length){const j=stack.pop();grp.push(j);const r=Math.floor(j/G),c=j%G;
+      const nb=[];if(r>0)nb.push(j-G);if(r<G-1)nb.push(j+G);if(c>0)nb.push(j-1);if(c<G-1)nb.push(j+1);
+      for(const n of nb)if(!seen[n]&&board[n]===sym){seen[n]=true;stack.push(n);}}
+    if(grp.length>=5)out.push(grp);
+  }
+  return out;
+}
+// pearls adjacent to a popping cluster get collected
+function applyGravity(d){
+  const get=(r,c)=>board[ri(r,c)];const set=(r,c,v)=>board[ri(r,c)]=v;
+  // collect columns/rows toward direction, compact, refill from opposite
+  if(d==='down'||d==='up'){
+    for(let c=0;c<G;c++){
+      const col=[];for(let r=0;r<G;r++){const v=get(r,c);if(v)col.push(v);}
+      while(col.length<G)col[d==='down'?'unshift':'push'](rndSym());
+      if(d==='down'){/* heaviest at bottom: col already top..filled-top, place existing at bottom */
+        // build: new on top, existing pushed down -> col currently has existing in order top->bottom? rebuild:
+      }
+      // simpler: existing items fall to 'far' side
+      const existing=[];for(let r=0;r<G;r++){const v=get(r,c);if(v)existing.push(v);}
+      const need=G-existing.length;const fillNew=[];for(let k=0;k<need;k++)fillNew.push(rndSym());
+      let final;
+      if(d==='down')final=fillNew.concat(existing); // new at top, existing at bottom
+      else final=existing.concat(fillNew); // up: existing at top
+      for(let r=0;r<G;r++)set(r,c,final[r]);
+    }
+  }else{
+    for(let r=0;r<G;r++){
+      const existing=[];for(let c=0;c<G;c++){const v=get(r,c);if(v)existing.push(v);}
+      const need=G-existing.length;const fillNew=[];for(let k=0;k<need;k++)fillNew.push(rndSym());
+      let final;
+      if(d==='right')final=fillNew.concat(existing);
+      else final=existing.concat(fillNew);
+      for(let c=0;c<G;c++)set(r,c,final[c]);
+    }
+  }
+}
+
+function pearlAdjacent(grp){
+  let count=0;const grpSet=new Set(grp);
+  const touched=new Set();
+  for(const j of grp){const r=Math.floor(j/G),c=j%G;const nb=[];if(r>0)nb.push(j-G);if(r<G-1)nb.push(j+G);if(c>0)nb.push(j-1);if(c<G-1)nb.push(j+1);
+    for(const n of nb)if(board[n]===PEARL)touched.add(n);}
+  for(const t of touched){board[t]=null;count++;}
+  return count;
+}
+
+async function resolve(){
+  busy=true;chain=1;
+  let popsThisChain=0;
+  while(true){
+    const cl=clusters();
+    if(cl.length===0)break;
+    // pop them
+    let pay=0,gotPearls=0;
+    const popped=new Set();
+    for(const grp of cl){
+      gotPearls+=pearlAdjacent(grp);
+      pay+=bet*Math.max(1,Math.floor(grp.length/2))*chain;
+      grp.forEach(j=>popped.add(j));
+    }
+    popped.forEach(j=>els[j].classList.add('pop','lit'));
+    credits+=pay;pearls+=gotPearls;popsThisChain++;
+    say('Pop! +'+fmt(pay)+(gotPearls?'  (+'+gotPearls+' pearl charge)':'')+'  chain x'+chain);
+    render();
+    await wait(260);
+    popped.forEach(j=>{board[j]=null;els[j].classList.remove('pop','lit');});
+    // determine direction: floodgate or nudge => player; else auto-rotate
+    let useDir;
+    if(floodgate>0){useDir=await askDir('Floodgate: choose fall direction');floodgate--;}
+    else if(nudgePending&&pearls>0){pearls--;useDir=await askDir('Tide-Nudge: choose direction (1 charge)');nudgePending=false;}
+    else{dir=NEXT[dir];useDir=dir;}
+    dir=useDir;
+    render();await wait(180);
+    applyGravity(dir);
+    render();
+    chain++;
+    chainv.textContent=chain;
+    await wait(160);
+    if(popsThisChain>=4&&floodgate===0){startFloodgate();}
+    // board clear check
+    if(board.every(v=>!v||v===PEARL)){jackpot();}
+  }
+  busy=false;nudgePending=false;
+  say('Settled. Chain reached x'+(chain-1)+'. Press SPIN.');
+  render();
+}
+
+function startFloodgate(){floodgate=6;say('🌊 FLOODGATE! Choose gravity on every fall for 6 cascades — herd corner to corner!');}
+function jackpot(){const win=bet*200;credits+=win;say('🌊 HIGH-TIDE JACKPOT! Board cleared in one chain! +'+fmt(win));}
+
+function askDir(prompt){
+  return new Promise(res=>{
+    dirsel.classList.add('show');say(prompt);
+    const handler=e=>{const d=e.currentTarget.dataset.d;cleanup();res(d);};
+    const btns=[...dirsel.querySelectorAll('button')];
+    btns.forEach(b=>b.addEventListener('click',handler,{once:true}));
+    function cleanup(){dirsel.classList.remove('show');btns.forEach(b=>b.removeEventListener('click',handler));}
+  });
+}
+function wait(ms){return new Promise(r=>setTimeout(r,ms));}
+
+document.getElementById('spin').onclick=async()=>{
+  if(busy)return;if(credits<bet){say('Not enough credits.');return;}
+  credits-=bet;dir='down';fill();render();await wait(120);resolve();
+};
+document.getElementById('nudge').onclick=()=>{if(busy&&pearls>0){nudgePending=true;say('Tide-Nudge armed — next fall is yours.');}};
+document.getElementById('betup').onclick=()=>{if(!busy){bet=Math.min(200,bet+10);render();}};
+document.getElementById('betdn').onclick=()=>{if(!busy){bet=Math.max(10,bet-10);render();}};
+document.getElementById('reset').onclick=()=>{if(busy)return;credits=1000;bet=20;chain=1;pearls=0;floodgate=0;board=new Array(G*G).fill(null);render();say('Reset. 1000 credits.');};
+document.getElementById('test').onclick=async()=>{
+  if(busy)return;if(credits>=bet)credits-=bet;
+  fill();floodgate=6;chain=1;render();say('⚡ FLOODGATE forced — you steer every fall!');await wait(150);resolve();
+};
+
+mk();board=new Array(G*G).fill(null);render();
+})();
+</script>
+</body>
+</html>

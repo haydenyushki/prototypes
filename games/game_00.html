@@ -1,0 +1,951 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>THE LANDLORD</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#26263a; --txt:#e8e8f0;
+    --neon:#ff3e6e; --mint:#3ef0c0; --gold:#ffcf4d; --dim:#8a8aa0;
+    --bad:#ff5a4d; --line:#33334d;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;}
+  body{
+    background:var(--bg); color:var(--txt);
+    font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;
+    display:flex; flex-direction:column; min-height:100%;
+    -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  }
+  .wrap{max-width:760px; width:100%; margin:0 auto; padding:8px 10px 18px; display:flex; flex-direction:column; gap:8px; flex:1;}
+
+  /* top bar */
+  .topbar{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 10px;
+    background:linear-gradient(180deg,#23233a,#1a1a28); border:1px solid var(--line); border-radius:10px;}
+  .title{font-weight:800; letter-spacing:1px; font-size:18px;
+    color:var(--neon); text-shadow:0 0 10px rgba(255,62,110,.5); white-space:nowrap;}
+  .title small{display:block; font-size:9px; letter-spacing:2px; color:var(--dim); text-shadow:none; font-weight:600;}
+  .credits{text-align:right; font-size:12px; color:var(--dim); line-height:1.2;}
+  .credits b{display:block; font-size:22px; color:var(--gold); text-shadow:0 0 8px rgba(255,207,77,.4);}
+
+  /* meters row */
+  .meters{display:flex; gap:8px; flex-wrap:wrap;}
+  .meter{flex:1; min-width:130px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:7px 10px;}
+  .meter .lbl{font-size:9px; letter-spacing:1.5px; color:var(--dim); text-transform:uppercase;}
+  .meter .val{font-size:19px; font-weight:800;}
+  .util .val{color:var(--mint);}
+  .rent .val{color:var(--gold);}
+  .barwrap{height:8px; background:#11111a; border-radius:5px; margin-top:5px; overflow:hidden; border:1px solid #0c0c14;}
+  .bar{height:100%; width:0%; background:linear-gradient(90deg,var(--mint),#2bd6aa); transition:width .35s ease;}
+  .util.low .bar{background:linear-gradient(90deg,var(--bad),#ff8a4d);}
+
+  /* status line for rent day */
+  .rdstatus{display:none; align-items:center; justify-content:space-between; gap:8px;
+    padding:5px 10px; border-radius:9px; font-size:11px; font-weight:700;
+    background:linear-gradient(90deg,rgba(255,62,110,.18),rgba(62,240,192,.10));
+    border:1px solid var(--neon);}
+  .rdstatus.show{display:flex;}
+  .rdstatus .phase{color:var(--neon); letter-spacing:1px;}
+  .rdstatus .rounds{color:var(--mint);}
+  .rdstatus.condemned{background:linear-gradient(90deg,rgba(255,207,77,.25),rgba(255,62,110,.18)); border-color:var(--gold); animation:condpulse 1s infinite;}
+  @keyframes condpulse{0%,100%{box-shadow:0 0 0 rgba(255,207,77,0);}50%{box-shadow:0 0 16px rgba(255,207,77,.6);}}
+
+  /* board */
+  .stage{background:radial-gradient(120% 120% at 50% 0%,#222236,#161622);
+    border:1px solid var(--line); border-radius:14px; padding:12px 10px 10px; position:relative; overflow:hidden;}
+  .stage::before{content:""; position:absolute; inset:0;
+    background:repeating-linear-gradient(0deg,transparent 0 22px,rgba(255,255,255,.015) 22px 23px);
+    pointer-events:none;}
+  .grid{display:grid; grid-template-columns:repeat(5,1fr); gap:7px; position:relative; z-index:1;
+    transform:perspective(900px) rotateX(7deg); transform-origin:center top;}
+  .cell{position:relative; aspect-ratio:1/1; border-radius:8px;
+    background:linear-gradient(160deg,#2c2c44,#1c1c2c);
+    border:1px solid #3a3a58; display:flex; align-items:center; justify-content:center;
+    font-size:clamp(18px,5.4vw,30px); user-select:none; transition:transform .12s, box-shadow .2s, border-color .2s;
+    overflow:hidden;}
+  .cell .sym{line-height:1; filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));}
+  .cell.win{box-shadow:0 0 0 2px var(--gold), 0 0 14px rgba(255,207,77,.6) inset; animation:pop .4s;}
+  @keyframes pop{0%{transform:scale(1);}45%{transform:scale(1.12);}100%{transform:scale(1);}}
+  .cell.spinning .sym{animation:reel .12s linear infinite;}
+  @keyframes reel{0%{transform:translateY(-40%);opacity:.4;}100%{transform:translateY(40%);opacity:.4;}}
+
+  /* held room (rent day) */
+  .cell.room{background:linear-gradient(160deg,#36364f,#23233a); border-color:#4a4a70;}
+  .cell.room.flicker{animation:flick .45s steps(2) infinite; border-color:var(--bad);}
+  @keyframes flick{0%{box-shadow:0 0 0 2px var(--bad) inset, 0 0 12px rgba(255,90,77,.6);}100%{box-shadow:0 0 0 2px rgba(255,90,77,.15) inset;}}
+  .cell.room.gold{background:linear-gradient(160deg,#5a4a1e,#3a2f10); border-color:var(--gold);
+    box-shadow:0 0 0 1px var(--gold), 0 0 12px rgba(255,207,77,.35) inset;}
+  .cell.room.gold .tag .nm{color:var(--gold);}
+  .cell.empty-room{background:linear-gradient(160deg,#1a1a26,#141420); border-style:dashed; border-color:#2c2c40; opacity:.7;}
+  .cell.reclaimed{animation:reclaim .55s ease forwards;}
+  @keyframes reclaim{0%{transform:scale(1);}40%{transform:scale(1.08); box-shadow:0 0 0 2px var(--bad) inset, 0 0 18px rgba(255,90,77,.8);}100%{transform:scale(.85); opacity:.35; filter:grayscale(1);}}
+  .cell.appreciate{animation:appr .5s ease;}
+  @keyframes appr{0%{box-shadow:0 0 0 0 rgba(62,240,192,0);}50%{box-shadow:0 0 0 2px var(--mint) inset, 0 0 16px rgba(62,240,192,.7);}100%{box-shadow:0 0 0 0 rgba(62,240,192,0);}}
+  .cell.newroom{animation:newr .6s ease;}
+  @keyframes newr{0%{transform:scale(.6) rotate(-8deg); opacity:0;}70%{transform:scale(1.1);}100%{transform:scale(1);}}
+
+  /* per-room tag overlay */
+  .tag{position:absolute; left:2px; right:2px; bottom:2px; font-size:8px; line-height:1.15;
+    background:rgba(10,10,18,.78); border-radius:4px; padding:2px 3px; text-align:center; backdrop-filter:blur(1px);}
+  .tag .nm{font-weight:800; letter-spacing:.3px; color:var(--mint); font-size:8px;}
+  .tag .vc{display:flex; justify-content:space-between; gap:3px; margin-top:1px;}
+  .tag .vv{color:var(--gold); font-weight:700;}
+  .tag .fee{color:#ff9a8a;}
+  .tag .lvl{position:absolute; top:2px; right:3px; font-size:7px; color:var(--dim); background:rgba(0,0,0,.4); padding:0 3px; border-radius:3px;}
+
+  /* allocate controls */
+  .alloc{position:absolute; left:2px; right:2px; top:2px; display:flex; justify-content:space-between; z-index:3;}
+  .alloc button{width:20px; height:20px; border-radius:5px; border:1px solid #555; background:#2a2a3e;
+    color:#fff; font-weight:900; font-size:13px; cursor:pointer; line-height:1; padding:0; touch-action:manipulation;}
+  .alloc button:active{transform:scale(.9);}
+  .alloc button.plus{border-color:var(--mint); color:var(--mint);}
+  .alloc button.minus{border-color:var(--neon); color:var(--neon);}
+  .alloc button:disabled{opacity:.3; cursor:not-allowed;}
+  .paid{position:absolute; left:50%; top:48%; transform:translate(-50%,-50%); z-index:2;
+    font-size:11px; font-weight:900; padding:1px 5px; border-radius:6px; background:rgba(10,10,18,.85);
+    border:1px solid var(--line);}
+  .paid.full{color:#1a1a26; background:var(--mint); border-color:var(--mint);}
+  .paid.part{color:var(--gold);}
+  .paid.zero{color:#ff9a8a;}
+
+  /* message log */
+  .log{min-height:34px; display:flex; align-items:center; padding:7px 12px; border-radius:9px;
+    background:var(--panel); border:1px solid var(--line); font-size:12.5px; color:var(--txt); transition:background .2s;}
+  .log b{color:var(--gold);}
+  .log .mint{color:var(--mint);} .log .neon{color:var(--neon);} .log .bad{color:var(--bad);}
+  .log.flash{background:#2a2440; border-color:var(--gold);}
+
+  /* controls */
+  .controls{display:flex; flex-direction:column; gap:8px;}
+  .betrow{display:flex; gap:8px; flex-wrap:wrap; align-items:stretch;}
+  .betstyle{flex:1; min-width:150px; display:flex; gap:6px;}
+  .betstyle button{flex:1; padding:7px 6px; border-radius:9px; border:1px solid var(--line);
+    background:var(--panel2); color:var(--dim); font-size:10.5px; font-weight:700; cursor:pointer; line-height:1.25;}
+  .betstyle button small{display:block; font-size:8.5px; font-weight:600; opacity:.8;}
+  .betstyle button.sel{color:var(--txt);}
+  .betstyle button.sel.s8{border-color:var(--mint); box-shadow:0 0 10px rgba(62,240,192,.25); color:var(--mint);}
+  .betstyle button.sel.lux{border-color:var(--neon); box-shadow:0 0 10px rgba(255,62,110,.25); color:var(--neon);}
+  .betamt{display:flex; align-items:center; gap:6px; background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:4px 8px;}
+  .betamt .lbl{font-size:9px; color:var(--dim); letter-spacing:1px;}
+  .betamt button{width:26px; height:26px; border-radius:6px; border:1px solid #555; background:#2a2a3e; color:#fff; font-weight:900; cursor:pointer; font-size:15px; line-height:1;}
+  .betamt .num{min-width:34px; text-align:center; font-weight:800; font-size:15px; color:var(--gold);}
+
+  .actionrow{display:flex; gap:8px; flex-wrap:wrap;}
+  .btn{flex:1; min-width:90px; padding:13px 10px; border-radius:11px; border:none; cursor:pointer;
+    font-weight:800; font-size:14px; letter-spacing:.5px; color:#14141f; transition:transform .1s, filter .15s;
+    touch-action:manipulation;}
+  .btn:active{transform:translateY(2px);}
+  .btn:disabled{filter:grayscale(.6) brightness(.7); cursor:not-allowed; transform:none;}
+  .btn.main{background:linear-gradient(180deg,#ff5e86,#ff3e6e); box-shadow:0 4px 0 #b81f48; flex:2;}
+  .btn.main:active{box-shadow:0 1px 0 #b81f48;}
+  .btn.confirm{background:linear-gradient(180deg,#4ffcd0,#3ef0c0); box-shadow:0 4px 0 #1f9e80; flex:2;}
+  .btn.confirm:active{box-shadow:0 1px 0 #1f9e80;}
+  .btn.ghost{background:var(--panel2); color:var(--txt); border:1px solid var(--line); box-shadow:none; font-size:11px; flex:1; min-width:70px;}
+  .btn.test{background:linear-gradient(180deg,#ffe07a,#ffcf4d); box-shadow:0 4px 0 #b8951f;}
+  .btn.test:active{box-shadow:0 1px 0 #b8951f;}
+
+  .footnote{font-size:9.5px; color:var(--dim); text-align:center; line-height:1.5;}
+  .footnote b{color:var(--mint);}
+
+  /* overlay (big win / payout) */
+  .overlay{position:fixed; inset:0; display:none; align-items:center; justify-content:center; z-index:50;
+    background:rgba(8,8,14,.82); backdrop-filter:blur(2px); padding:18px;}
+  .overlay.show{display:flex; animation:fade .3s;}
+  @keyframes fade{from{opacity:0;}to{opacity:1;}}
+  .card{max-width:420px; width:100%; background:linear-gradient(180deg,#2a2440,#1c1c2c);
+    border:2px solid var(--gold); border-radius:16px; padding:22px 20px; text-align:center;
+    box-shadow:0 0 40px rgba(255,207,77,.35);}
+  .card h2{margin:0 0 6px; font-size:24px; color:var(--gold); text-shadow:0 0 14px rgba(255,207,77,.5); letter-spacing:1px;}
+  .card .big{font-size:42px; font-weight:900; color:var(--mint); margin:8px 0; text-shadow:0 0 16px rgba(62,240,192,.5);}
+  .card p{font-size:12.5px; color:var(--dim); margin:6px 0 16px; line-height:1.5;}
+  .card.jackpot{border-color:var(--neon); box-shadow:0 0 50px rgba(255,62,110,.5);}
+  .card.jackpot h2{color:var(--neon); text-shadow:0 0 18px rgba(255,62,110,.6);}
+
+  .confetti{position:absolute; width:8px; height:14px; top:-20px; opacity:.9; animation:fall linear forwards;}
+  @keyframes fall{to{transform:translateY(110vh) rotate(540deg); opacity:0;}}
+
+  @media (max-width:430px){
+    .title{font-size:16px;} .credits b{font-size:19px;}
+    .tag{font-size:7px;} .tag .nm{font-size:7px;}
+    .alloc button{width:18px;height:18px;font-size:11px;}
+    .btn{font-size:12.5px; padding:12px 6px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="title">🏚️ THE LANDLORD<small>RENT-COLLECTION SLOT</small></div>
+    <div class="credits">CREDITS<b id="credits">1000</b></div>
+  </div>
+
+  <div class="meters">
+    <div class="meter util" id="utilMeter">
+      <div class="lbl">⚡ Utility Budget</div>
+      <div class="val" id="utilVal">0</div>
+      <div class="barwrap"><div class="bar" id="utilBar"></div></div>
+    </div>
+    <div class="meter rent">
+      <div class="lbl">💰 Rent Held</div>
+      <div class="val" id="rentVal">0</div>
+      <div class="barwrap"><div class="bar" id="rentBar" style="background:linear-gradient(90deg,var(--gold),#e0a82e);"></div></div>
+    </div>
+  </div>
+
+  <div class="rdstatus" id="rdStatus">
+    <span class="phase" id="rdPhase">RENT DAY</span>
+    <span id="rdMid"></span>
+    <span class="rounds" id="rdRounds">6 rounds</span>
+  </div>
+
+  <div class="stage">
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div class="log" id="log">Seize the building. Spin for tenant line-pays. Land <b>3 📜 eviction notices</b> to start <span class="neon">RENT DAY</span>.</div>
+
+  <div class="controls">
+    <div class="betrow">
+      <div class="betstyle">
+        <button id="betS8" class="sel s8" onclick="setStyle('s8')">SECTION 8<small>low fees · slow growth</small></button>
+        <button id="betLux" onclick="setStyle('lux')">LUXURY CONV<small>brutal fees · jackpot in reach</small></button>
+      </div>
+      <div class="betamt">
+        <span class="lbl">BET</span>
+        <button onclick="changeBet(-1)" aria-label="lower bet">−</button>
+        <span class="num" id="betNum">5</span>
+        <button onclick="changeBet(1)" aria-label="raise bet">+</button>
+      </div>
+    </div>
+
+    <div class="actionrow">
+      <button class="btn main" id="mainBtn" onclick="mainAction()">SPIN</button>
+      <button class="btn test" id="testBtn" onclick="forceFeature()">⚡ TEST FEATURE</button>
+      <button class="btn ghost" id="resetBtn" onclick="resetGame()">RESET</button>
+    </div>
+    <div class="footnote" id="foot">
+      Base game pays on rows of matching tenants. <b>📜📜📜</b> triggers Rent Day (boosted for testing).
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay" onclick="closeOverlay()">
+  <div class="card" id="card">
+    <h2 id="cardTitle">RENT DAY OVER</h2>
+    <div class="big" id="cardBig">+0</div>
+    <p id="cardSub">Tap to continue</p>
+  </div>
+</div>
+
+<script>
+"use strict";
+(function(){
+
+// ---------- safe helpers ----------
+function $(id){ return document.getElementById(id); }
+function rnd(n){ return Math.floor(Math.random()*n); }
+function pick(arr){ return arr[rnd(arr.length)]; }
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function fmt(n){ return Math.round(n).toLocaleString('en-US'); }
+
+const COLS=5, ROWS=4, CELLS=COLS*ROWS;
+
+// symbol sets
+// tenants pay lines; deed banks utility; eviction = scatter trigger
+const TENANTS=[
+  {e:'👽',w:1},{e:'🤖',w:1},{e:'👾',w:1.5},{e:'🦠',w:1.5},
+  {e:'🐙',w:2},{e:'🧟',w:2.5},{e:'👹',w:3}
+];
+const FIXTURES=['🛋️','🚽','🛁','🔌','🪟','🚪','🪑','📺','🧯','🚿']; // captured rooms
+const ROOMNAMES=['UNIT','LOFT','FLAT','SUITE','DEN','PAD','STUDIO','BSMT'];
+
+// ---------- game state ----------
+let state;
+function freshState(){
+  return {
+    credits:1000,
+    bet:5,
+    style:'s8',          // 's8' | 'lux'
+    util:0,              // banked utility (carried as starting bonus cash)
+    inRentDay:false,
+    busy:false,
+    // rent day
+    phase:null,          // 'spin' | 'allocate' | null
+    roundsLeft:0,
+    roundsPlayed:0,      // hard counter so Rent Day always terminates
+    maxRounds:12,        // ceiling on total rounds per Rent Day (refills can't soft-lock)
+    roundNo:0,
+    budget:0,            // this round's spendable utility budget
+    spent:0,
+    rooms:[],            // per-cell room objects or null
+    condemnedRounds:0,
+    progressive:25000,
+    everCondemned:false
+  };
+}
+
+// bet style tuning
+function tuning(){
+  if(state.style==='lux'){
+    return { feeMul:1.7, apprBase:0.55, apprGold:1.10, budgetStart:14, budgetGrow:3.0, fixtureChance:0.62, label:'LUXURY' };
+  }
+  return { feeMul:1.0, apprBase:0.30, apprGold:0.62, budgetStart:11, budgetGrow:2.4, fixtureChance:0.55, label:'SECTION 8' };
+}
+
+// ---------- DOM build ----------
+const grid=$('grid');
+const cellEls=[];
+function buildGrid(){
+  grid.innerHTML='';
+  cellEls.length=0;
+  for(let i=0;i<CELLS;i++){
+    const c=document.createElement('div');
+    c.className='cell';
+    c.dataset.i=i;
+    const s=document.createElement('div');
+    s.className='sym';
+    c.appendChild(s);
+    grid.appendChild(c);
+    cellEls.push(c);
+  }
+}
+function symEl(i){ return cellEls[i].querySelector('.sym'); }
+
+// ---------- rendering ----------
+function render(){
+  try{
+    $('credits').textContent=fmt(state.credits);
+    // utility meter
+    const cap=Math.max(40, state.util*1.1, state.budget*1.5);
+    $('utilVal').textContent=state.inRentDay? (fmt(state.budget-state.spent)+' / '+fmt(state.budget)) : fmt(state.util);
+    const uPct = state.inRentDay ? (state.budget>0?100*(state.budget-state.spent)/state.budget:0) : clamp(100*state.util/Math.max(40,cap),0,100);
+    const ub=$('utilBar'); ub.style.width=clamp(uPct,0,100)+'%';
+    $('utilMeter').classList.toggle('low', state.inRentDay && (state.budget-state.spent)<=0 || (!state.inRentDay && state.util<state.bet));
+    // rent held
+    const rent=totalRent();
+    $('rentVal').textContent=fmt(rent);
+    $('rentBar').style.width=clamp(100*rent/Math.max(500,rent*1.05),0,100)+'%';
+    // rent day status
+    const rd=$('rdStatus');
+    if(state.inRentDay){
+      rd.classList.add('show');
+      rd.classList.toggle('condemned', state.condemnedRounds>0);
+      if(state.condemnedRounds>0){
+        $('rdPhase').textContent='🔥 CONDEMNED FEVER';
+        $('rdMid').textContent='no fees · DOUBLE pays';
+      }else{
+        $('rdPhase').textContent = state.phase==='spin' ? 'PHASE 1 · SPIN' : (state.phase==='allocate' ? 'PHASE 2 · PAY' : 'RENT DAY');
+        $('rdMid').textContent = state.phase==='allocate' ? ('spent '+fmt(state.spent)+' / '+fmt(state.budget)) : '';
+      }
+      const shownLeft = Math.max(0, Math.min(state.roundsLeft, state.maxRounds-state.roundsPlayed));
+      $('rdRounds').textContent = shownLeft+' round'+(shownLeft===1?'':'s')+' left';
+    }else{
+      rd.classList.remove('show','condemned');
+    }
+  }catch(e){ /* never crash UI */ }
+}
+
+function totalRent(){
+  if(!state.rooms.length) return 0;
+  let t=0;
+  for(const r of state.rooms){ if(r) t+=r.value; }
+  return t;
+}
+
+// render a single room cell (rent day)
+function renderRoom(i){
+  const c=cellEls[i];
+  const r=state.rooms[i];
+  // clear overlays
+  c.querySelectorAll('.tag,.alloc,.paid').forEach(n=>n.remove());
+  c.classList.remove('room','gold','empty-room','flicker','win');
+  if(!r){
+    c.classList.add('empty-room');
+    symEl(i).textContent='';
+    return;
+  }
+  c.classList.add('room');
+  if(r.gold) c.classList.add('gold');
+  if(r.flicker) c.classList.add('flicker');
+  symEl(i).textContent=r.emoji;
+
+  // tag
+  const tag=document.createElement('div');
+  tag.className='tag';
+  const fee=roomFee(r);
+  tag.innerHTML='<div class="nm">'+r.name+'</div>'+
+    '<div class="vc"><span class="vv">$'+fmt(r.value)+'</span><span class="fee">⚡'+fmt(fee)+'</span></div>'+
+    '<div class="lvl">L'+r.level+'</div>';
+  c.appendChild(tag);
+
+  // allocate controls only in allocate phase and not condemned
+  if(state.phase==='allocate' && state.condemnedRounds===0){
+    const al=document.createElement('div');
+    al.className='alloc';
+    const minus=document.createElement('button');
+    minus.className='minus'; minus.textContent='−'; minus.setAttribute('aria-label','pay less');
+    minus.onclick=function(ev){ ev.stopPropagation(); allocate(i,-1); };
+    minus.disabled = r.paid<=0;
+    const plus=document.createElement('button');
+    plus.className='plus'; plus.textContent='+'; plus.setAttribute('aria-label','pay more');
+    plus.onclick=function(ev){ ev.stopPropagation(); allocate(i,1); };
+    const remaining=state.budget-state.spent;
+    plus.disabled = remaining<=0 || r.paid>=fee;
+    al.appendChild(minus); al.appendChild(plus);
+    c.appendChild(al);
+
+    // paid indicator
+    const p=document.createElement('div');
+    p.className='paid';
+    if(r.paid>=fee){ p.classList.add('full'); p.textContent='PAID'; }
+    else if(r.paid>0){ p.classList.add('part'); p.textContent=fmt(r.paid)+'/'+fmt(fee); }
+    else { p.classList.add('zero'); p.textContent='0/'+fmt(fee); }
+    c.appendChild(p);
+  }
+}
+
+function renderAllRooms(){
+  for(let i=0;i<CELLS;i++) renderRoom(i);
+  render();
+}
+
+// fee for a room (depends on style + level; condemned = 0)
+function roomFee(r){
+  if(state.condemnedRounds>0) return 0;
+  const t=tuning();
+  // fee scales with value and level, modulated by bet style
+  let base = 2 + Math.floor(r.value*0.16) + r.level;
+  return Math.max(1, Math.round(base*t.feeMul));
+}
+
+// ---------- base game spin ----------
+function spinBase(forceEvict){
+  if(state.busy) return;
+  if(state.credits < state.bet){ flash('Not enough credits. <b>RESET</b> to keep playing.','bad'); return; }
+  state.busy=true; setButtons();
+  state.credits-=state.bet;
+  // clear room overlays from any prior state
+  state.rooms=new Array(CELLS).fill(null);
+  for(const c of cellEls){ c.classList.remove('room','gold','empty-room','flicker','win','reclaimed','appreciate','newroom'); c.querySelectorAll('.tag,.alloc,.paid').forEach(n=>n.remove()); }
+  render();
+  log('Spinning… paying tenants by row.');
+
+  // build a result grid
+  const result=[];
+  // decide evictions: boosted trigger frequency for testing
+  let evictTarget = forceEvict ? 3 : (Math.random()<0.18 ? 3 : (Math.random()<0.25?2:rnd(2)));
+  evictTarget=clamp(evictTarget,0,4);
+  // random positions for evictions
+  const evictPos=new Set();
+  while(evictPos.size<evictTarget){ evictPos.add(rnd(CELLS)); }
+  // deeds: rare-ish (boosted a bit), bank utility
+  for(let i=0;i<CELLS;i++){
+    if(evictPos.has(i)){ result[i]={type:'evict',e:'📜'}; }
+    else if(Math.random()<0.10){ result[i]={type:'deed',e:'🪙'}; }
+    else { result[i]={type:'tenant',t:pick(TENANTS)}; }
+  }
+
+  // animate reels column by column
+  for(const c of cellEls) c.classList.add('spinning');
+  let scrambleTimer=setInterval(()=>{
+    for(let i=0;i<CELLS;i++){
+      const rrr=Math.random();
+      symEl(i).textContent = rrr<0.12?'📜' : (rrr<0.22?'🪙':pick(TENANTS).e);
+    }
+  },80);
+
+  let col=0;
+  const stopCol=()=>{
+    for(let r=0;r<ROWS;r++){
+      const i=r*COLS+col;
+      cellEls[i].classList.remove('spinning');
+      const cell=result[i];
+      symEl(i).textContent = cell.type==='evict'?'📜':(cell.type==='deed'?'🪙':cell.t.e);
+    }
+    col++;
+    if(col>=COLS){
+      clearInterval(scrambleTimer);
+      setTimeout(()=>resolveBase(result,evictTarget),260);
+    }else{
+      setTimeout(stopCol,200);
+    }
+  };
+  setTimeout(stopCol,360);
+}
+
+function resolveBase(result,evictCount){
+  // row line wins on tenants (3+ matching in a row, left-aligned run)
+  let win=0;
+  const winCells=[];
+  for(let r=0;r<ROWS;r++){
+    let runE=null, runLen=0, runStart=0;
+    const rowSyms=[];
+    for(let c=0;c<COLS;c++){
+      const cell=result[r*COLS+c];
+      rowSyms.push(cell.type==='tenant'?cell.t.e:null);
+    }
+    // find left-aligned run
+    runE=rowSyms[0]; runLen=0;
+    if(runE!==null){ runLen=1; for(let c=1;c<COLS;c++){ if(rowSyms[c]===runE) runLen++; else break; } }
+    if(runE!==null && runLen>=3){
+      const tdef=TENANTS.find(t=>t.e===runE)||{w:1};
+      const mult = (runLen===3?2:runLen===4?5:12) * tdef.w;
+      win += state.bet*mult;
+      for(let c=0;c<runLen;c++){ winCells.push(r*COLS+c); }
+    }
+  }
+  // deeds bank utility
+  let deedGain=0;
+  for(let i=0;i<CELLS;i++){ if(result[i].type==='deed'){ deedGain += state.bet*(2+rnd(4)); } }
+  if(deedGain>0){ state.util+=deedGain; }
+
+  // highlight wins
+  for(const i of winCells) cellEls[i].classList.add('win');
+
+  if(win>0) state.credits+=win;
+
+  // messages
+  let parts=[];
+  if(win>0) parts.push('<b>+'+fmt(win)+'</b> in rent from tenant rows');
+  if(deedGain>0) parts.push('🪙 banked <span class="mint">+'+fmt(deedGain)+'</span> to Utility');
+  if(evictCount>=3){
+    log((parts.length?parts.join(' · ')+' · ':'')+'<span class="neon">📜📜📜 EVICTION NOTICE — RENT DAY!</span>',true);
+    setTimeout(()=>startRentDay(),900);
+    return;
+  }
+  if(parts.length===0){ parts.push('The squatters paid nothing this round.'); }
+  else if(evictCount===2){ parts.push('<span class="neon">📜📜 — one more for Rent Day!</span>'); }
+  log(parts.join(' · '), win>0||deedGain>0);
+  state.busy=false; setButtons(); render();
+}
+
+// ---------- RENT DAY ----------
+function startRentDay(forced){
+  state.inRentDay=true;
+  state.roundsLeft=6;
+  state.roundNo=0;
+  state.roundsPlayed=0;
+  state.condemnedRounds=0;
+  state.everCondemned=false;
+  state.rooms=new Array(CELLS).fill(null);
+  // seed util if forced test with none banked, so the feature is playable
+  if(state.util< state.bet*4){ state.util = state.bet*8 + 40; }
+  for(const c of cellEls){ c.classList.remove('win','spinning','room','gold','empty-room','flicker','reclaimed','appreciate','newroom'); symEl(i_safe(c)).textContent=''; c.querySelectorAll('.tag,.alloc,.paid').forEach(n=>n.remove()); }
+  function i_safe(c){ return parseInt(c.dataset.i,10); }
+  overlayShow('RENT DAY','6 ROUNDS', 'Capture rooms, then split your ⚡Utility budget to keep the best ones. Underfunded rooms get ONE warning. Unfunded rooms are reclaimed by squatters.', 'neon', ()=>{ beginRound(); });
+}
+
+function beginRound(){
+  // hard ceiling: refills can extend play but never past maxRounds (no soft-lock)
+  if(state.roundsLeft<=0 || state.roundsPlayed>=state.maxRounds){ endRentDay(); return; }
+  state.roundNo++;
+  state.roundsPlayed++;
+  state.roundsLeft--;
+  state.phase='spin';
+  state.busy=true; setButtons();
+  // condemned countdown handled at resolution; here check if a condemned round is active
+  log('<span class="neon">Round '+state.roundNo+'</span> · PHASE 1: spinning empty rooms for fixtures…');
+  render();
+
+  // which cells are empty (no room) -> they spin for fixtures
+  const empties=[];
+  for(let i=0;i<CELLS;i++){ if(!state.rooms[i]) empties.push(i); }
+  const t=tuning();
+  // boosted fixture chance so rooms accumulate visibly; at least 1 if board nearly empty
+  const landed=[];
+  for(const i of empties){
+    if(Math.random()<t.fixtureChance) landed.push(i);
+  }
+  if(landed.length===0 && empties.length>0){ landed.push(pick(empties)); }
+
+  // animate empties spinning
+  for(const i of empties){ cellEls[i].classList.add('spinning'); symEl(i).textContent=pick(FIXTURES); }
+  let scr=setInterval(()=>{ for(const i of empties) symEl(i).textContent=pick(FIXTURES); },90);
+
+  setTimeout(()=>{
+    clearInterval(scr);
+    for(const i of empties){
+      cellEls[i].classList.remove('spinning');
+      if(landed.indexOf(i)>=0){
+        // create room
+        const baseVal = state.bet*(3+rnd(5)) + (state.style==='lux'?state.bet*2:0);
+        state.rooms[i]={
+          emoji:pick(FIXTURES),
+          name:pick(ROOMNAMES),
+          value:baseVal,
+          level:1,
+          gold:false,
+          paid:0,
+          flicker:false
+        };
+        renderRoom(i);
+        cellEls[i].classList.add('newroom');
+      }else{
+        symEl(i).textContent='';
+        cellEls[i].classList.add('empty-room');
+      }
+    }
+    // refill: landing new fixture(s) grants +1 round (capped so Rent Day stays bounded).
+    // A real machine lands fixtures rarely; with the test-boosted rate we cap to keep
+    // the round economy from ballooning, so the payout is always reachable.
+    if(landed.length>0 && state.roundsLeft < 14){ state.roundsLeft += 1; }
+    const newCount=landed.length;
+
+    // if condemned active this round, auto-skip allocate (no fees) and resolve
+    if(state.condemnedRounds>0){
+      state.phase=null;
+      renderAllRooms();
+      log('<b>🔥 CONDEMNED</b> — no fees this round. '+newCount+' new fixture(s) captured.');
+      setTimeout(()=>resolveRound(true), 800);
+      return;
+    }
+
+    // enter allocate phase
+    state.phase='allocate';
+    state.spent=0;
+    // compute this round's budget: util carried + per-round budget grant
+    const grant = Math.round(t.budgetStart*state.bet*0.2 + state.roundNo*t.budgetGrow*state.bet*0.2);
+    state.budget = Math.max(0, Math.round(state.util*0.5)) + grant + state.bet*2;
+    // auto-reset paid
+    for(const r of state.rooms){ if(r) r.paid=0; }
+    renderAllRooms();
+    const heldCount=state.rooms.filter(r=>r).length;
+    let totalFee=0; for(const r of state.rooms){ if(r) totalFee+=roomFee(r); }
+    state.busy=false; setButtons();
+    let msg='PHASE 2: split <span class="mint">⚡'+fmt(state.budget)+'</span> across '+heldCount+' room(s). Total fees due: <span class="bad">⚡'+fmt(totalFee)+'</span>. ';
+    msg += totalFee>state.budget ? 'You <b>can\'t</b> pay them all — triage!' : 'Fund them and they appreciate.';
+    log(msg, true);
+    render();
+  }, 700);
+}
+
+function allocate(i,dir){
+  const r=state.rooms[i];
+  if(!r || state.phase!=='allocate') return;
+  const fee=roomFee(r);
+  if(dir>0){
+    const remaining=state.budget-state.spent;
+    if(remaining<=0 || r.paid>=fee) return;
+    const step=Math.min(stepSize(fee), remaining, fee-r.paid);
+    r.paid+=step; state.spent+=step;
+  }else{
+    if(r.paid<=0) return;
+    const step=Math.min(stepSize(fee), r.paid);
+    r.paid-=step; state.spent-=step;
+  }
+  renderRoom(i);
+  // re-render others to refresh +/- disabled state when budget exhausted
+  for(let k=0;k<CELLS;k++){ if(k!==i && state.rooms[k]) renderRoom(k); }
+  render();
+}
+function stepSize(fee){ return Math.max(1, Math.round(fee/3)); } // ~3 clicks to fully fund
+
+// confirm allocation -> resolve
+function resolveRound(skipPay){
+  if(state.phase==='allocate'){
+    // spend the allocated utility from the bank
+    state.util = Math.max(0, state.util - state.spent);
+  }
+  state.phase=null;
+  state.busy=true; setButtons();
+
+  const t=tuning();
+  let reclaimed=[], appreciated=[], flickered=[], goldUps=[];
+  let condemnedActive = state.condemnedRounds>0;
+
+  for(let i=0;i<CELLS;i++){
+    const r=state.rooms[i];
+    if(!r) continue;
+    const fee=roomFee(r); // 0 if condemned
+    const funded = skipPay || condemnedActive || r.paid>=fee;
+    if(funded){
+      // appreciate
+      const wasFlicker=r.flicker;
+      r.flicker=false;
+      const gain = r.gold ? t.apprGold : t.apprBase;
+      let inc = r.value*gain + state.bet*0.5;
+      if(condemnedActive) inc*=2; // condemned: everything pays double (appreciation doubled)
+      r.value=Math.round(r.value+inc);
+      r.level++;
+      appreciated.push(i);
+      if(!r.gold && r.level>=3){ r.gold=true; goldUps.push(i); state.util += state.bet*4; } // gold adds budget
+    } else if(r.paid>0){
+      // underfunded -> flicker warning (survives, lost next round if still underfunded)
+      if(r.flicker){
+        // already warned last round and still underfunded -> reclaim
+        reclaimed.push(i);
+        state.rooms[i]=null;
+      }else{
+        r.flicker=true;
+        flickered.push(i);
+      }
+    } else {
+      // paid nothing -> reclaimed
+      reclaimed.push(i);
+      state.rooms[i]=null;
+    }
+  }
+
+  // animate
+  for(const i of reclaimed){ cellEls[i].classList.add('reclaimed'); }
+  for(const i of appreciated){ cellEls[i].classList.add('appreciate'); }
+
+  // util grows slightly each round
+  state.util += Math.round(state.bet*1.5);
+
+  // decrement condemned counter AFTER a condemned round resolves
+  if(state.condemnedRounds>0){ state.condemnedRounds--; }
+
+  setTimeout(()=>{
+    for(const i of reclaimed){ renderRoom(i); }
+    for(const i of appreciated){ renderRoom(i); cellEls[i].classList.remove('appreciate'); }
+    render();
+
+    // build message
+    let parts=[];
+    if(appreciated.length) parts.push('<span class="mint">'+appreciated.length+'</span> room(s) appreciated');
+    if(goldUps.length) parts.push('<b>'+goldUps.length+' → GOLD ✨</b> (+budget)');
+    if(flickered.length) parts.push('<span class="bad">'+flickered.length+' flickering ⚠ (pay up next round!)</span>');
+    if(reclaimed.length) parts.push('<span class="bad">'+reclaimed.length+' RECLAIMED by squatters</span>');
+    log(parts.length?parts.join(' · '):'Round resolved.', appreciated.length>0);
+
+    // check CONDEMNED trigger: a full gold ROW
+    let triggeredCondemned=false;
+    if(state.condemnedRounds===0){
+      for(let r=0;r<ROWS;r++){
+        let allGold=true;
+        for(let c=0;c<COLS;c++){ const rm=state.rooms[r*COLS+c]; if(!rm||!rm.gold){ allGold=false; break; } }
+        if(allGold){ triggeredCondemned=true; break; }
+      }
+    }
+
+    if(triggeredCondemned){
+      state.condemnedRounds=2; state.everCondemned=true;
+      render();
+      overlayShow('🔥 CONDEMNED','FEVER FINISH','A full GOLD ROW! For 2 rounds: pay NO fees and every room pays DOUBLE. Stack value fast.','jackpot',()=>{
+        afterRoundContinue();
+      });
+      return;
+    }
+    afterRoundContinue();
+  }, reclaimed.length||appreciated.length ? 650 : 200);
+}
+
+function afterRoundContinue(){
+  state.busy=false; setButtons();
+  if(state.roundsLeft<=0){ endRentDay(); return; }
+  // ready for next round
+  state.phase='spin-ready';
+  setButtons();
+  render();
+}
+
+function endRentDay(){
+  // collect rent
+  const rent=totalRent();
+  const heldCount=state.rooms.filter(r=>r).length;
+  // full-board gold => progressive
+  let fullGold = heldCount===CELLS;
+  if(fullGold){ for(const r of state.rooms){ if(!r||!r.gold){ fullGold=false; break; } } }
+
+  state.credits += rent;
+  let jackpot=0;
+  if(fullGold){ jackpot=state.progressive + (state.style==='lux'?state.progressive:0); state.credits+=jackpot; }
+
+  state.inRentDay=false;
+  state.phase=null;
+  state.condemnedRounds=0;
+  render();
+
+  setTimeout(()=>{
+    if(fullGold){
+      overlayShow('🏆 SLUMLORD JACKPOT','+'+fmt(rent+jackpot),'You held the ENTIRE building gold! Collected '+fmt(rent)+' in rent plus the '+fmt(jackpot)+' Slumlord progressive.','jackpot',()=>{ cleanupAfterRD(); });
+    }else if(rent>0){
+      overlayShow('RENT DAY OVER','+'+fmt(rent),'Collected the appreciated value of '+heldCount+' room(s) you defended. '+(state.everCondemned?'Condemned fever paid off.':'Hold a full gold row next time for the fever finish.'),'',()=>{ cleanupAfterRD(); });
+    }else{
+      overlayShow('EVICTED','+0','The squatters reclaimed everything. No rent collected — defend more rooms next time.','',()=>{ cleanupAfterRD(); });
+    }
+  }, 500);
+}
+
+function cleanupAfterRD(){
+  // clear board back to base
+  state.rooms=[];
+  for(const c of cellEls){ c.classList.remove('room','gold','empty-room','flicker','reclaimed','appreciate','newroom','win'); c.querySelectorAll('.tag,.alloc,.paid').forEach(n=>n.remove()); symEl(parseInt(c.dataset.i,10)).textContent=''; }
+  state.phase=null;
+  log('Back to the streets. Spin to rebuild — land <b>📜📜📜</b> for another Rent Day.');
+  setButtons(); render();
+}
+
+// ---------- main action dispatch ----------
+window.mainAction=function(){
+  try{
+    if(state.busy) return;
+    if(!state.inRentDay){ spinBase(false); return; }
+    // in rent day
+    if(state.phase==='allocate'){ resolveRound(false); return; }
+    if(state.phase==='spin-ready'){ beginRound(); return; }
+  }catch(e){ recover(e); }
+};
+
+window.forceFeature=function(){
+  try{
+    if(state.busy) return;
+    if(state.inRentDay){ flash('Already in Rent Day!','neon'); return; }
+    if(state.credits<state.bet){ flash('Not enough credits — <b>RESET</b> first.','bad'); return; }
+    state.credits-=state.bet;
+    // bank some utility so the feature is fully playable
+    state.util += state.bet*8 + 30;
+    log('<span class="neon">⚡ TEST FEATURE — forcing RENT DAY…</span>',true);
+    flash('','');
+    setTimeout(()=>startRentDay(true), 250);
+  }catch(e){ recover(e); }
+};
+
+// ---------- buttons / labels ----------
+function setButtons(){
+  const main=$('mainBtn'), test=$('testBtn'), reset=$('resetBtn');
+  // dead-state reset
+  if(state.credits<state.bet && !state.inRentDay && !state.busy){
+    main.disabled=true; main.textContent='SPIN';
+    test.disabled = state.credits<state.bet;
+  } else {
+    main.disabled=state.busy;
+    test.disabled=state.busy || state.inRentDay;
+  }
+  // label + style of main button
+  main.classList.remove('confirm','main');
+  if(state.inRentDay && state.phase==='allocate'){
+    main.classList.add('confirm');
+    main.textContent='✓ CONFIRM PAY';
+    main.disabled=state.busy;
+  } else if(state.inRentDay && state.phase==='spin-ready'){
+    main.classList.add('main');
+    main.textContent='▶ NEXT ROUND';
+    main.disabled=state.busy;
+  } else if(state.inRentDay){
+    main.classList.add('main');
+    main.textContent='SPINNING…';
+  } else {
+    main.classList.add('main');
+    main.textContent='SPIN';
+  }
+  // disable bet changes mid-rent-day
+  $('betS8').disabled=state.inRentDay||state.busy;
+  $('betLux').disabled=state.inRentDay||state.busy;
+  reset.disabled=false;
+}
+
+// ---------- bet & style ----------
+window.setStyle=function(s){
+  if(state.inRentDay||state.busy) return;
+  state.style=s;
+  $('betS8').classList.toggle('sel', s==='s8');
+  $('betLux').classList.toggle('sel', s==='lux');
+  const foot=$('foot');
+  if(s==='lux'){
+    foot.innerHTML='<b>LUXURY CONVERSION</b>: brutal upkeep, but value rockets and the Slumlord progressive is in reach. One bad round loses your best suite.';
+  }else{
+    foot.innerHTML='<b>SECTION 8</b>: low upkeep, slow appreciation. Comfortable to hold a stable few rooms for steady rent.';
+  }
+  render();
+};
+window.changeBet=function(d){
+  if(state.inRentDay||state.busy) return;
+  const steps=[1,2,5,10,20,50];
+  let idx=steps.indexOf(state.bet); if(idx<0) idx=2;
+  idx=clamp(idx+d,0,steps.length-1);
+  state.bet=steps[idx];
+  $('betNum').textContent=state.bet;
+  render();
+};
+
+// ---------- overlay ----------
+let overlayCb=null;
+function overlayShow(title,big,sub,cls,cb){
+  const ov=$('overlay'), card=$('card');
+  $('cardTitle').textContent=title;
+  $('cardBig').textContent=big;
+  $('cardSub').textContent=sub+' — tap to continue';
+  card.className='card'+(cls?(' '+cls):'');
+  ov.classList.add('show');
+  overlayCb=cb||null;
+  if(cls==='jackpot'){ confetti(); }
+}
+window.closeOverlay=function(){
+  const ov=$('overlay');
+  if(!ov.classList.contains('show')) return;
+  ov.classList.remove('show');
+  const cb=overlayCb; overlayCb=null;
+  if(cb){ try{ cb(); }catch(e){ recover(e); } }
+};
+function confetti(){
+  const colors=['#ff3e6e','#3ef0c0','#ffcf4d','#fff'];
+  const card=$('card');
+  for(let i=0;i<40;i++){
+    const c=document.createElement('div');
+    c.className='confetti';
+    c.style.left=(Math.random()*100)+'%';
+    c.style.background=pick(colors);
+    c.style.animationDuration=(1+Math.random()*1.5)+'s';
+    c.style.animationDelay=(Math.random()*0.4)+'s';
+    $('overlay').appendChild(c);
+    setTimeout(()=>c.remove(),3000);
+  }
+}
+
+// ---------- log ----------
+function log(html,flashIt){
+  const l=$('log');
+  l.innerHTML=html;
+  if(flashIt){ l.classList.add('flash'); setTimeout(()=>l.classList.remove('flash'),500); }
+}
+function flash(html,kind){
+  if(html) log(html,true);
+}
+
+// ---------- reset / recover ----------
+window.resetGame=function(){
+  try{
+    const keepProg = state? state.progressive : 25000;
+    state=freshState();
+    state.progressive=keepProg;
+    $('overlay').classList.remove('show');
+    overlayCb=null;
+    $('betNum').textContent=state.bet;
+    $('betS8').classList.add('sel'); $('betLux').classList.remove('sel');
+    buildGrid();
+    log('Fresh start: 1000 credits. Spin for tenant rows, or hit <b>⚡ TEST FEATURE</b> to jump straight into Rent Day.');
+    setButtons(); render();
+  }catch(e){ /* last resort */ hardRecover(); }
+};
+
+function recover(e){
+  try{
+    state.busy=false;
+    if(state.inRentDay && !state.phase){ state.phase='spin-ready'; }
+    log('<span class="bad">Recovered from a hiccup.</span> Carry on.');
+    setButtons(); render();
+  }catch(_){ hardRecover(); }
+}
+function hardRecover(){
+  try{
+    state=freshState(); buildGrid(); setButtons(); render();
+    log('Reset after an error. 1000 credits restored.');
+  }catch(_){ /* give up silently, page stays visible */ }
+}
+
+// global guard so we never crash to blank
+window.addEventListener('error', function(){ try{ recover(); }catch(_){} });
+
+// ---------- boot ----------
+state=freshState();
+buildGrid();
+setButtons();
+render();
+
+})();
+</script>
+</body>
+</html>

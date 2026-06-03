@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Splice Garden</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e;flex:0 0 auto}
+  #top h1{margin:0;font-size:18px;color:#3ef0c0;letter-spacing:1px}
+  #cred{font-size:16px;color:#ffcf4d}
+  #cred b{color:#ffcf4d}
+  #biodome{display:flex;gap:10px;align-items:center;padding:6px 14px;background:#181826;flex:0 0 auto;flex-wrap:wrap}
+  .gauge{flex:1;min-width:160px}
+  .gbar{height:14px;background:#0d0d16;border:1px solid #3ef0c0;border-radius:7px;overflow:hidden}
+  .gfill{height:100%;width:0%;background:linear-gradient(90deg,#3ef0c0,#ffcf4d);transition:width .3s}
+  .small{font-size:11px;color:#9a9ab0}
+  #gardens{flex:1;display:flex;gap:12px;padding:12px;overflow:auto}
+  .garden{background:#1e1e2e;border:2px solid #2a2a3e;border-radius:8px;padding:8px;display:flex;flex-direction:column;min-width:230px;flex:1}
+  .garden.active{border-color:#ff3e6e}
+  .garden h3{margin:0 0 4px;font-size:13px;color:#3ef0c0;display:flex;justify-content:space-between}
+  .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;aspect-ratio:1;width:100%}
+  .cell{background:#0d0d16;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:min(5vw,26px);transition:transform .15s,background .2s;position:relative}
+  .cell.pop{animation:pop .35s}
+  @keyframes pop{0%{transform:scale(1)}50%{transform:scale(1.5);background:#ffcf4d}100%{transform:scale(0)}}
+  .cell.colossal{box-shadow:0 0 12px #ffcf4d;background:#3a2a00}
+  .tray{margin-top:6px;font-size:12px;color:#ffcf4d;min-height:20px}
+  .tray .cut{cursor:pointer;border:1px dashed #ffcf4d;border-radius:4px;padding:1px 5px;margin-right:4px}
+  .gbtn{margin-top:6px;display:flex;gap:5px;flex-wrap:wrap}
+  button{background:#2a2a3e;color:#e8e8f0;border:1px solid #ff3e6e;border-radius:5px;padding:6px 10px;font-family:inherit;font-size:12px;cursor:pointer}
+  button:hover:not(:disabled){background:#ff3e6e;color:#14141f}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button.accent{border-color:#3ef0c0}
+  button.gold{border-color:#ffcf4d}
+  #controls{display:flex;gap:8px;padding:8px 14px;background:#1e1e2e;border-top:2px solid #ff3e6e;flex:0 0 auto;flex-wrap:wrap;align-items:center}
+  #msg{flex:1;min-width:160px;color:#3ef0c0;font-size:13px}
+  .pollen{position:absolute;font-size:14px;pointer-events:none;animation:fall 1s ease-in forwards;z-index:50}
+  @keyframes fall{from{transform:translateY(-20px);opacity:1}to{transform:translateY(40px);opacity:0}}
+  #bloom{position:absolute;inset:0;background:rgba(62,240,192,.12);display:none;align-items:center;justify-content:center;font-size:40px;color:#ffcf4d;text-shadow:0 0 20px #3ef0c0;z-index:100;pointer-events:none}
+  .seat-sel{font-size:11px}
+</style>
+</head>
+<body>
+<div id="top">
+  <h1>🌿 SPLICE GARDEN</h1>
+  <div id="cred">CREDITS <b id="credv">1000</b></div>
+</div>
+<div id="biodome">
+  <div class="gauge">
+    <div class="small">TROPHY BLOOM GAUGE — fill with COLOSSAL blooms</div>
+    <div class="gbar"><div class="gfill" id="trophy"></div></div>
+  </div>
+  <div class="small" id="multdisp" style="color:#ffcf4d">CREW MULT x1</div>
+</div>
+<div id="gardens"></div>
+<div id="controls">
+  <button class="accent" id="spinAll">SPIN MY GARDEN (Seat 1)</button>
+  <button class="gold" id="test">⚡ TEST FEATURE</button>
+  <button id="reset">Reset</button>
+  <label class="small"><input type="checkbox" id="wildgraft"> Wildgraft bet (graft to OWN plot)</label>
+  <div id="msg">Tend your plot. Grow flowers, graft to a crewmate to unlock COLOSSAL.</div>
+</div>
+<div id="bloom">🌸 CONSERVATORY BLOOM 🌸</div>
+<script>
+(function(){
+  "use strict";
+  var SPECIES=["🌱","🍃","🌾","🌻"]; // base species (seedling forms)
+  // tiers: 0 seedling,1 vine,2 flower,3 colossal
+  var TIER_ICON={
+    "🌱":["🌱","🌿","🌷","🌳"],
+    "🍃":["🍃","🍀","🌺","🌴"],
+    "🌾":["🌾","🌽","🌻","🌲"],
+    "🌻":["🌻","🌸","🏵️","🎋"]
+  };
+  var N=5, SEATS=4;
+  var credits=1000, trophy=0, TROPHY_MAX=5, crewMult=1, bloomMode=false;
+  var gardens=[]; // each: {grid:[[{sp,tier}]], cuttings:[sp], el, gridEl, trayEl}
+  var betBase=10;
+
+  function rint(n){return Math.floor(Math.random()*n);}
+  function pick(a){return a[rint(a.length)];}
+
+  function newCell(){return {sp:pick(SPECIES),tier:0};}
+
+  function build(){
+    var cont=document.getElementById("gardens");
+    cont.innerHTML="";
+    gardens=[];
+    for(var s=0;s<SEATS;s++){
+      var g={grid:[],cuttings:[]};
+      var div=document.createElement("div");
+      div.className="garden"+(s===0?" active":"");
+      var h=document.createElement("h3");
+      h.innerHTML="<span>Seat "+(s+1)+(s===0?" (YOU)":"")+"</span><span class='cut-c'>✂️0</span>";
+      div.appendChild(h);
+      var grid=document.createElement("div");grid.className="grid";
+      div.appendChild(grid);
+      var tray=document.createElement("div");tray.className="tray";tray.textContent="tray: empty";
+      div.appendChild(tray);
+      var btns=document.createElement("div");btns.className="gbtn";
+      if(s!==0){
+        var sb=document.createElement("button");sb.textContent="Spin S"+(s+1);sb.className="";
+        (function(idx){sb.onclick=function(){spin(idx);};})(s);
+        btns.appendChild(sb);
+      }
+      div.appendChild(btns);
+      cont.appendChild(div);
+      g.el=div;g.gridEl=grid;g.trayEl=tray;g.headCut=h.querySelector(".cut-c");
+      // init grid
+      for(var r=0;r<N;r++){g.grid.push([]);for(var c=0;c<N;c++){g.grid[r].push(newCell());}}
+      gardens.push(g);
+      renderGarden(g);
+    }
+  }
+
+  function renderGarden(g){
+    g.gridEl.innerHTML="";
+    for(var r=0;r<N;r++)for(var c=0;c<N;c++){
+      var cell=g.grid[r][c];
+      var d=document.createElement("div");
+      d.className="cell"+(cell.tier===3?" colossal":"");
+      d.textContent=cell?TIER_ICON[cell.sp][cell.tier]:"";
+      g.gridEl.appendChild(d);
+    }
+    // tray
+    g.trayEl.innerHTML="";
+    if(g.cuttings.length===0){g.trayEl.textContent="tray: empty";}
+    else{
+      g.cuttings.forEach(function(sp,i){
+        var span=document.createElement("span");
+        span.className="cut";
+        span.textContent=TIER_ICON[sp][2]+" graft";
+        span.onclick=function(){graft(g,i);};
+        g.trayEl.appendChild(span);
+      });
+    }
+    g.headCut.textContent="✂️"+g.cuttings.length;
+  }
+
+  function msg(t){document.getElementById("msg").textContent=t;}
+  function updTop(){
+    document.getElementById("credv").textContent=credits;
+    document.getElementById("trophy").style.width=Math.min(100,trophy/TROPHY_MAX*100)+"%";
+    document.getElementById("multdisp").textContent="CREW MULT x"+crewMult;
+    if(credits<=0){msg("Out of credits! Press Reset.");}
+  }
+
+  // find clusters of 4+ same sp+tier (orthogonal)
+  function findClusters(g){
+    var seen=[];for(var r=0;r<N;r++){seen.push([]);for(var c=0;c<N;c++)seen[r].push(false);}
+    var clusters=[];
+    for(var r=0;r<N;r++)for(var c=0;c<N;c++){
+      if(seen[r][c]||!g.grid[r][c])continue;
+      var sp=g.grid[r][c].sp,tier=g.grid[r][c].tier;
+      var stack=[[r,c]],group=[];
+      seen[r][c]=true;
+      while(stack.length){
+        var p=stack.pop();group.push(p);
+        var nb=[[p[0]-1,p[1]],[p[0]+1,p[1]],[p[0],p[1]-1],[p[0],p[1]+1]];
+        nb.forEach(function(q){
+          if(q[0]<0||q[1]<0||q[0]>=N||q[1]>=N)return;
+          if(seen[q[0]][q[1]])return;
+          var cc=g.grid[q[0]][q[1]];
+          if(cc&&cc.sp===sp&&cc.tier===tier){seen[q[0]][q[1]]=true;stack.push(q);}
+        });
+      }
+      if(group.length>=4)clusters.push({sp:sp,tier:tier,cells:group});
+    }
+    return clusters;
+  }
+
+  function gravity(g){
+    for(var c=0;c<N;c++){
+      var col=[];
+      for(var r=N-1;r>=0;r--){if(g.grid[r][c])col.push(g.grid[r][c]);}
+      for(var r=N-1;r>=0;r--){
+        if(col.length){g.grid[r][c]=col.shift();}
+        else g.grid[r][c]=newCell();
+      }
+    }
+  }
+
+  function animPop(g,cells){
+    var cellEls=g.gridEl.children;
+    cells.forEach(function(p){
+      var idx=p[0]*N+p[1];
+      if(cellEls[idx])cellEls[idx].classList.add("pop");
+    });
+  }
+
+  // resolve cascades on a garden. returns total credit win.
+  function cascade(g,seatIdx,depth){
+    depth=depth||0;
+    if(depth>20)return 0;
+    var clusters=findClusters(g);
+    if(clusters.length===0)return 0;
+    var win=0;
+    var grew=false;
+    clusters.forEach(function(cl){
+      var pay=cl.cells.length*(cl.tier+1)*betBase*0.5*crewMult;
+      win+=pay;
+      // grow adjacent same-species lower-or-equal plants up one tier
+      var toGrow={};
+      cl.cells.forEach(function(p){
+        var nb=[[p[0]-1,p[1]],[p[0]+1,p[1]],[p[0],p[1]-1],[p[0],p[1]+1]];
+        nb.forEach(function(q){
+          if(q[0]<0||q[1]<0||q[0]>=N||q[1]>=N)return;
+          var cc=g.grid[q[0]][q[1]];
+          if(cc&&cc.sp===cl.sp&&cc.tier<2){toGrow[q[0]+"_"+q[1]]=true;}
+        });
+      });
+      // clear cluster
+      cl.cells.forEach(function(p){g.grid[p[0]][p[1]]=null;});
+      Object.keys(toGrow).forEach(function(k){
+        var pr=k.split("_");var cc=g.grid[+pr[0]][+pr[1]];
+        if(cc){cc.tier=Math.min(2,cc.tier+1);grew=true;}
+      });
+    });
+    animPop(g,clusters.reduce(function(a,cl){return a.concat(cl.cells);},[]));
+    gravity(g);
+    renderGarden(g);
+    return win+cascade(g,seatIdx,depth+1);
+  }
+
+  // snip: any flower (tier2) can be turned to a cutting (auto-collect one if any new)
+  function snipFlowers(g){
+    for(var r=0;r<N;r++)for(var c=0;c<N;c++){
+      var cc=g.grid[r][c];
+      if(cc&&cc.tier===2&&g.cuttings.length<5){
+        // 35% chance auto-snip to keep tray populated
+        if(Math.random()<0.4){g.cuttings.push(cc.sp);g.grid[r][c]=newCell();}
+      }
+    }
+  }
+
+  function spin(seatIdx){
+    if(credits<betBase){msg("Not enough credits.");return;}
+    var g=gardens[seatIdx];
+    credits-=betBase;
+    // reseed grid (a spin replaces lower-tier cells randomly, keeps some structure)
+    for(var r=0;r<N;r++)for(var c=0;c<N;c++){
+      if(!g.grid[r][c]||g.grid[r][c].tier===0||Math.random()<0.55){g.grid[r][c]=newCell();}
+    }
+    renderGarden(g);
+    var win=Math.round(cascade(g,seatIdx,0));
+    snipFlowers(g);
+    renderGarden(g);
+    if(win>0){credits+=win;msg("Seat "+(seatIdx+1)+" cleared for +"+win+(g.cuttings.length?"  •  flowers ready to graft ✂️":""));}
+    else{msg("Seat "+(seatIdx+1)+": no big clusters this spin.");}
+    updTop();
+  }
+
+  // graft a cutting from garden g (index i in tray). Player chooses target.
+  function graft(g,i){
+    var wild=document.getElementById("wildgraft").checked;
+    var sp=g.cuttings[i];
+    var srcIdx=gardens.indexOf(g);
+    var targetIdx;
+    if(wild && srcIdx===0){
+      targetIdx=0; // graft onto own plot
+      msg("Wildgraft: grafting onto your OWN plot (no crew pollen).");
+    }else{
+      // send to a random other seat (simulating handoff/accept)
+      var others=[];for(var s=0;s<SEATS;s++)if(s!==srcIdx)others.push(s);
+      targetIdx=pick(others);
+    }
+    var tg=gardens[targetIdx];
+    // place as flower (tier2) on an empty/lowest cell, ideally next to a flower
+    var placed=placeFlower(tg,sp);
+    g.cuttings.splice(i,1);
+    renderGarden(g);
+    if(placed){
+      // check cross-pollination: did it land beside a flower? -> colossal
+      if(placed.beside){
+        triggerColossal(targetIdx,placed.r,placed.c);
+      }else{
+        msg("Grafted "+TIER_ICON[sp][2]+" to Seat "+(targetIdx+1)+". Needs to land beside their flowers for COLOSSAL.");
+      }
+    }
+    renderGarden(tg);
+    updTop();
+  }
+
+  function placeFlower(g,sp){
+    // try to find a cell adjacent to an existing flower of same sp
+    var candidates=[];
+    for(var r=0;r<N;r++)for(var c=0;c<N;c++){
+      var nb=[[r-1,c],[r+1,c],[r,c-1],[r,c+1]];
+      var beside=nb.some(function(q){
+        if(q[0]<0||q[1]<0||q[0]>=N||q[1]>=N)return false;
+        var cc=g.grid[q[0]][q[1]];return cc&&cc.tier>=2;
+      });
+      candidates.push({r:r,c:c,beside:beside});
+    }
+    // prefer beside-flower cells
+    candidates.sort(function(a,b){return (b.beside?1:0)-(a.beside?1:0);});
+    var spot=candidates[0];
+    g.grid[spot.r][spot.c]={sp:sp,tier:2};
+    return {r:spot.r,c:spot.c,beside:spot.beside};
+  }
+
+  function triggerColossal(seatIdx,r,c){
+    var g=gardens[seatIdx];
+    g.grid[r][c]={sp:g.grid[r][c].sp,tier:3};
+    renderGarden(g);
+    var idx=r*N+c;
+    if(g.gridEl.children[idx])g.gridEl.children[idx].classList.add("colossal");
+    var pay=Math.round(betBase*15*crewMult);
+    credits+=pay;
+    trophy++;
+    msg("💥 COLOSSAL BLOOM on Seat "+(seatIdx+1)+"! +"+pay+" — pollen bursts across the biodome!");
+    burstPollen(seatIdx);
+    if(trophy>=TROPHY_MAX && !bloomMode){startBloom();}
+    updTop();
+  }
+
+  function burstPollen(srcIdx){
+    var wild=document.getElementById("wildgraft").checked;
+    if(wild && srcIdx===0){return;} // wildgraft solo: no pollen feed
+    for(var s=0;s<SEATS;s++){
+      if(s===srcIdx)continue;
+      var g=gardens[s];
+      var count=1+rint(3);
+      var triggeredColossal=false;
+      for(var k=0;k<count;k++){
+        var r=rint(N),c=rint(N);
+        var cc=g.grid[r][c];
+        if(cc&&cc.tier<2){cc.tier++;}
+        spawnPollenAnim(g,r,c);
+      }
+      // pollen kicks off fresh cascade
+      var win=Math.round(cascade(g,s,0));
+      snipFlowers(g);
+      if(win>0)credits+=win;
+      renderGarden(g);
+      // in bloom mode, pollen can chain a colossal on others
+      if(bloomMode && Math.random()<0.5){
+        var spot=placeFlower(g,pick(SPECIES));
+        if(spot.beside){triggerColossal(s,spot.r,spot.c);}
+      }
+    }
+  }
+
+  function spawnPollenAnim(g,r,c){
+    var idx=r*N+c;var el=g.gridEl.children[idx];
+    if(!el)return;
+    var p=document.createElement("div");p.className="pollen";p.textContent="✨";
+    el.appendChild(p);
+    setTimeout(function(){if(p.parentNode)p.parentNode.removeChild(p);},1000);
+  }
+
+  function startBloom(){
+    bloomMode=true;crewMult=1;trophy=0;
+    var bl=document.getElementById("bloom");
+    bl.style.display="flex";
+    msg("🌸 CONSERVATORY BLOOM! Crew free-cascade — grafts free & instant, pollen ping-pongs!");
+    var rounds=0;
+    var colossalSeats={};
+    var iv=setInterval(function(){
+      rounds++;
+      crewMult++;
+      document.getElementById("multdisp").textContent="CREW MULT x"+crewMult;
+      // each plot free-cascades + free graft -> chance of colossal
+      for(var s=0;s<SEATS;s++){
+        var g=gardens[s];
+        // reseed a bit
+        for(var r=0;r<N;r++)for(var c=0;c<N;c++){if(Math.random()<0.5)g.grid[r][c]=newCell();}
+        var win=Math.round(cascade(g,s,0));
+        if(win>0)credits+=win;
+        // free graft -> colossal chance
+        if(Math.random()<0.55){
+          var spot=placeFlower(g,pick(SPECIES));
+          spot.r2=spot.r;
+          g.grid[spot.r][spot.c]={sp:g.grid[spot.r][spot.c].sp,tier:3};
+          var pay=Math.round(betBase*10*crewMult);
+          credits+=pay;
+          colossalSeats[s]=true;
+          renderGarden(g);
+          var idx=spot.r*N+spot.c;if(g.gridEl.children[idx])g.gridEl.children[idx].classList.add("colossal");
+        }
+        renderGarden(g);
+      }
+      updTop();
+      // check all-plots colossal => GARDEN jackpot
+      if(Object.keys(colossalSeats).length>=SEATS){
+        var jp=Math.round(betBase*100);
+        credits+=jp;
+        msg("🏆 GARDEN JACKPOT! Colossal on every plot! Crew splits +"+jp);
+        colossalSeats={};
+      }
+      if(rounds>=8){
+        clearInterval(iv);
+        bloomMode=false;crewMult=1;
+        bl.style.display="none";
+        document.getElementById("multdisp").textContent="CREW MULT x1";
+        msg("Conservatory Bloom ended. Back to tending plots.");
+        updTop();
+      }
+    },700);
+  }
+
+  document.getElementById("spinAll").onclick=function(){spin(0);};
+  document.getElementById("test").onclick=function(){
+    if(bloomMode){msg("Already in Conservatory Bloom!");return;}
+    // force a colossal on seat 1 area to demonstrate
+    msg("⚡ Forcing COLOSSAL...");
+    // ensure some flowers exist for chain feel
+    placeFlower(gardens[0],pick(SPECIES));
+    var spot=placeFlower(gardens[0],pick(SPECIES));
+    triggerColossal(0,spot.r,spot.c);
+  };
+  document.getElementById("reset").onclick=function(){
+    credits=1000;trophy=0;crewMult=1;bloomMode=false;
+    document.getElementById("bloom").style.display="none";
+    build();updTop();msg("Reset. Fresh biodome.");
+  };
+
+  build();
+  updTop();
+})();
+</script>
+</body>
+</html>

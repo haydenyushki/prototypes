@@ -1,0 +1,995 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>BROWNOUT</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#272739; --text:#e8e8f0;
+    --neon:#ff3e6e; --teal:#3ef0c0; --gold:#ffcf4d; --dim:#7a7a92;
+    --grid-line:#33334a;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; height:100%; }
+  body{
+    background:var(--bg); color:var(--text);
+    font-family: ui-monospace, "Segoe UI", system-ui, sans-serif;
+    display:flex; flex-direction:column; height:100%;
+    overflow:hidden; -webkit-text-size-adjust:100%;
+  }
+  .wrap{
+    display:flex; flex-direction:column; height:100%;
+    max-width:760px; width:100%; margin:0 auto; padding:8px 10px 10px;
+  }
+  /* top bar */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    gap:8px; padding-bottom:6px; flex:0 0 auto;
+  }
+  .title{
+    font-weight:800; letter-spacing:2px; font-size:clamp(16px,3.4vw,24px);
+    color:var(--neon); text-shadow:0 0 8px rgba(255,62,110,.55);
+    display:flex; align-items:center; gap:8px;
+  }
+  .title .bolt{ filter:drop-shadow(0 0 6px var(--gold)); }
+  .credits-box{ text-align:right; line-height:1.1; }
+  .credits-label{ font-size:10px; color:var(--dim); letter-spacing:2px; }
+  .credits-val{
+    font-size:clamp(18px,4vw,26px); font-weight:800; color:var(--gold);
+    text-shadow:0 0 8px rgba(255,207,77,.4); font-variant-numeric:tabular-nums;
+  }
+  /* play area */
+  .stage{
+    flex:1 1 auto; display:flex; flex-direction:column; min-height:0; gap:6px;
+  }
+  .board-frame{
+    position:relative; background:var(--panel);
+    border:1px solid #2c2c44; border-radius:12px;
+    padding:8px; flex:1 1 auto; min-height:0;
+    box-shadow:inset 0 0 30px rgba(0,0,0,.55);
+    display:flex;
+  }
+  .grid{
+    position:relative; flex:1 1 auto; min-height:0;
+    display:grid;
+    grid-template-columns:repeat(6,1fr);
+    grid-template-rows:repeat(4,1fr);
+    gap:5px;
+  }
+  .cell{
+    position:relative; border-radius:9px;
+    background:linear-gradient(160deg,#191926,#11111a);
+    border:1px solid #2a2a40;
+    display:flex; align-items:center; justify-content:center;
+    font-size:clamp(16px,4.6vw,30px);
+    overflow:hidden; user-select:none;
+    transition:transform .12s ease, box-shadow .18s ease, border-color .18s ease, background .18s ease;
+  }
+  .cell .sym{ position:relative; z-index:2; line-height:1; pointer-events:none;
+    text-shadow:0 1px 2px rgba(0,0,0,.6); }
+  /* charge bar (bottom of cell) */
+  .cell .charge{
+    position:absolute; left:3px; right:3px; bottom:3px; height:4px;
+    border-radius:3px; background:rgba(255,255,255,.08); z-index:3; overflow:hidden;
+    opacity:0; transition:opacity .15s;
+  }
+  .cell .charge>i{ display:block; height:100%; width:0%;
+    background:linear-gradient(90deg,var(--teal),#9bffe6); border-radius:3px;
+    transition:width .25s ease, background .25s; }
+  .cell.lit .charge{ opacity:1; }
+  /* credit popper */
+  .cell .pay{
+    position:absolute; z-index:5; font-size:13px; font-weight:800; color:var(--gold);
+    text-shadow:0 0 6px rgba(0,0,0,.9); opacity:0; pointer-events:none;
+    transform:translateY(6px);
+  }
+  .cell .pay.show{ animation:payPop 1.1s ease forwards; }
+  @keyframes payPop{
+    0%{opacity:0; transform:translateY(6px) scale(.7);}
+    18%{opacity:1; transform:translateY(-2px) scale(1.12);}
+    70%{opacity:1; transform:translateY(-10px) scale(1);}
+    100%{opacity:0; transform:translateY(-22px) scale(.95);}
+  }
+  /* lit conduit look */
+  .cell.lit{
+    background:linear-gradient(160deg,#10322c,#0c2622);
+    border-color:var(--teal);
+    box-shadow:0 0 10px rgba(62,240,192,.32), inset 0 0 12px rgba(62,240,192,.18);
+  }
+  .cell.lit.fading{ border-color:#caa23a;
+    box-shadow:0 0 8px rgba(255,207,77,.28), inset 0 0 10px rgba(255,207,77,.15); }
+  .cell.lit.fading .charge>i{ background:linear-gradient(90deg,var(--gold),#ffe39b); }
+  /* power & surge fixed columns */
+  .cell.power{
+    background:radial-gradient(circle at 50% 40%,#243a6e,#12203f);
+    border-color:#4d7bff;
+    box-shadow:0 0 14px rgba(77,123,255,.5), inset 0 0 14px rgba(77,123,255,.3);
+  }
+  .cell.surge{
+    background:radial-gradient(circle at 50% 40%,#2a2030,#171019);
+    border-color:#5a3550;
+  }
+  .cell.surge.armed{
+    border-color:var(--neon);
+    box-shadow:0 0 16px rgba(255,62,110,.6), inset 0 0 14px rgba(255,62,110,.35);
+    background:radial-gradient(circle at 50% 40%,#4a1530,#23101c);
+  }
+  /* live / energized path during surge */
+  .cell.live{
+    border-color:var(--gold)!important;
+    box-shadow:0 0 18px rgba(255,207,77,.8), inset 0 0 16px rgba(255,207,77,.5)!important;
+    background:linear-gradient(160deg,#4a3a12,#3a2c0c)!important;
+    animation:livePulse .5s ease;
+  }
+  .cell.live.power{ background:radial-gradient(circle at 50%,#5a76d8,#2a3f8a)!important;
+    border-color:#9bb4ff!important; box-shadow:0 0 18px rgba(120,150,255,.9)!important; }
+  .cell.live.surge{ background:radial-gradient(circle at 50%,#ff6b94,#b81e4c)!important;
+    border-color:#ffd0dc!important; box-shadow:0 0 22px rgba(255,62,110,.95)!important; }
+  @keyframes livePulse{ 0%{transform:scale(.85);} 60%{transform:scale(1.12);} 100%{transform:scale(1);} }
+  /* branch marker */
+  .cell.branch::after{
+    content:"×" attr(data-mult); position:absolute; top:2px; right:3px; z-index:6;
+    font-size:11px; font-weight:800; color:var(--neon);
+    text-shadow:0 0 5px rgba(0,0,0,.9);
+  }
+  /* spinning blur */
+  .cell.spin .sym{ animation:reelSpin .18s linear infinite; }
+  @keyframes reelSpin{ 0%{transform:translateY(-50%);opacity:.25;} 50%{opacity:1;} 100%{transform:translateY(50%);opacity:.25;} }
+  /* highlight near-miss target */
+  .cell.nearmiss{ animation:nearFlash .7s ease-in-out infinite; }
+  @keyframes nearFlash{ 0%,100%{box-shadow:0 0 6px rgba(255,62,110,.2);} 50%{box-shadow:0 0 16px rgba(255,62,110,.75);} }
+  /* divert selectable / picking */
+  .grid.diverting .cell.lit:not(.power):not(.surge){ cursor:pointer; }
+  .grid.diverting .cell.lit.selectable{ outline:2px dashed var(--neon); outline-offset:-3px; }
+  .cell.divert-target{ outline:2px dashed var(--teal); outline-offset:-3px; cursor:pointer;
+    animation:nearFlash .8s ease-in-out infinite; }
+  .cell.picked{ outline:3px solid var(--neon)!important; outline-offset:-3px; }
+
+  /* message log */
+  .log{
+    flex:0 0 auto; min-height:34px; padding:7px 12px; border-radius:9px;
+    background:var(--panel); border:1px solid #2c2c44;
+    font-size:clamp(12px,2.6vw,14px); display:flex; align-items:center; gap:8px;
+    line-height:1.25;
+  }
+  .log .tag{ color:var(--teal); font-weight:800; letter-spacing:.5px; }
+  .log.win .tag{ color:var(--gold); }
+  .log.surge-msg{ border-color:var(--neon); box-shadow:0 0 14px rgba(255,62,110,.3); }
+  .log.surge-msg .tag{ color:var(--neon); }
+
+  /* controls */
+  .controls{ flex:0 0 auto; display:flex; flex-direction:column; gap:7px; }
+  .row{ display:flex; gap:7px; align-items:stretch; }
+  .row.wrap2{ flex-wrap:wrap; }
+  button{
+    font-family:inherit; cursor:pointer; color:var(--text);
+    background:var(--panel2); border:1px solid #3a3a55; border-radius:9px;
+    padding:9px 10px; font-size:13px; font-weight:700; letter-spacing:.4px;
+    transition:transform .08s, box-shadow .15s, background .15s, border-color .15s, opacity .15s;
+    -webkit-tap-highlight-color:transparent;
+  }
+  button:active{ transform:translateY(1px) scale(.99); }
+  button:disabled{ opacity:.4; cursor:not-allowed; }
+  .bet-ctrl{ display:flex; align-items:center; gap:6px; background:var(--panel2);
+    border:1px solid #3a3a55; border-radius:9px; padding:4px 8px; }
+  .bet-ctrl .lab{ font-size:10px; color:var(--dim); letter-spacing:1px; }
+  .bet-ctrl .val{ font-size:16px; font-weight:800; color:var(--text); min-width:46px;
+    text-align:center; font-variant-numeric:tabular-nums; }
+  .bet-ctrl button{ padding:5px 11px; font-size:16px; line-height:1; min-width:34px; }
+  .spin-btn{
+    flex:1 1 auto; font-size:clamp(16px,4vw,20px); font-weight:900; letter-spacing:2px;
+    color:#10101a; background:linear-gradient(160deg,var(--teal),#22b890);
+    border:none; box-shadow:0 0 14px rgba(62,240,192,.4); padding:12px;
+  }
+  .spin-btn:disabled{ box-shadow:none; }
+  .divert-btn{
+    background:linear-gradient(160deg,#ff5c84,#c01e4b); border:none; color:#fff;
+    box-shadow:0 0 12px rgba(255,62,110,.4); flex:1 1 auto;
+  }
+  .divert-btn:disabled{ box-shadow:none; background:var(--panel2); color:var(--dim); }
+  .divert-btn .chg{ font-size:10px; opacity:.85; display:block; font-weight:600; letter-spacing:.5px; }
+  .test-btn{ background:#2a2a3d; border-color:var(--gold); color:var(--gold); flex:1 1 auto; }
+  .reset-btn{ background:#2a2a3d; border-color:#555; color:var(--text); }
+  .util{ flex:0 0 auto; }
+  .legend{ display:flex; gap:10px; flex-wrap:wrap; font-size:10px; color:var(--dim);
+    padding:0 2px; }
+  .legend span{ display:inline-flex; align-items:center; gap:4px; }
+  .dot{ width:9px; height:9px; border-radius:3px; display:inline-block; }
+  .dot.p{ background:#4d7bff; } .dot.c{ background:var(--teal); }
+  .dot.f{ background:var(--gold); } .dot.s{ background:var(--neon); }
+
+  /* game-over overlay */
+  .overlay{
+    position:absolute; inset:0; z-index:30; display:none;
+    align-items:center; justify-content:center; flex-direction:column; gap:14px;
+    background:rgba(10,10,18,.88); backdrop-filter:blur(2px); border-radius:12px; text-align:center;
+    padding:20px;
+  }
+  .overlay.show{ display:flex; }
+  .overlay h2{ margin:0; color:var(--neon); font-size:22px; letter-spacing:2px; }
+  .overlay p{ margin:0; color:var(--dim); font-size:13px; max-width:300px; }
+  .overlay button{ font-size:16px; padding:11px 26px; background:linear-gradient(160deg,var(--teal),#22b890);
+    color:#10101a; border:none; font-weight:900; }
+  /* big surge banner */
+  .surge-banner{
+    position:absolute; inset:0; z-index:25; display:none; align-items:center; justify-content:center;
+    pointer-events:none;
+  }
+  .surge-banner.show{ display:flex; animation:bannerFade 1.9s ease forwards; }
+  .surge-banner .txt{
+    font-size:clamp(28px,9vw,64px); font-weight:900; letter-spacing:4px;
+    color:var(--neon); text-shadow:0 0 22px rgba(255,62,110,.9),0 0 40px rgba(255,62,110,.5);
+    transform:scale(.6);
+  }
+  @keyframes bannerFade{
+    0%{opacity:0;} 15%{opacity:1;}
+    20%{} 80%{opacity:1;} 100%{opacity:0;}
+  }
+  .surge-banner.show .txt{ animation:bannerScale 1.9s cubic-bezier(.2,1.4,.4,1) forwards; }
+  @keyframes bannerScale{ 0%{transform:scale(.4);} 25%{transform:scale(1.08);} 80%{transform:scale(1.08);} 100%{transform:scale(1.15);} }
+
+  @media (max-width:430px){
+    .legend{ display:none; }
+    button{ padding:8px 7px; font-size:12px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="title"><span class="bolt">⚡</span>BROWNOUT</div>
+    <div class="credits-box">
+      <div class="credits-label">CREDITS</div>
+      <div class="credits-val" id="credits">1000</div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="board-frame">
+      <div class="grid" id="grid"></div>
+      <div class="surge-banner" id="banner"><div class="txt">SURGE!</div></div>
+      <div class="overlay" id="overlay">
+        <h2>GRID DEAD</h2>
+        <p>You're out of credits. Reboot the junction box to keep rerouting power.</p>
+        <button id="overlayReset">REBOOT · +1000</button>
+      </div>
+    </div>
+
+    <div class="log" id="log"><span class="tag">SYS</span><span id="logtxt">Land conduits to wire POWER ➜ SURGE. Connect the circuit to fire the surge.</span></div>
+
+    <div class="legend">
+      <span><i class="dot p"></i>POWER</span>
+      <span><i class="dot c"></i>charged conduit</span>
+      <span><i class="dot f"></i>fading (dies soon)</span>
+      <span><i class="dot s"></i>SURGE target</span>
+    </div>
+
+    <div class="controls">
+      <div class="row wrap2">
+        <div class="bet-ctrl">
+          <span class="lab">BET</span>
+          <button id="betDown" aria-label="lower bet">−</button>
+          <span class="val" id="betVal">10</span>
+          <button id="betUp" aria-label="raise bet">+</button>
+        </div>
+        <button class="spin-btn" id="spinBtn">SPIN</button>
+        <button class="divert-btn" id="divertBtn" disabled>DIVERT<span class="chg" id="divertChg">charging…</span></button>
+      </div>
+      <div class="row wrap2">
+        <button class="test-btn" id="testBtn">⚡ TEST FEATURE</button>
+        <button class="reset-btn util" id="resetBtn">Reset</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+(function(){
+  // ---------- config ----------
+  var COLS = 6, ROWS = 4;
+  var POWER_COL = 0, SURGE_COL = COLS - 1;
+  var MAX_CHARGE = 3;                 // a conduit survives 3 spins
+  var START_CREDITS = 1000;
+  var BETS = [5,10,20,50,100];
+  var DIVERT_EVERY = 3;               // testing: charge DIVERT fast (spec ~10)
+  var CONDUIT_DROP_CHANCE = 0.32;     // testing: conduits land generously (high so surges are easy to see)
+  // base-game symbols (the slot part)
+  var SYMS = ["🔩","🔋","🛰️","🔌","⚙️","💡"];
+  var CONDUIT = "🟩";                 // conduit glyph (lit wire piece)
+
+  // ---------- state ----------
+  var credits, bet, busy, divertCharge, diverting, gameOver;
+  var cells = [];   // {el, sym, lit, charge, col, row, fixed}
+  var spinCount;
+
+  // ---------- dom ----------
+  var grid = document.getElementById("grid");
+  var creditsEl = document.getElementById("credits");
+  var logEl = document.getElementById("log");
+  var logTxt = document.getElementById("logtxt");
+  var betValEl = document.getElementById("betVal");
+  var spinBtn = document.getElementById("spinBtn");
+  var divertBtn = document.getElementById("divertBtn");
+  var divertChg = document.getElementById("divertChg");
+  var testBtn = document.getElementById("testBtn");
+  var resetBtn = document.getElementById("resetBtn");
+  var overlay = document.getElementById("overlay");
+  var overlayReset = document.getElementById("overlayReset");
+  var banner = document.getElementById("banner");
+
+  function idx(r,c){ return r*COLS + c; }
+  function cellAt(r,c){
+    if(r<0||r>=ROWS||c<0||c>=COLS) return null;
+    return cells[idx(r,c)];
+  }
+  function rnd(n){ return Math.floor(Math.random()*n); }
+  function pick(arr){ return arr[rnd(arr.length)]; }
+
+  // ---------- build grid ----------
+  function buildGrid(){
+    grid.innerHTML = "";
+    cells = [];
+    for(var r=0;r<ROWS;r++){
+      for(var c=0;c<COLS;c++){
+        var el = document.createElement("div");
+        el.className = "cell";
+        var sym = document.createElement("span"); sym.className="sym";
+        var chg = document.createElement("div"); chg.className="charge";
+        var bar = document.createElement("i"); chg.appendChild(bar);
+        var pay = document.createElement("div"); pay.className="pay";
+        el.appendChild(sym); el.appendChild(chg); el.appendChild(pay);
+        grid.appendChild(el);
+        var cell = { el:el, symEl:sym, barEl:bar, payEl:pay,
+                     sym:"", lit:false, charge:0, col:c, row:r, fixed:false };
+        if(c===POWER_COL){ cell.fixed="power"; cell.lit=true; cell.charge=99; }
+        if(c===SURGE_COL){ cell.fixed="surge"; }
+        cells.push(cell);
+        (function(cc){ el.addEventListener("click", function(){ onCellClick(cc); }); })(cell);
+      }
+    }
+    renderAll();
+  }
+
+  // ---------- render ----------
+  function renderCell(cell){
+    var el = cell.el;
+    // base classes
+    el.classList.remove("lit","fading","power","surge","armed","branch","nearmiss");
+    el.removeAttribute("data-mult");
+    if(cell.fixed==="power"){
+      el.classList.add("power");
+      cell.symEl.textContent = "⚡";
+    } else if(cell.fixed==="surge"){
+      el.classList.add("surge");
+      cell.symEl.textContent = "🎯";
+    } else {
+      cell.symEl.textContent = cell.sym || "";
+      if(cell.lit){
+        el.classList.add("lit");
+        if(cell.charge<=1) el.classList.add("fading");
+        var pct = Math.max(0, Math.min(100, (cell.charge/MAX_CHARGE)*100));
+        cell.barEl.style.width = pct + "%";
+      }
+    }
+  }
+  function renderAll(){
+    for(var i=0;i<cells.length;i++) renderCell(cells[i]);
+    updateSurgeArm();
+  }
+  function setCredits(v){
+    credits = Math.max(0, Math.round(v));
+    creditsEl.textContent = credits;
+  }
+  function log(tag, msg, cls){
+    logTxt.textContent = msg;
+    logEl.querySelector(".tag").textContent = tag;
+    logEl.className = "log" + (cls? " "+cls : "");
+  }
+
+  // mark surge cells armed if an adjacent col-4 conduit is lit (near the goal)
+  function updateSurgeArm(){
+    for(var r=0;r<ROWS;r++){
+      var s = cellAt(r, SURGE_COL);
+      var left = cellAt(r, SURGE_COL-1);
+      if(left && left.lit && left.sym===CONDUIT) s.el.classList.add("armed");
+      else s.el.classList.remove("armed");
+    }
+  }
+
+  // ---------- core: connectivity ----------
+  // A node participates in the wire if it is POWER, or a lit CONDUIT, or SURGE.
+  function isWireNode(cell){
+    if(!cell) return false;
+    if(cell.fixed==="power") return true;
+    if(cell.fixed==="surge") return false; // surge is the *target*, reached via adjacency
+    return cell.lit && cell.sym===CONDUIT;
+  }
+
+  // Flood from every POWER cell across lit conduits. Returns Set of "r,c" keys reachable.
+  function reachableFromPower(){
+    var seen = {};
+    var q = [];
+    for(var r=0;r<ROWS;r++){
+      var p = cellAt(r,POWER_COL);
+      seen[r+","+POWER_COL] = true;
+      q.push(p);
+    }
+    while(q.length){
+      var cur = q.shift();
+      var neigh = [[cur.row-1,cur.col],[cur.row+1,cur.col],[cur.row,cur.col-1],[cur.row,cur.col+1]];
+      for(var i=0;i<neigh.length;i++){
+        var nr=neigh[i][0], nc=neigh[i][1];
+        var nb = cellAt(nr,nc);
+        if(!nb) continue;
+        var key = nr+","+nc;
+        if(seen[key]) continue;
+        if(isWireNode(nb)){ seen[key]=true; q.push(nb); }
+      }
+    }
+    return seen;
+  }
+
+  // Does the reachable set touch the SURGE column? (a lit conduit in col 4 adjacent to a surge cell)
+  function findSurge(reach){
+    for(var r=0;r<ROWS;r++){
+      var c4 = cellAt(r, SURGE_COL-1);
+      if(c4 && reach[r+","+(SURGE_COL-1)] && c4.sym===CONDUIT){
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // ---------- spin ----------
+  function doSpin(){
+    if(busy || gameOver) return;
+    if(diverting){ cancelDivert(); }
+    if(credits < bet){ log("SYS","Not enough credits for that bet — lower the bet or Reset.", null); return; }
+    setCredits(credits - bet);
+    busy = true; spinCount++;
+    setControls(false);
+
+    // 1) age existing conduits (charge drain) — happens at spin start so wires decay over time
+    for(var i=0;i<cells.length;i++){
+      var c = cells[i];
+      if(c.fixed) continue;
+      if(c.lit){
+        c.charge -= 1;
+        if(c.charge<=0){ c.lit=false; c.charge=0; c.sym=""; }
+      }
+    }
+
+    // 2) roll new symbols for playable columns (1..4); show spin blur
+    var playCells = [];
+    for(var r=0;r<ROWS;r++){
+      for(var col=1;col<SURGE_COL;col++){
+        var cell = cellAt(r,col);
+        playCells.push(cell);
+        cell.el.classList.add("spin");
+      }
+    }
+
+    // staggered settle by column for a reel feel
+    var order = [1,2,3,4];
+    var step = 0;
+    var settleTimer = setInterval(function(){
+      var col = order[step];
+      for(var r=0;r<ROWS;r++){
+        var cell = cellAt(r,col);
+        cell.el.classList.remove("spin");
+        rollCell(cell);
+        renderCell(cell);
+      }
+      step++;
+      if(step>=order.length){
+        clearInterval(settleTimer);
+        afterSpin();
+      }
+    }, 130);
+  }
+
+  // decide what lands in a playable cell
+  function rollCell(cell){
+    // if it's still a lit conduit (survived decay), keep it lit (it persists)
+    if(cell.lit && cell.sym===CONDUIT){
+      return; // keep existing charged conduit as-is
+    }
+    // otherwise roll fresh
+    if(Math.random() < CONDUIT_DROP_CHANCE){
+      cell.sym = CONDUIT; cell.lit = true; cell.charge = MAX_CHARGE;
+    } else {
+      cell.sym = pick(SYMS); cell.lit = false; cell.charge = 0;
+    }
+  }
+
+  function afterSpin(){
+    renderAll();
+    // every completed spin advances the DIVERT charge (even surge spins), so the
+    // ability reliably becomes available regardless of how the wires fall.
+    updateDivert(true);
+    // base-game pay: cluster of 5+ same non-conduit symbols pays
+    var baseWin = scoreBaseGame();
+    if(baseWin>0){
+      setCredits(credits + baseWin);
+      flashBasePays();
+    }
+
+    // trigger check: connected POWER -> SURGE ?
+    var reach = reachableFromPower();
+    var connected = findSurge(reach);
+
+    if(connected){
+      runSurge(reach, baseWin);
+      return;
+    }
+
+    // not connected — feedback + near-miss highlight
+    showNearMiss(reach);
+    var litCount = countLit();
+    if(baseWin>0){
+      log("WIN","+"+baseWin+" from symbol clusters. Wire has "+litCount+" charged cells — keep building to SURGE.", "win");
+    } else {
+      log("GRID", describeProgress(reach, litCount), null);
+    }
+    endTurn();
+  }
+
+  // describe how close the wire is to completing
+  function describeProgress(reach, litCount){
+    // furthest column reached by the live wire
+    var maxCol = 0;
+    for(var r=0;r<ROWS;r++){
+      for(var c=1;c<SURGE_COL;c++){
+        if(reach[r+","+c]) maxCol = Math.max(maxCol,c);
+      }
+    }
+    if(litCount===0) return "No live conduits. Land 🟩 wires to start the circuit.";
+    if(maxCol>=SURGE_COL-1) return "So close — a charged conduit is one gap from the SURGE. DIVERT or land a wire to connect!";
+    var gap = SURGE_COL - 1 - maxCol;
+    return "Live wire reaches column "+(maxCol+1)+"/"+(SURGE_COL)+". "+gap+" column(s) to the SURGE. "+litCount+" charged cells.";
+  }
+
+  function showNearMiss(reach){
+    // if reach touches col 4 but no conduit there, flash the col-5 surge as near-miss
+    for(var r=0;r<ROWS;r++){
+      if(reach[r+","+(SURGE_COL-1)]){
+        var c4 = cellAt(r,SURGE_COL-1);
+        if(c4.sym===CONDUIT){
+          cellAt(r,SURGE_COL).el.classList.add("nearmiss");
+        }
+      }
+    }
+  }
+
+  // ---------- base game scoring (the slot layer) ----------
+  // count occurrences of each non-conduit symbol across the playable area; 5+ pays
+  function scoreBaseGame(){
+    var counts = {};
+    var positions = {};
+    for(var r=0;r<ROWS;r++){
+      for(var c=1;c<SURGE_COL;c++){
+        var cell = cellAt(r,c);
+        if(cell.sym && cell.sym!==CONDUIT && !cell.lit){
+          counts[cell.sym]=(counts[cell.sym]||0)+1;
+          (positions[cell.sym]=positions[cell.sym]||[]).push(cell);
+        }
+      }
+    }
+    var total = 0;
+    lastBasePays = [];
+    for(var s in counts){
+      var n = counts[s];
+      if(n>=5){
+        var per = bet * (n>=8 ? 1.2 : n>=6 ? 0.6 : 0.3);
+        var w = Math.round(per);
+        total += w;
+        lastBasePays.push({sym:s, cells:positions[s], win:w});
+      }
+    }
+    return total;
+  }
+  var lastBasePays = [];
+  function flashBasePays(){
+    for(var i=0;i<lastBasePays.length;i++){
+      var grp = lastBasePays[i];
+      // pop on the first cell of the cluster
+      popPay(grp.cells[0], "+"+grp.win);
+    }
+  }
+
+  function popPay(cell, txt){
+    cell.payEl.textContent = txt;
+    cell.payEl.classList.remove("show");
+    void cell.payEl.offsetWidth; // reflow to restart anim
+    cell.payEl.classList.add("show");
+  }
+
+  function countLit(){
+    var n=0;
+    for(var i=0;i<cells.length;i++) if(cells[i].lit && cells[i].sym===CONDUIT) n++;
+    return n;
+  }
+
+  // ---------- SURGE feature ----------
+  // payout: every lit cell on the connected component pays; main-line cells pay base,
+  // branch cells multiply. Bigger + branchier = bigger surge.
+  function runSurge(reach, baseWin){
+    busy = true;
+    // collect the energized conduit cells (the live component, conduits only)
+    var liveCells = [];
+    for(var r=0;r<ROWS;r++){
+      for(var c=1;c<SURGE_COL;c++){
+        if(reach[r+","+c]){
+          var cell = cellAt(r,c);
+          if(cell.sym===CONDUIT && cell.lit) liveCells.push(cell);
+        }
+      }
+    }
+    // find a shortest POWER->SURGE path (BFS) -> "main line"; the rest are branches
+    var mainSet = computeMainPath(reach);
+    var branchCount = liveCells.length - countKeys(mainSet, liveCells);
+
+    // multiplier scales with branchiness (each off-main lit cell adds to the surge multiplier)
+    var mult = 1 + branchCount; // x1 for a bare line, grows with the web
+
+    // per-cell base value scaled by bet
+    var perCell = Math.max(1, Math.round(bet * 0.25));
+
+    // banner + animate
+    banner.classList.remove("show"); void banner.offsetWidth; banner.classList.add("show");
+    bigBeep();
+
+    // sort live cells by column then row so it lights left->right
+    liveCells.sort(function(a,b){ return (a.col-b.col)||(a.row-b.row); });
+
+    // light the power column live
+    for(var pr=0;pr<ROWS;pr++){ cellAt(pr,POWER_COL).el.classList.add("live"); }
+
+    var surgeTotal = 0;
+    var step = 0;
+    var seq = setInterval(function(){
+      if(step>=liveCells.length){
+        clearInterval(seq);
+        // light surge targets that got reached
+        for(var sr=0;sr<ROWS;sr++){
+          var left = cellAt(sr,SURGE_COL-1);
+          if(reach[sr+","+(SURGE_COL-1)] && left.sym===CONDUIT){
+            cellAt(sr,SURGE_COL).el.classList.add("live");
+          }
+        }
+        finishSurge(surgeTotal, mult, liveCells.length, branchCount, baseWin);
+        return;
+      }
+      var cell = liveCells[step];
+      cell.el.classList.add("live");
+      var onMain = mainSet[cell.row+","+cell.col];
+      var cellPay = perCell;
+      if(!onMain){
+        // branch cell: tag with its contribution as a multiplier marker
+        cell.el.classList.add("branch");
+        cell.el.setAttribute("data-mult", "2");
+        cellPay = perCell * 2;
+      }
+      surgeTotal += cellPay;
+      popPay(cell, "+"+cellPay);
+      tick();
+      step++;
+    }, 150);
+  }
+
+  // shortest path POWER->SURGE through the reachable conduits, returned as a set of keys
+  function computeMainPath(reach){
+    // BFS recording parents, starting from all power cells; goal = any lit conduit in col 4
+    // that is adjacent to surge.
+    var parent = {};
+    var q = [];
+    for(var r=0;r<ROWS;r++){
+      var k = r+","+POWER_COL;
+      parent[k] = "ROOT";
+      q.push([r,POWER_COL]);
+    }
+    var goalKey = null;
+    while(q.length){
+      var cur = q.shift();
+      var cr=cur[0], cc=cur[1];
+      if(cc===SURGE_COL-1){
+        var cur4 = cellAt(cr,cc);
+        if(cur4 && cur4.sym===CONDUIT && reach[cr+","+cc]){ goalKey = cr+","+cc; break; }
+      }
+      var nb=[[cr-1,cc],[cr+1,cc],[cr,cc-1],[cr,cc+1]];
+      for(var i=0;i<nb.length;i++){
+        var nr=nb[i][0], nc=nb[i][1];
+        var nbCell = cellAt(nr,nc);
+        if(!nbCell) continue;
+        var key=nr+","+nc;
+        if(parent[key]!==undefined) continue;
+        if(!reach[key]) continue;
+        if(!isWireNode(nbCell)) continue;
+        parent[key]=cr+","+cc;
+        q.push([nr,nc]);
+      }
+    }
+    var mainSet = {};
+    if(goalKey){
+      var k = goalKey;
+      while(k && k!=="ROOT"){
+        mainSet[k]=true;
+        k = parent[k];
+      }
+    }
+    return mainSet;
+  }
+  function countKeys(set, liveCells){
+    var n=0;
+    for(var i=0;i<liveCells.length;i++){
+      if(set[liveCells[i].row+","+liveCells[i].col]) n++;
+    }
+    return n;
+  }
+
+  function finishSurge(surgeTotal, mult, liveN, branchCount, baseWin){
+    var total = Math.round(surgeTotal * mult);
+    setCredits(credits + total);
+    var msg = "⚡ SURGE! "+liveN+" cells energized";
+    if(branchCount>0) msg += " · "+branchCount+" branch"+(branchCount>1?"es":"")+" ×"+mult;
+    msg += " ➜ +"+total+" credits banked!";
+    log("SURGE", msg, "surge-msg");
+
+    // after the surge, the wire discharges: clear lit conduits (power column stays)
+    setTimeout(function(){
+      for(var i=0;i<cells.length;i++){
+        var c = cells[i];
+        c.el.classList.remove("live","branch","nearmiss");
+        c.el.removeAttribute("data-mult");
+        if(!c.fixed){ c.lit=false; c.charge=0; c.sym=c.sym===CONDUIT? "" : c.sym; }
+      }
+      renderAll();
+      endTurn();
+    }, 1300);
+  }
+
+  // ---------- DIVERT ability ----------
+  function updateDivert(advance){
+    if(advance) divertCharge++;
+    if(divertCharge>=DIVERT_EVERY){
+      divertBtn.disabled = false;
+      divertChg.textContent = "READY · move a wire";
+    } else {
+      divertBtn.disabled = true;
+      divertChg.textContent = "charging "+divertCharge+"/"+DIVERT_EVERY;
+    }
+  }
+
+  function startDivert(){
+    if(divertBtn.disabled || busy || gameOver) return;
+    // any lit conduit (not power/surge) that has at least one empty adjacent cell can move
+    var anyMovable = false;
+    for(var i=0;i<cells.length;i++){
+      var c = cells[i];
+      if(c.lit && c.sym===CONDUIT && !c.fixed && hasEmptyNeighbor(c)){
+        c.el.classList.add("selectable"); anyMovable = true;
+      }
+    }
+    if(!anyMovable){
+      log("DIVERT","No movable conduit (need a lit wire with an empty neighbor). Land more conduits first.", null);
+      return;
+    }
+    diverting = true;
+    divertSource = null;
+    grid.classList.add("diverting");
+    log("DIVERT","Pick a glowing conduit (dashed pink), then tap an empty neighbor to move it. Bridge the gap to SURGE!", "surge-msg");
+  }
+  var divertSource = null;
+
+  function hasEmptyNeighbor(cell){
+    var nb=[[cell.row-1,cell.col],[cell.row+1,cell.col],[cell.row,cell.col-1],[cell.row,cell.col+1]];
+    for(var i=0;i<nb.length;i++){
+      var n=cellAt(nb[i][0],nb[i][1]);
+      if(n && !n.fixed && !(n.lit && n.sym===CONDUIT)) return true;
+    }
+    return false;
+  }
+
+  function onCellClick(cell){
+    if(!diverting) return;
+    if(!divertSource){
+      // selecting a source
+      if(cell.lit && cell.sym===CONDUIT && !cell.fixed && hasEmptyNeighbor(cell)){
+        divertSource = cell;
+        clearDivertMarks();
+        cell.el.classList.add("picked");
+        // mark empty neighbors as targets
+        var nb=[[cell.row-1,cell.col],[cell.row+1,cell.col],[cell.row,cell.col-1],[cell.row,cell.col+1]];
+        for(var i=0;i<nb.length;i++){
+          var n=cellAt(nb[i][0],nb[i][1]);
+          if(n && !n.fixed && !(n.lit && n.sym===CONDUIT)) n.el.classList.add("divert-target");
+        }
+        log("DIVERT","Now tap a glowing (teal) empty neighbor to drop the conduit there.", "surge-msg");
+      }
+    } else {
+      // selecting a destination (must be an adjacent empty target)
+      if(cell.el.classList.contains("divert-target")){
+        // move charge: destination becomes a lit conduit carrying source's charge
+        cell.sym = CONDUIT; cell.lit = true; cell.charge = Math.max(1, divertSource.charge);
+        divertSource.sym = ""; divertSource.lit = false; divertSource.charge = 0;
+        finishDivert();
+      }
+    }
+  }
+
+  function finishDivert(){
+    diverting = false;
+    divertSource = null;
+    grid.classList.remove("diverting");
+    clearDivertMarks();
+    divertCharge = 0;            // consume the charge
+    updateDivert(false);
+    renderAll();
+
+    // re-check trigger after the move (DIVERT can complete the circuit!)
+    var reach = reachableFromPower();
+    if(findSurge(reach)){
+      log("DIVERT","Gap bridged — circuit complete!", "surge-msg");
+      busy = true; setControls(false);
+      setTimeout(function(){ runSurge(reach, 0); }, 250);
+    } else {
+      showNearMiss(reach);
+      log("DIVERT","Conduit moved. "+describeProgress(reach, countLit()), null);
+      maybeGameOver();
+    }
+  }
+
+  function cancelDivert(){
+    diverting=false; divertSource=null;
+    grid.classList.remove("diverting");
+    clearDivertMarks();
+  }
+  function clearDivertMarks(){
+    for(var i=0;i<cells.length;i++){
+      cells[i].el.classList.remove("selectable","divert-target","picked");
+    }
+  }
+
+  // ---------- TEST FEATURE: force a winning circuit ----------
+  function testFeature(){
+    if(busy || gameOver) return;
+    if(diverting) cancelDivert();
+    // build a guaranteed POWER->SURGE wire on a random row, plus a couple branches for the multiplier
+    var row = rnd(ROWS);
+    // clear playable conduits first for a clean demo
+    for(var i=0;i<cells.length;i++){
+      var c=cells[i];
+      if(!c.fixed){ c.sym=""; c.lit=false; c.charge=0; }
+    }
+    // straight line across cols 1..4 on `row`
+    for(var col=1;col<SURGE_COL;col++){
+      var cell=cellAt(row,col);
+      cell.sym=CONDUIT; cell.lit=true; cell.charge=MAX_CHARGE;
+    }
+    // add 2-3 branch cells adjacent to the main line for a juicy multiplier
+    var branchSpots = [];
+    for(var col2=1;col2<SURGE_COL;col2++){
+      if(row>0) branchSpots.push([row-1,col2]);
+      if(row<ROWS-1) branchSpots.push([row+1,col2]);
+    }
+    shuffle(branchSpots);
+    var nB = 2 + rnd(3);
+    for(var b=0;b<nB && b<branchSpots.length;b++){
+      var bc=cellAt(branchSpots[b][0],branchSpots[b][1]);
+      if(bc && !bc.fixed){ bc.sym=CONDUIT; bc.lit=true; bc.charge=MAX_CHARGE; }
+    }
+    renderAll();
+    var reach = reachableFromPower();
+    log("TEST","Forcing a SURGE — circuit pre-wired POWER ➜ SURGE.", "surge-msg");
+    busy=true; setControls(false);
+    setTimeout(function(){ runSurge(reach, 0); }, 350);
+  }
+  function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=rnd(i+1); var t=a[i];a[i]=a[j];a[j]=t; } }
+
+  // ---------- turn / control flow ----------
+  function endTurn(){
+    busy=false;
+    maybeGameOver();
+    setControls(true);
+  }
+  function setControls(enabled){
+    spinBtn.disabled = !enabled || gameOver;
+    testBtn.disabled = !enabled || gameOver;
+    betUpBtn.disabled = !enabled || gameOver;
+    betDownBtn.disabled = !enabled || gameOver;
+    if(enabled){ updateDivert(false); } else { divertBtn.disabled = true; }
+    spinBtn.textContent = enabled ? "SPIN" : "…";
+  }
+  function maybeGameOver(){
+    if(credits < BETS[0]){
+      gameOver = true;
+      overlay.classList.add("show");
+      spinBtn.disabled = true; testBtn.disabled = true;
+      divertBtn.disabled = true; betUpBtn.disabled=true; betDownBtn.disabled=true;
+    }
+  }
+
+  // ---------- bet ----------
+  var betUpBtn = document.getElementById("betUp");
+  var betDownBtn = document.getElementById("betDown");
+  var betIndex = 1;
+  function renderBet(){ betValEl.textContent = BETS[betIndex]; bet = BETS[betIndex]; }
+  betUpBtn.addEventListener("click", function(){
+    if(busy||gameOver) return;
+    if(betIndex<BETS.length-1){ betIndex++; renderBet(); }
+  });
+  betDownBtn.addEventListener("click", function(){
+    if(busy||gameOver) return;
+    if(betIndex>0){ betIndex--; renderBet(); }
+  });
+
+  // ---------- tiny WebAudio blips (no assets) ----------
+  var actx = null;
+  function ac(){
+    try{ if(!actx) actx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ actx=null; }
+    return actx;
+  }
+  function beep(freq, dur, type, vol){
+    var a = ac(); if(!a) return;
+    try{
+      var o=a.createOscillator(), g=a.createGain();
+      o.type=type||"square"; o.frequency.value=freq;
+      g.gain.value=vol||0.05;
+      o.connect(g); g.connect(a.destination);
+      o.start();
+      g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime+(dur||0.08));
+      o.stop(a.currentTime+(dur||0.08)+0.02);
+    }catch(e){}
+  }
+  function tick(){ beep(420+rnd(120), 0.07, "square", 0.045); }
+  function bigBeep(){
+    beep(180,0.18,"sawtooth",0.06);
+    setTimeout(function(){ beep(360,0.22,"square",0.05); },90);
+    setTimeout(function(){ beep(540,0.3,"triangle",0.05); },200);
+  }
+
+  // ---------- reset ----------
+  function reset(full){
+    cancelDivert();
+    gameOver=false; busy=false;
+    overlay.classList.remove("show");
+    banner.classList.remove("show");
+    setCredits(START_CREDITS);
+    spinCount=0; divertCharge=0;
+    betIndex=1; renderBet();
+    buildGrid();
+    updateDivert(false);
+    setControls(true);
+    log("SYS","Grid rebooted. Land 🟩 conduits to wire POWER ➜ SURGE.", null);
+  }
+
+  // ---------- wire up ----------
+  spinBtn.addEventListener("click", function(){ try{ doSpin(); }catch(e){ recover(e); } });
+  testBtn.addEventListener("click", function(){ try{ testFeature(); }catch(e){ recover(e); } });
+  divertBtn.addEventListener("click", function(){ try{ startDivert(); }catch(e){ recover(e); } });
+  resetBtn.addEventListener("click", function(){ try{ reset(true); }catch(e){ recover(e); } });
+  overlayReset.addEventListener("click", function(){ try{ reset(true); }catch(e){ recover(e); } });
+
+  // global guard: never crash to a blank screen
+  function recover(e){
+    try{
+      busy=false; diverting=false;
+      grid.classList.remove("diverting");
+      clearDivertMarks();
+      setControls(true);
+      log("SYS","Recovered from a glitch — try again. ("+(e&&e.message? e.message:"error")+")", null);
+    }catch(_){}
+  }
+  window.addEventListener("error", function(ev){ recover(ev.error||{message:"runtime error"}); });
+
+  // boot
+  try{ reset(true); }
+  catch(e){
+    document.body.innerHTML = '<div style="color:#e8e8f0;font-family:sans-serif;padding:20px">Failed to start. Reload the frame.</div>';
+  }
+})();
+</script>
+</body>
+</html>

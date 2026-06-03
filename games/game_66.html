@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slingshot</title>
+<style>
+html,body{margin:0;height:100%}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+#bar{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:1px solid #2a2a3e}
+#bar h1{font-size:18px;margin:0;color:#ff3e6e;letter-spacing:2px}
+#cred{font-size:16px;color:#ffcf4d}
+#wrap{flex:1;display:flex;min-height:0}
+#stage{flex:1;position:relative;min-width:0}
+canvas{display:block;width:100%;height:100%}
+#side{width:190px;background:#1e1e2e;border-left:1px solid #2a2a3e;padding:10px;display:flex;flex-direction:column;gap:8px;box-sizing:border-box}
+.stat{font-size:13px;background:#14141f;border:1px solid #2a2a3e;border-radius:5px;padding:6px 8px}
+.stat b{color:#3ef0c0}
+button{font-family:inherit;font-size:13px;padding:8px;border:none;border-radius:5px;background:#2a2a3e;color:#e8e8f0;cursor:pointer}
+button:hover{background:#36364e}
+.main{background:#ff3e6e;color:#fff;font-weight:bold}
+.test{background:#3ef0c0;color:#14141f;font-weight:bold}
+.betrow{display:flex;gap:4px}
+.betrow button{flex:1}
+#msg{padding:6px 14px;background:#1a1a28;border-top:1px solid #2a2a3e;font-size:13px;color:#3ef0c0;min-height:18px}
+.fuelbar{height:14px;background:#14141f;border:1px solid #2a2a3e;border-radius:7px;overflow:hidden}
+.fuelfill{height:100%;background:linear-gradient(90deg,#ff3e6e,#ffcf4d);width:100%;transition:width .15s}
+</style>
+</head>
+<body>
+<div id="bar"><h1>⟁ SLINGSHOT</h1><div id="cred">CREDITS <span id="credv">1000</span></div></div>
+<div id="wrap">
+<div id="stage"><canvas id="cv"></canvas></div>
+<div id="side">
+<div class="stat">BET <b id="betv">10</b></div>
+<div class="betrow"><button onclick="chgBet(-5)">-5</button><button onclick="chgBet(5)">+5</button></div>
+<div class="stat">SLINGSHOT <b id="multv">x1.00</b></div>
+<div class="stat">LOOT <b id="lootv">0</b></div>
+<div class="stat">FUEL</div>
+<div class="fuelbar"><div class="fuelfill" id="fuel"></div></div>
+<div class="stat">TIGHT CHAIN <b id="chainv">0</b>/3</div>
+<button class="main" id="launch" onclick="launch()">LAUNCH ▲</button>
+<button id="thrust" onclick="thrust()">THRUST (tap)</button>
+<button id="brake" onclick="brake()">BRAKE</button>
+<button id="eject" onclick="eject()">EJECT &amp; BANK</button>
+<button class="test" onclick="testFeature()">⚡ TEST FEATURE</button>
+<button onclick="resetGame()">Reset</button>
+</div>
+</div>
+<div id="msg">Aim with mouse, set power, then LAUNCH your probe into the gravity field.</div>
+<script>
+(function(){
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+var W=0,H=0;
+function resize(){var r=cv.parentNode.getBoundingClientRect();W=cv.width=r.width;H=cv.height=r.height;}
+window.addEventListener('resize',resize);resize();
+
+var credits=1000,bet=10;
+var state='aim'; // aim, fly, done
+var wells=[],loot=[],probe=null,exitGate=null,wormhole=false,wormStart=false;
+var mult=1,lootSum=0,fuel=100,tightChain=0,aimAngle=-Math.PI/2,aimPower=4,mouse={x:0,y:0};
+var swingFlags=[];
+
+function setCred(){document.getElementById('credv').textContent=Math.floor(credits);}
+function setStats(){
+ document.getElementById('betv').textContent=bet;
+ document.getElementById('multv').textContent='x'+mult.toFixed(2);
+ document.getElementById('lootv').textContent=lootSum;
+ document.getElementById('fuel').style.width=Math.max(0,fuel)+'%';
+ document.getElementById('chainv').textContent=tightChain;
+}
+function msg(t){document.getElementById('msg').textContent=t;}
+window.chgBet=function(d){if(state!=='aim')return;bet=Math.max(5,Math.min(100,bet+d));setStats();};
+
+function buildField(worm){
+ wells=[];loot=[];swingFlags=[];
+ var n=worm?5:(4+Math.floor(Math.random()*3));
+ for(var i=0;i<n;i++){
+  wells.push({
+   x:120+Math.random()*(W-240),
+   y:80+Math.random()*(H-200),
+   r:(worm?34:40)+Math.random()*20,
+   core:worm?10:16,
+   dx:(Math.random()-0.5)*(worm?0.3:0.7),
+   dy:(Math.random()-0.5)*(worm?0.3:0.7),
+   swung:false
+  });
+ }
+ var ln=worm?7:(3+Math.floor(Math.random()*3));
+ for(var j=0;j<ln;j++){
+  loot.push({x:80+Math.random()*(W-160),y:60+Math.random()*(H-160),val:(worm?40:15)+Math.floor(Math.random()*(worm?60:25)),got:false});
+ }
+ exitGate={x:W-40,y:H/2,r:34};
+}
+
+function startAim(){
+ state='aim';mult=1;lootSum=0;fuel=100;tightChain=0;wormhole=false;wormStart=false;
+ buildField(false);
+ probe={x:50,y:H-50,vx:0,vy:0,launched:false,thrustUsed:false};
+ aimAngle=-Math.PI/2+0.5;aimPower=5;
+ document.getElementById('launch').disabled=false;
+ setStats();
+ msg('Aim with mouse, scroll/drag to set power, then LAUNCH.');
+}
+
+cv.addEventListener('mousemove',function(e){
+ var r=cv.getBoundingClientRect();mouse.x=e.clientX-r.left;mouse.y=e.clientY-r.top;
+ if(state==='aim'&&probe){aimAngle=Math.atan2(mouse.y-probe.y,mouse.x-probe.x);}
+});
+cv.addEventListener('wheel',function(e){if(state==='aim'){aimPower=Math.max(2,Math.min(9,aimPower-e.deltaY*0.005));e.preventDefault();}},{passive:false});
+
+window.launch=function(){
+ if(state!=='aim')return;
+ if(credits<bet){msg('Not enough credits.');return;}
+ credits-=bet;setCred();
+ probe.vx=Math.cos(aimAngle)*aimPower;
+ probe.vy=Math.sin(aimAngle)*aimPower;
+ probe.launched=true;
+ state='fly';
+ document.getElementById('launch').disabled=true;
+ msg('Flying! Swing past wells for multiplier. Tap THRUST to steer.');
+};
+window.thrust=function(){
+ if(state!=='fly'||fuel<=0)return;
+ var ang=Math.atan2(mouse.y-probe.y,mouse.x-probe.x);
+ probe.vx+=Math.cos(ang)*0.8;probe.vy+=Math.sin(ang)*0.8;
+ fuel-=8;probe.thrustUsed=true;setStats();
+};
+window.brake=function(){
+ if(state!=='fly'||fuel<=0)return;
+ probe.vx*=0.7;probe.vy*=0.7;fuel-=5;probe.thrustUsed=true;setStats();
+};
+window.eject=function(){
+ if(state!=='fly')return;
+ var win=Math.floor(bet*Math.max(1,lootSum)*mult/10);
+ if(lootSum===0)win=0;
+ credits+=win;setCred();
+ msg('EJECTED. Banked '+win+' credits ('+lootSum+' loot x'+mult.toFixed(2)+').');
+ endRun();
+};
+function crash(){
+ msg('💥 CRASHED into a well core! Run lost.');
+ endRun();
+}
+function reachExit(){
+ var surge=wormhole?(probe.thrustUsed?5:25):1;
+ var win=Math.floor(bet*Math.max(1,lootSum)*mult*surge/10);
+ credits+=win;setCred();
+ if(wormhole&&!probe.thrustUsed){
+  msg('🌟 PERFECT ORBIT JACKPOT! Gravity-only wormhole flight: '+win+' credits!');
+ }else if(wormhole){
+  msg('🌀 WORMHOLE EXIT! Surge x'+surge+' → '+win+' credits!');
+ }else{
+  msg('✅ EXIT reached! '+lootSum+' loot x'+mult.toFixed(2)+' = '+win+' credits.');
+ }
+ endRun();
+}
+function enterWormhole(){
+ wormhole=true;wormStart=true;
+ buildField(true);
+ mult*=2;
+ // place probe at left
+ probe.x=40;probe.y=H/2;
+ var sp=Math.sqrt(probe.vx*probe.vx+probe.vy*probe.vy)||3;
+ probe.vx=sp;probe.vy=0;probe.thrustUsed=false;fuel=100;
+ msg('🌀 WORMHOLE OPEN! Thread the gauntlet — fly thrust-free for the PERFECT ORBIT jackpot!');
+}
+function endRun(){
+ state='done';
+ setTimeout(function(){
+  if(credits<bet&&credits<5){msg('Out of credits — press Reset.');}
+  startAim();
+ },1700);
+}
+window.testFeature=function(){
+ if(state==='aim'){launch();}
+ setTimeout(enterWormhole,60);
+ msg('⚡ TEST: forcing WORMHOLE run.');
+};
+window.resetGame=function(){credits=1000;setCred();startAim();msg('Reset. Credits restored to 1000.');};
+
+function step(){
+ if(state==='fly'&&probe){
+  // wells drift
+  for(var i=0;i<wells.length;i++){var w=wells[i];
+   w.x+=w.dx;w.y+=w.dy;
+   if(w.x<60||w.x>W-60)w.dx*=-1;
+   if(w.y<60||w.y>H-60)w.dy*=-1;
+  }
+  // gravity
+  for(var i=0;i<wells.length;i++){var w=wells[i];
+   var dx=w.x-probe.x,dy=w.y-probe.y,d=Math.sqrt(dx*dx+dy*dy)||1;
+   var g=Math.min(0.6,260/(d*d)*40);
+   probe.vx+=dx/d*g;probe.vy+=dy/d*g;
+   if(d<w.core){crash();return;}
+   // swing detection: in outer band
+   var band=w.r+30;
+   if(d<band&&d>w.core){
+    if(!w.swung){
+     w.swung=true;
+     var tight=d<w.r+8;
+     mult*=tight?1.5:1.2;
+     if(tight){tightChain++;}else{tightChain=0;}
+     setStats();
+     if(tightChain>=3&&!wormhole){enterWormhole();}
+    }
+   }else if(d>band+18){w.swung=false;}
+  }
+  probe.x+=probe.vx;probe.y+=probe.vy;
+  // friction tiny
+  probe.vx*=0.999;probe.vy*=0.999;
+  // bounds
+  if(probe.y<8){probe.y=8;probe.vy*=-0.6;}
+  if(probe.y>H-8){probe.y=H-8;probe.vy*=-0.6;}
+  if(probe.x<4){probe.x=4;probe.vx*=-0.6;}
+  // loot
+  for(var j=0;j<loot.length;j++){var L=loot[j];
+   if(!L.got){var ldx=L.x-probe.x,ldy=L.y-probe.y;
+    if(ldx*ldx+ldy*ldy<400){L.got=true;lootSum+=L.val;setStats();}
+   }
+  }
+  // exit
+  var edx=exitGate.x-probe.x,edy=exitGate.y-probe.y;
+  if(Math.sqrt(edx*edx+edy*edy)<exitGate.r+6){reachExit();return;}
+  // drifted off right without exit
+  if(probe.x>W+30){msg('Drifted past the field. Run lost.');endRun();return;}
+ }
+ draw();
+ requestAnimationFrame(step);
+}
+
+function draw(){
+ ctx.fillStyle='#14141f';ctx.fillRect(0,0,W,H);
+ // stars
+ ctx.fillStyle='rgba(255,255,255,.15)';
+ for(var i=0;i<40;i++){var sx=(i*97)%W,sy=(i*53)%H;ctx.fillRect(sx,sy,1.5,1.5);}
+ // wells
+ for(var i=0;i<wells.length;i++){var w=wells[i];
+  var g=ctx.createRadialGradient(w.x,w.y,0,w.x,w.y,w.r+30);
+  g.addColorStop(0,'#ff3e6e');g.addColorStop(0.35,'rgba(255,62,110,.25)');g.addColorStop(1,'rgba(62,240,192,0)');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(w.x,w.y,w.r+30,0,7);ctx.fill();
+  ctx.strokeStyle='rgba(62,240,192,.5)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(w.x,w.y,w.r,0,7);ctx.stroke();
+  ctx.fillStyle='#ff3e6e';ctx.beginPath();ctx.arc(w.x,w.y,w.core,0,7);ctx.fill();
+ }
+ // loot
+ ctx.font='16px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+ for(var j=0;j<loot.length;j++){var L=loot[j];if(L.got)continue;
+  ctx.fillText('💎',L.x,L.y);
+  ctx.fillStyle='#ffcf4d';ctx.font='10px ui-monospace';ctx.fillText(L.val,L.x,L.y+16);
+  ctx.font='16px sans-serif';
+ }
+ // exit
+ if(exitGate){
+  ctx.strokeStyle=wormhole?'#3ef0c0':'#ffcf4d';ctx.lineWidth=3;
+  ctx.beginPath();ctx.arc(exitGate.x,exitGate.y,exitGate.r,0,7);ctx.stroke();
+  ctx.fillStyle=wormhole?'#3ef0c0':'#ffcf4d';ctx.font='11px ui-monospace';
+  ctx.fillText(wormhole?'WORM':'EXIT',exitGate.x,exitGate.y);
+ }
+ // probe + aim
+ if(probe){
+  if(state==='aim'){
+   ctx.strokeStyle='#3ef0c0';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(probe.x,probe.y);
+   ctx.lineTo(probe.x+Math.cos(aimAngle)*aimPower*12,probe.y+Math.sin(aimAngle)*aimPower*12);ctx.stroke();
+   ctx.fillStyle='#3ef0c0';ctx.font='11px ui-monospace';ctx.textAlign='left';
+   ctx.fillText('power '+aimPower.toFixed(1)+' (scroll)',8,H-10);ctx.textAlign='center';
+  }
+  ctx.font='18px sans-serif';ctx.fillText('🛰️',probe.x,probe.y);
+ }
+}
+startAim();step();setCred();
+})();
+</script>
+</body>
+</html>

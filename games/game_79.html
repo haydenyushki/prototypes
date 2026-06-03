@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blind Syndicate</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #top{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+  #title{font-weight:bold;font-size:18px;color:#ff3e6e;letter-spacing:1px}
+  #title small{display:block;color:#8a8aa0;font-weight:normal;font-size:11px}
+  #credits{font-size:18px;color:#ffcf4d}
+  #wrap{flex:1;display:flex;flex-direction:column;padding:10px;gap:10px;overflow:auto}
+  #lotsLabel{display:flex;justify-content:space-between;align-items:center}
+  #pot{color:#ffcf4d}
+  #lots{display:flex;gap:10px;flex-wrap:wrap}
+  .lot{flex:1;min-width:120px;background:#1e1e2e;border-radius:10px;padding:14px 10px;text-align:center;border:2px solid #2a2a3a;position:relative;transition:all .2s}
+  .lot.hot{border-color:#ff3e6e;box-shadow:0 0 16px #ff3e6e66}
+  .lot.overflow{border-color:#ffcf4d;box-shadow:0 0 20px #ffcf4d88;background:#241e10}
+  .lot .name{font-size:12px;color:#8a8aa0}
+  .lot .mult{font-size:30px;font-weight:bold;color:#3ef0c0;margin:6px 0}
+  .lot .mult.bust{color:#ff3e6e}
+  .lot .owner{font-size:11px;margin-top:6px;min-height:14px;color:#ffcf4d}
+  .lot .teaser{font-size:10px;color:#ff3e6e;text-transform:uppercase}
+  #bids{display:flex;gap:10px;flex-wrap:wrap}
+  .player{flex:1;min-width:120px;background:#1e1e2e;border-radius:10px;padding:10px;border:1px solid #2a2a3a}
+  .player.you{border-color:#3ef0c0}
+  .player h3{margin:0 0 4px;font-size:13px}
+  .bidVal{font-size:20px;color:#ffcf4d;text-align:center;margin:4px 0}
+  .bidVal.hidden{color:#555}
+  button{background:#ff3e6e;color:#fff;border:none;border-radius:6px;padding:8px 12px;font-family:inherit;font-weight:bold;cursor:pointer;font-size:13px}
+  button:hover{filter:brightness(1.1)}button:disabled{opacity:.4;cursor:default}
+  button.sec{background:#2a2a3a;color:#e8e8f0}
+  button.gold{background:#3a2a1a;color:#ffcf4d}
+  button.small{padding:4px 10px;font-size:12px}
+  #bidPanel{background:#1e1e2e;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+  #wheel{display:flex;align-items:center;gap:10px;justify-content:center}
+  #wheelVal{font-size:34px;color:#ffcf4d;font-weight:bold;min-width:90px;text-align:center}
+  #wheel input{flex:1;max-width:300px}
+  #draftRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  #controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  #msg{background:#0e0e16;border-radius:8px;padding:8px 12px;color:#3ef0c0;font-size:13px;min-height:18px}
+  #overlay{position:absolute;inset:0;background:#0b0b12f0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:20;padding:20px}
+  #overlay h1{font-size:40px;margin:0;color:#ffcf4d;text-shadow:0 0 24px #ffcf4d}
+  #overlay.bust h1{color:#ff3e6e;text-shadow:0 0 24px #ff3e6e}
+  .small{font-size:11px;color:#8a8aa0}
+</style>
+</head>
+<body>
+<div id="top">
+  <div id="title">BLIND SYNDICATE <small>bid blind to OWN the slot before the spin</small></div>
+  <div id="credits">CREDITS <span id="cr">1000</span></div>
+</div>
+<div id="wrap">
+  <div id="lotsLabel"><span class="small">THE LOT BOARD — claim a slot, then it spins</span><span id="pot">POT 0</span></div>
+  <div id="lots"></div>
+  <div id="bids"></div>
+  <div id="bidPanel">
+    <div class="small">SEALED BID — dial your blind bid, then CONFIRM (everyone reveals at once).</div>
+    <div id="wheel">
+      <button class="sec small" id="wDown">−</button>
+      <input type="range" id="wheelSlider" min="5" max="500" value="80" step="5">
+      <button class="sec small" id="wUp">+</button>
+      <div id="wheelVal">80</div>
+    </div>
+    <div id="controls">
+      <button id="btnConfirm">CONFIRM BID</button>
+      <button id="btnTest" class="gold">⚡ TEST FEATURE</button>
+      <button id="btnReset" class="sec">Reset</button>
+    </div>
+    <div id="draftRow"></div>
+  </div>
+  <div id="msg">Read the lots, then place your sealed bid.</div>
+</div>
+<div id="overlay"><h1 id="ovTitle"></h1><p id="ovBody"></p><button id="ovBtn" style="margin-top:14px">NEXT ROUND</button></div>
+<script>
+(function(){
+  var SEATS=4, BASE=40;
+  var credits=1000, overflowJackpot=600, roundsToOverflow=3, state=null;
+  var $=function(i){return document.getElementById(i)};
+  var rnd=function(n){return Math.floor(Math.random()*n)};
+  function setCredits(v){credits=Math.max(0,Math.round(v));$('cr').textContent=credits;}
+
+  function buildLots(isOverflow){
+    var slots=[];
+    var pool=[10,3,2,1];
+    // shuffle base multipliers for N players
+    var vals=[]; for(var i=0;i<SEATS;i++) vals.push(pool[i%pool.length]);
+    vals=shuffle(vals);
+    // chance of a bust slot
+    var bustIdx = Math.random()<0.55 ? rnd(SEATS) : -1;
+    var hotIdx=-1, bestv=-1;
+    for(var i=0;i<SEATS;i++){ if(i!==bustIdx && vals[i]>bestv){bestv=vals[i];hotIdx=i;} }
+    for(var i=0;i<SEATS;i++){
+      slots.push({mult: i===bustIdx?0:vals[i], bust:i===bustIdx, hot:i===hotIdx, owner:-1, revealed:false});
+    }
+    if(isOverflow){
+      // add the monster overflow slot
+      slots.push({mult: +(overflowJackpot/BASE).toFixed(1), bust:false, hot:false, overflow:true, owner:-1, revealed:false});
+    }
+    return {slots:slots, hotIdx:hotIdx, bustIdx:bustIdx, isOverflow:isOverflow};
+  }
+  function shuffle(a){for(var i=a.length-1;i>0;i--){var j=rnd(i+1);var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+
+  function newRound(forceOverflow){
+    var isOverflow = forceOverflow || roundsToOverflow<=0;
+    var b=buildLots(isOverflow);
+    state={
+      board:b, bids:[null,null,null,null], confirmed:false,
+      pot:0, phase:'bid', isOverflow:isOverflow, drafted:false, order:[], pickPos:0
+    };
+    if(isOverflow){ msg('💰 OVERFLOW ROUND! A monster slot ('+b.slots[SEATS].mult+'×, progressive '+overflowJackpot+') drops. Bidding frenzy!'); }
+    else { msg('Read the lots. One glows HOT; the BUST slot is hidden. Place your sealed bid.'); }
+    $('btnConfirm').disabled=false;
+    $('draftRow').innerHTML='';
+    renderLots(); renderBids();
+  }
+
+  function youConfirm(){
+    if(state.phase!=='bid'||state.confirmed) return;
+    var bid=parseInt($('wheelSlider').value);
+    if(bid>credits){ msg('Bid exceeds your credits!'); return; }
+    state.bids[0]=bid; state.confirmed=true;
+    $('btnConfirm').disabled=true;
+    // bots bid: value perceived slots, bid a fraction
+    for(var s=1;s<SEATS;s++){
+      var topMult = state.isOverflow ? state.board.slots[SEATS].mult : 10;
+      var aggression=0.4+Math.random()*0.6;
+      var b=Math.round((BASE*topMult*0.5)*aggression*(0.5+Math.random()));
+      b=Math.min(b, 600); b=Math.max(10,b);
+      state.bids[s]=b;
+    }
+    revealBids();
+  }
+
+  function revealBids(){
+    state.phase='draft';
+    renderBids();
+    // rank by bid desc
+    var order=[0,1,2,3].sort(function(a,b){return state.bids[b]-state.bids[a];});
+    state.order=order;
+    // everyone pays bid into pot
+    var totalBids=0; for(var s=0;s<SEATS;s++) totalBids+=state.bids[s];
+    state.pot=totalBids;
+    setCredits(credits-state.bids[0]);
+    msg('Bids revealed! Draft order (highest first): '+order.map(function(s){return 'S'+s;}).join(' → ')+'. Highest bidder picks first.');
+    // auto-draft: each player picks best available slot; you pick if it's your turn
+    state.pickPos=0;
+    renderLots();
+    doDraftStep();
+  }
+
+  function availableSlots(){var a=[];state.board.slots.forEach(function(sl,i){if(sl.owner<0)a.push(i);});return a;}
+
+  function doDraftStep(){
+    if(state.pickPos>=state.order.length){ finishDraft(); return; }
+    var seat=state.order[state.pickPos];
+    if(seat===0){
+      // let YOU pick
+      msg('Your turn to draft! Click a slot to claim it.');
+      renderLots(true);
+    } else {
+      // bot picks best perceived: hot/overflow first, avoid known bust (bots guess)
+      var avail=availableSlots();
+      var pick=avail[0],best=-99;
+      avail.forEach(function(i){
+        var sl=state.board.slots[i];
+        var perceived = sl.overflow?sl.mult*1.0 : (sl.hot? 8 : (3 - Math.random()*2));
+        // bots sometimes avoid a slot they fear is bust (random)
+        if(Math.random()<0.2) perceived-=2;
+        if(perceived>best){best=perceived;pick=i;}
+      });
+      state.board.slots[pick].owner=seat;
+      state.pickPos++;
+      renderLots();
+      setTimeout(doDraftStep,500);
+    }
+  }
+
+  function youPickSlot(i){
+    if(state.phase!=='draft') return;
+    if(state.order[state.pickPos]!==0) return;
+    if(state.board.slots[i].owner>=0) return;
+    state.board.slots[i].owner=0;
+    state.pickPos++;
+    renderLots();
+    setTimeout(doDraftStep,400);
+  }
+
+  function finishDraft(){
+    state.phase='spin';
+    msg('All slots drafted. Spinning... slots flip in draft order.');
+    // reveal one at a time in draft order
+    var seq=state.order.slice();
+    var i=0;
+    var iv=setInterval(function(){
+      if(i>=seq.length){ clearInterval(iv); settle(); return; }
+      var seat=seq[i];
+      // find that seat's slot
+      var slotIdx=-1; state.board.slots.forEach(function(sl,k){if(sl.owner===seat)slotIdx=k;});
+      if(slotIdx>=0) state.board.slots[slotIdx].revealed=true;
+      renderLots();
+      i++;
+    },700);
+  }
+
+  function settle(){
+    var youSlot=-1; state.board.slots.forEach(function(sl,k){if(sl.owner===0)youSlot=k;});
+    var pay=0, bust=false, overflow=false;
+    if(youSlot>=0){
+      var sl=state.board.slots[youSlot];
+      bust=sl.bust; overflow=sl.overflow;
+      pay = Math.round(sl.mult*BASE);
+      if(overflow){ pay=Math.round(sl.mult*BASE); overflowJackpot=600; } // reset jackpot when won
+    }
+    setCredits(credits+pay);
+    // rake feeds overflow jackpot
+    overflowJackpot += Math.round(state.pot*0.15);
+    roundsToOverflow = state.isOverflow ? 3 : roundsToOverflow-1;
+    var net = pay - state.bids[0];
+    var title, body;
+    if(overflow){ title='💰 OVERFLOW PROGRESSIVE!'; body='You won the monster slot at '+state.board.slots[youSlot].mult+'× → +'+pay+'! The whole table got outbid.'; }
+    else if(bust){ title='☠ BUST SLOT'; body='You drafted into the poisoned BUST slot — it zeroed out. You still paid your '+state.bids[0]+' bid.'; }
+    else { title=net>=0?'SLOT PAYS':'OVERPAID'; body='Your slot resolved at '+state.board.slots[youSlot].mult+'× → +'+pay+'. Bid was '+state.bids[0]+'.'; }
+    body+=' Net: '+(net>=0?'+':'')+net+'. Overflow jackpot now '+overflowJackpot+(roundsToOverflow>0?' ('+roundsToOverflow+' rounds to next Overflow).':' — OVERFLOW next round!');
+    showOverlay(title,body,bust);
+  }
+
+  function renderLots(clickable){
+    var l=$('lots'); l.innerHTML='';
+    $('pot').textContent='POT '+state.pot+'  •  JACKPOT '+overflowJackpot;
+    state.board.slots.forEach(function(sl,i){
+      var d=document.createElement('div');
+      d.className='lot'+(sl.overflow?' overflow':(sl.hot&&state.phase==='bid'?' hot':''))+(sl.hot&&state.phase!=='bid'&&sl.revealed?' hot':'');
+      var multTxt;
+      if(!sl.revealed && state.phase!=='settle'){
+        if(sl.overflow) multTxt='<span class="mult" style="color:#ffcf4d">'+sl.mult+'×</span>';
+        else if(sl.hot && state.phase==='bid') multTxt='<span class="mult">?</span><div class="teaser">HOT</div>';
+        else multTxt='<span class="mult">?</span>';
+      } else {
+        multTxt='<span class="mult'+(sl.bust?' bust':'')+'">'+(sl.bust?'BUST':sl.mult+'×')+'</span>';
+      }
+      var ownerTxt = sl.owner>=0 ? 'Seat '+sl.owner+(sl.owner===0?' (you)':'') : '';
+      d.innerHTML='<div class="name">'+(sl.overflow?'OVERFLOW':'Slot '+(i+1))+'</div>'+multTxt+'<div class="owner">'+ownerTxt+'</div>';
+      if(clickable && sl.owner<0 && state.phase==='draft' && state.order[state.pickPos]===0){
+        d.style.cursor='pointer'; d.style.outline='2px solid #3ef0c0';
+        (function(idx){d.onclick=function(){youPickSlot(idx);};})(i);
+      }
+      l.appendChild(d);
+    });
+  }
+
+  function renderBids(){
+    var b=$('bids'); b.innerHTML='';
+    for(var s=0;s<SEATS;s++){
+      var d=document.createElement('div'); d.className='player'+(s===0?' you':'');
+      var bidShown = (state.phase!=='bid') || (s===0 && state.confirmed);
+      var v = state.bids[s];
+      d.innerHTML='<h3>Seat '+s+(s===0?' (you)':' (bot)')+'</h3>'+
+        '<div class="bidVal'+(bidShown?'':' hidden')+'">'+(bidShown&&v!=null?v:'•••')+'</div>'+
+        '<div class="small" style="text-align:center">'+(s===0?'syndicate seat':'rival bidder')+'</div>';
+      b.appendChild(d);
+    }
+  }
+
+  function msg(t){$('msg').textContent=t;}
+  function showOverlay(title,body,bust){$('ovTitle').textContent=title;$('ovBody').textContent=body;$('overlay').className=bust?'bust':'';$('overlay').style.display='flex';}
+
+  function syncWheel(){$('wheelVal').textContent=$('wheelSlider').value;}
+
+  function testFeature(){
+    overflowJackpot=Math.max(overflowJackpot,1200);
+    newRound(true);
+    msg('⚡ TEST: OVERFLOW round forced! Shove a big bid to grab the '+state.board.slots[SEATS].mult+'× progressive slot.');
+  }
+
+  $('wheelSlider').oninput=syncWheel;
+  $('wUp').onclick=function(){$('wheelSlider').value=Math.min(500,+$('wheelSlider').value+5);syncWheel();};
+  $('wDown').onclick=function(){$('wheelSlider').value=Math.max(5,+$('wheelSlider').value-5);syncWheel();};
+  $('btnConfirm').onclick=youConfirm;
+  $('btnTest').onclick=testFeature;
+  $('btnReset').onclick=function(){setCredits(1000);overflowJackpot=600;roundsToOverflow=3;$('overlay').style.display='none';newRound(false);};
+  $('ovBtn').onclick=function(){$('overlay').style.display='none';if(credits<5){msg('Out of credits! Reset.');}else newRound(false);};
+
+  setCredits(1000); syncWheel();
+  newRound(false);
+})();
+</script>
+</body>
+</html>

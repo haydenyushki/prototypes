@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Pressure Cooker</title>
+<style>
+  html,body{margin:0;height:100%;}
+  *{box-sizing:border-box;}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;
+    display:flex;flex-direction:column;height:100%;overflow:hidden;}
+  #top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;
+    background:#1e1e2e;border-bottom:2px solid #ff3e6e;flex:0 0 auto;}
+  #title{font-weight:bold;font-size:18px;color:#ff3e6e;letter-spacing:1px;}
+  #credits{font-size:16px;color:#ffcf4d;}
+  #wrap{flex:1 1 auto;display:flex;gap:10px;padding:10px;overflow:auto;min-height:0;flex-wrap:wrap;}
+  #left{flex:2 1 320px;display:flex;flex-direction:column;gap:8px;min-width:280px;}
+  #right{flex:1 1 220px;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:220px;}
+  #grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:#1e1e2e;padding:8px;border-radius:6px;}
+  .cell{aspect-ratio:1;background:#26263a;border-radius:4px;display:flex;align-items:center;
+    justify-content:center;font-size:clamp(14px,4.4vw,28px);border:2px solid transparent;}
+  .cell.win{box-shadow:0 0 10px #ffcf4d;border-color:#ffcf4d;}
+  .cell.heat{box-shadow:0 0 8px #ff3e6e;}
+  canvas{background:#1e1e2e;border-radius:8px;max-width:100%;}
+  .read{font-size:13px;text-align:center;}
+  .big{font-size:30px;color:#ffcf4d;font-weight:bold;}
+  .barwrap{width:100%;max-width:220px;}
+  .bar{height:14px;background:#26263a;border-radius:7px;overflow:hidden;}
+  .bar>div{height:100%;width:0;background:linear-gradient(90deg,#3ef0c0,#ffcf4d);transition:width .2s;}
+  #controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:8px;}
+  button{background:#ff3e6e;color:#fff;border:none;padding:10px 16px;border-radius:6px;font-weight:bold;
+    cursor:pointer;font-family:inherit;font-size:13px;}
+  button.sec{background:#26263a;color:#3ef0c0;border:1px solid #3ef0c0;}
+  button.warn{background:#ffcf4d;color:#14141f;}
+  button.test{background:#ffcf4d;color:#14141f;}
+  button:disabled{opacity:.4;cursor:not-allowed;}
+  #msg{text-align:center;min-height:20px;color:#3ef0c0;font-size:13px;}
+  #betrow{display:flex;align-items:center;gap:6px;justify-content:center;}
+  .bm{background:#26263a;border:1px solid #44445c;color:#e8e8f0;width:28px;height:28px;border-radius:4px;cursor:pointer;}
+  #overlay{position:fixed;inset:0;background:rgba(10,10,18,.94);display:none;flex-direction:column;
+    align-items:center;justify-content:center;z-index:10;padding:20px;text-align:center;}
+  #overlay h2{color:#ff3e6e;font-size:30px;margin:6px;}
+  #ovbody{font-size:15px;max-width:480px;max-height:50vh;overflow:auto;}
+</style>
+</head>
+<body>
+<div id="top">
+  <div id="title">THE PRESSURE COOKER</div>
+  <div id="credits">CREDITS: <span id="cr">1000</span></div>
+</div>
+<div id="wrap">
+  <div id="left">
+    <div id="grid"></div>
+    <div id="betrow">BET <button class="bm" id="betdn">-</button><span id="bet">10</span><button class="bm" id="betup">+</button></div>
+  </div>
+  <div id="right">
+    <canvas id="gauge" width="220" height="160"></canvas>
+    <div class="read">BLAST TIER</div>
+    <div class="big" id="tier">x0</div>
+    <div class="read">STEAM</div>
+    <div class="barwrap"><div class="bar"><div id="steam"></div></div></div>
+    <div class="read" id="zone">SAFE</div>
+  </div>
+</div>
+<div id="controls">
+  <button id="spin">SPIN</button>
+  <button class="sec" id="vent" disabled>VENT (steam)</button>
+  <button class="warn" id="blow" disabled>FORCE BLOW</button>
+  <button class="test" id="test">⚡ TEST FEATURE</button>
+  <button class="sec" id="reset">Reset</button>
+</div>
+<div id="msg">Heat symbols push the needle. Cross into the RED to build a blast tier — then ride it or blow it.</div>
+<div id="overlay"><h2 id="ovh"></h2><div id="ovbody"></div><br><button id="ovclose">COLLECT</button></div>
+<script>
+(function(){
+  var ROWS=4,COLS=5;
+  var credits=1000,bet=10;
+  var pressure=0;       // 0..100
+  var SAFE=55;          // safe line
+  var tier=0;           // blast tier multiplier
+  var steam=0;          // 0..1
+  var inDanger=false;
+  var symEmoji=['🔧','⚙️','🔩','🛢️','🌡️','🔥'];
+  var gridEl=document.getElementById('grid'),cellEls=[];
+  function init(){gridEl.innerHTML='';cellEls=[];
+    for(var r=0;r<ROWS;r++){cellEls[r]=[];for(var c=0;c<COLS;c++){
+      var d=document.createElement('div');d.className='cell';gridEl.appendChild(d);cellEls[r][c]=d;}}}
+  function rnd(n){return Math.floor(Math.random()*n);}
+  function setMsg(t){document.getElementById('msg').textContent=t;}
+  var gc=document.getElementById('gauge').getContext('2d');
+  function drawGauge(){
+    var w=220,h=160,cx=110,cy=140,R=95;
+    gc.clearRect(0,0,w,h);
+    // safe arc (green) from 180 to angle of SAFE; danger (red) beyond
+    var aStart=Math.PI, aEnd=0;
+    var safeAng=Math.PI - (SAFE/100)*Math.PI;
+    gc.lineWidth=16;
+    gc.beginPath();gc.strokeStyle='#3ef0c0';gc.arc(cx,cy,R,Math.PI,safeAng,false);gc.stroke();
+    gc.beginPath();gc.strokeStyle='#ff3e6e';gc.arc(cx,cy,R,safeAng,0,false);gc.stroke();
+    // needle
+    var ang=Math.PI - (pressure/100)*Math.PI;
+    gc.strokeStyle='#fff';gc.lineWidth=3;
+    gc.beginPath();gc.moveTo(cx,cy);gc.lineTo(cx+Math.cos(ang)*(R-6),cy+Math.sin(ang)*(R-6));gc.stroke();
+    gc.fillStyle='#ffcf4d';gc.beginPath();gc.arc(cx,cy,6,0,2*Math.PI);gc.fill();
+    gc.fillStyle='#e8e8f0';gc.font='12px ui-monospace';gc.textAlign='center';
+    gc.fillText('PSI '+Math.round(pressure),cx,cy-30);
+  }
+  function refresh(){
+    document.getElementById('cr').textContent=credits;
+    document.getElementById('bet').textContent=bet;
+    document.getElementById('tier').textContent='x'+tier;
+    document.getElementById('steam').style.width=(steam*100)+'%';
+    document.getElementById('zone').textContent=inDanger?'🔴 DANGER':'🟢 SAFE';
+    document.getElementById('zone').style.color=inDanger?'#ff3e6e':'#3ef0c0';
+    document.getElementById('vent').disabled=!(inDanger&&steam>=0.34);
+    document.getElementById('blow').disabled=!inDanger;
+    document.getElementById('spin').disabled=credits<bet;
+    drawGauge();
+  }
+  function genAndPay(){
+    var s=[];var heatCount=0;
+    for(var r=0;r<ROWS;r++){s[r]=[];for(var c=0;c<COLS;c++){var e=symEmoji[rnd(symEmoji.length)];s[r][c]=e;if(e==='🔥')heatCount++;}}
+    var win=0;
+    for(var r=0;r<ROWS;r++)for(var c=0;c<COLS;c++){cellEls[r][c].className='cell';cellEls[r][c].textContent=s[r][c];}
+    for(var r=0;r<ROWS;r++){var run=1;for(var c=1;c<COLS;c++){if(s[r][c]===s[r][c-1])run++;else run=1;
+      if(run>=3){win+=bet*(run-2);for(var k=0;k<run;k++)cellEls[r][c-k].classList.add('win');}}}
+    return {win:win,heat:heatCount};
+  }
+  function spin(){
+    if(credits<bet){setMsg('Not enough credits.');return;}
+    credits-=bet;
+    var res=genAndPay();
+    credits+=res.win;
+    // heat pushes pressure
+    pressure=Math.min(100,pressure+res.heat*6+2);
+    inDanger=pressure>=SAFE;
+    var note=res.win>0?('Win +'+res.win+'. '):'';
+    note+=res.heat+' heat. ';
+    if(inDanger){
+      tier+=1+Math.floor((pressure-SAFE)/12);
+      var depth=(pressure-SAFE)/(100-SAFE); // 0..1
+      var blowChance=0.08+depth*0.55;
+      note+='RED! Blast tier x'+tier+'. ';
+      if(Math.random()<blowChance){
+        setMsg(note+'💥 SELF-BLOW!');
+        refresh();return blowout('THE BOILER BLEW');
+      } else {
+        note+='Held ('+Math.round(blowChance*100)+'% blow risk). VENT or FORCE BLOW.';
+      }
+    } else {note+='Safe zone.';tier=tier; }
+    // steam regen
+    steam=Math.min(1,steam+0.18);
+    setMsg(note);
+    refresh();
+  }
+  function vent(){
+    if(!inDanger||steam<0.34)return;
+    steam-=0.34;
+    pressure=Math.max(SAFE-1, pressure-14);
+    inDanger=pressure>=SAFE;
+    setMsg('Vented steam — needle eased back to '+Math.round(pressure)+' PSI. Blast tier held at x'+tier+'.');
+    refresh();
+  }
+  function blowout(headline){
+    var depth=Math.max(0,(pressure-SAFE)/(100-SAFE));
+    var spins=5+Math.round(depth*15);
+    var lines=[],total=0;
+    for(var i=0;i<spins;i++){
+      var base=rnd(2)===0?0:bet*(1+rnd(5));
+      var post=base*Math.max(1,tier);
+      total+=post;
+      lines.push('Free spin '+(i+1)+': '+base+' × x'+Math.max(1,tier)+' = '+post);
+    }
+    credits+=total;
+    var html='Blast tier <b style="color:#ffcf4d">x'+Math.max(1,tier)+'</b> on '+spins+' free spins<br><br>'
+      +lines.join('<br>')+'<br><br><b style="color:#ffcf4d">TOTAL +'+total+'</b>';
+    document.getElementById('ovh').textContent='💥 '+headline+' — THE BLOWOUT';
+    document.getElementById('ovbody').innerHTML=html;
+    document.getElementById('overlay').style.display='flex';
+    // reset gauge
+    pressure=0;tier=0;inDanger=false;
+    refresh();
+  }
+  document.getElementById('ovclose').onclick=function(){document.getElementById('overlay').style.display='none';};
+  document.getElementById('spin').onclick=spin;
+  document.getElementById('vent').onclick=vent;
+  document.getElementById('blow').onclick=function(){if(inDanger)blowout('YOU FORCED IT');};
+  document.getElementById('test').onclick=function(){
+    pressure=96;inDanger=true;tier=Math.max(tier,12);refresh();
+    setMsg('TEST: needle pinned in deep red, forcing a high-tier Blowout...');
+    setTimeout(function(){blowout('TEST DETONATION');},300);
+  };
+  document.getElementById('reset').onclick=function(){
+    credits=1000;pressure=0;tier=0;steam=0;inDanger=false;init();setMsg('Reset. Spin to build heat.');refresh();
+  };
+  document.getElementById('betup').onclick=function(){bet=Math.min(100,bet+10);refresh();};
+  document.getElementById('betdn').onclick=function(){bet=Math.max(10,bet-10);refresh();};
+  init();refresh();
+})();
+</script>
+</body>
+</html>

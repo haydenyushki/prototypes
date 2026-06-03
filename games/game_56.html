@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beacon</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  .topbar{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#1e1e2e;border-bottom:2px solid #ff3e6e;flex:0 0 auto}
+  .title{font-weight:700;letter-spacing:2px;color:#ff3e6e;font-size:20px}
+  .title small{color:#3ef0c0;font-size:11px;letter-spacing:1px;display:block}
+  .credits{font-size:18px;color:#ffcf4d;font-weight:700}
+  .credits span{color:#e8e8f0;font-size:11px;display:block;text-align:right}
+  .stage{flex:1 1 auto;display:flex;gap:12px;padding:12px;min-height:0}
+  .main{flex:1 1 auto;display:flex;flex-direction:column;gap:10px;min-width:0}
+  .ladder{flex:0 0 110px;background:#1e1e2e;border-radius:8px;padding:8px;display:flex;flex-direction:column-reverse;gap:5px;justify-content:flex-start}
+  .rung{flex:1;border:1px solid #2a2a3d;border-radius:5px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:#888;transition:.2s}
+  .rung b{color:#3ef0c0;font-size:14px}
+  .rung.active{border-color:#ffcf4d;background:#2a2433;color:#ffcf4d;box-shadow:0 0 10px rgba(255,207,77,.4)}
+  .rung.fever{border-color:#ff3e6e;background:#33222b;animation:pulse 1s infinite}
+  @keyframes pulse{50%{box-shadow:0 0 16px rgba(255,62,110,.8)}}
+  .stripwrap{background:#1e1e2e;border-radius:8px;padding:14px;flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;gap:14px;position:relative}
+  .strip{position:relative;height:90px;background:linear-gradient(90deg,#101019,#181826,#101019);border:1px solid #2a2a3d;border-radius:6px;overflow:hidden}
+  .grid-line{position:absolute;top:0;bottom:0;width:1px;background:rgba(62,240,192,.08)}
+  .target{position:absolute;top:0;bottom:0;background:rgba(255,62,110,.22);border-left:2px solid #ff3e6e;border-right:2px solid #ff3e6e;border-radius:3px}
+  .target.fever{background:rgba(255,207,77,.35);border-color:#ffcf4d;box-shadow:0 0 18px rgba(255,207,77,.6)}
+  .tuner{position:absolute;top:-4px;bottom:-4px;width:3px;background:#3ef0c0;box-shadow:0 0 12px #3ef0c0;border-radius:2px}
+  .tuner:before{content:"";position:absolute;left:-8px;right:-8px;top:0;bottom:0;background:rgba(62,240,192,.12);border-radius:3px}
+  .lock-light{position:absolute;top:8px;right:10px;width:14px;height:14px;border-radius:50%;background:#3a1622;box-shadow:0 0 6px #000}
+  .lock-light.on{background:#3ef0c0;box-shadow:0 0 14px #3ef0c0}
+  .meterrow{display:flex;align-items:center;gap:12px}
+  .meterlbl{font-size:11px;color:#aaa;width:90px}
+  .meter{flex:1;height:18px;background:#101019;border-radius:9px;overflow:hidden;border:1px solid #2a2a3d}
+  .meterfill{height:100%;width:0%;transition:width .08s linear,background .15s}
+  .timerbar{height:6px;background:#101019;border-radius:3px;overflow:hidden}
+  .timerfill{height:100%;width:100%;background:#ff3e6e;transition:width .1s linear}
+  .knobrow{display:flex;align-items:center;gap:14px}
+  .knobrow input[type=range]{flex:1;accent-color:#3ef0c0}
+  .carrierval{font-size:13px;color:#ffcf4d}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  button{font-family:inherit;font-weight:700;border:none;border-radius:6px;padding:11px 16px;cursor:pointer;font-size:13px;letter-spacing:1px;transition:.12s}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .b-lock{background:#3ef0c0;color:#0a1a16}
+  .b-cash{background:#ffcf4d;color:#1a1505}
+  .b-spin{background:#ff3e6e;color:#fff}
+  .b-test{background:#33223a;color:#ff8ec0;border:1px solid #ff3e6e}
+  .b-reset{background:#23232f;color:#aaa;border:1px solid #444}
+  button:not(:disabled):hover{filter:brightness(1.15)}
+  .betrow{display:flex;align-items:center;gap:10px}
+  .betrow button{padding:6px 12px;background:#23232f;color:#3ef0c0}
+  .bet{color:#ffcf4d;font-weight:700;min-width:60px;text-align:center}
+  .log{flex:0 0 auto;padding:9px 16px;background:#181824;border-top:1px solid #2a2a3d;font-size:13px;min-height:38px;display:flex;align-items:center;color:#cfcfe0}
+  .log b{color:#ffcf4d}
+  .big{font-size:46px;font-weight:800;color:#ffcf4d;text-shadow:0 0 24px #ffcf4d;text-align:center;animation:pop .5s}
+  @keyframes pop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+  .overlay{position:absolute;inset:0;background:rgba(10,10,18,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:20;border-radius:8px}
+  .overlay.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="title">📡 BEACON<small>signal salvage rig</small></div>
+  <div class="credits"><span>CREDITS</span><span id="credits">1000</span></div>
+</div>
+<div class="stage">
+  <div class="main">
+    <div class="stripwrap">
+      <div class="strip" id="strip">
+        <div class="lock-light" id="locklight"></div>
+        <div class="target" id="target"></div>
+        <div class="tuner" id="tuner"></div>
+      </div>
+      <div class="meterrow">
+        <div class="meterlbl">SIGNAL STR.</div>
+        <div class="meter"><div class="meterfill" id="meterfill"></div></div>
+      </div>
+      <div class="timerbar"><div class="timerfill" id="timerfill"></div></div>
+      <div class="knobrow">
+        <span style="font-size:11px;color:#aaa">TUNE ◄</span>
+        <input type="range" id="knob" min="0" max="1000" value="500">
+        <span style="font-size:11px;color:#aaa">► </span>
+      </div>
+      <div class="carrierval">CARRIER: <b id="carrier">0</b> cr &nbsp;|&nbsp; RUNG <span id="rungnum">1</span>/5</div>
+      <div class="overlay" id="overlay">
+        <div id="overlaybig" class="big">READY</div>
+        <div id="overlaysub" style="color:#cfcfe0">Place a bet and press CARRIER to begin tuning.</div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="betrow">
+        <button id="betdown">–</button><span class="bet">BET <span id="bet">10</span></span><button id="betup">+</button>
+      </div>
+      <button class="b-spin" id="start">START CARRIER</button>
+      <button class="b-lock" id="lock" disabled>LOCK</button>
+      <button class="b-cash" id="cash" disabled>CASH</button>
+      <button class="b-test" id="test">⚡ TEST FEATURE</button>
+      <button class="b-reset" id="reset">Reset</button>
+    </div>
+  </div>
+  <div class="ladder" id="ladder"></div>
+</div>
+<div class="log" id="log">Hand-tune to cover the drifting distress band, then LOCK. Tighter cover = bigger pay.</div>
+
+<script>
+(function(){
+  var credits=1000, bet=10;
+  var rung=1, carrier=0, running=false, fever=false, locking=false;
+  var rungMult=[1,1.5,2.2,3.5,5];           // per-rung multiplier
+  var targetPos=0.5, targetWidth=0.28, targetVel=0.0025, targetDir=1;
+  var tunerPos=0.5;
+  var lockTimer=0, lockTimerMax=0;
+  var feverPings=0, feverGood=0, feverHits=0, pingOn=false, pingTimer=0;
+  var raf=null, last=0;
+
+  var $=function(id){return document.getElementById(id);};
+  var strip=$('strip'), target=$('target'), tuner=$('tuner'), meterfill=$('meterfill');
+  var timerfill=$('timerfill'), locklight=$('locklight');
+
+  // build grid lines + ladder
+  for(var i=1;i<10;i++){var g=document.createElement('div');g.className='grid-line';g.style.left=(i*10)+'%';strip.appendChild(g);}
+  var ladder=$('ladder');
+  for(var r=0;r<5;r++){var d=document.createElement('div');d.className='rung';d.id='rung'+r;
+    d.innerHTML=(r===4?'<b>FEVER</b>':'RUNG '+(r+1)+'<br><b>x'+rungMult[r]+'</b>');ladder.appendChild(d);}
+
+  function fmt(n){return Math.round(n).toLocaleString();}
+  function setCredits(v){credits=Math.max(0,Math.round(v));$('credits').textContent=fmt(credits);
+    if(credits<=0)log('Out of credits — press Reset.');}
+  function log(html){$('log').innerHTML=html;}
+  function setBet(v){bet=Math.max(5,Math.min(200,v));$('bet').textContent=bet;}
+
+  function overlay(show,big,sub){var o=$('overlay');if(show){o.classList.remove('hidden');
+    $('overlaybig').textContent=big;$('overlaysub').innerHTML=sub||'';}else o.classList.add('hidden');}
+
+  function updateLadder(){for(var r=0;r<5;r++){var el=$('rung'+r);el.className='rung'+
+    (r===rung-1?(fever?' fever active':' active'):'');}
+    $('rungnum').textContent=rung;$('carrier').textContent=fmt(carrier);}
+
+  function overlap(){ // fraction of target covered by tuner window
+    var tw=0.045; // tuner half-influence window
+    var tlo=tunerPos-tw, thi=tunerPos+tw;
+    var glo=targetPos-targetWidth/2, ghi=targetPos+targetWidth/2;
+    var lo=Math.max(tlo,glo), hi=Math.min(thi,ghi);
+    var ov=Math.max(0,hi-lo);
+    // quality: how centered (ov vs tuner window width), capped 0..1
+    var q=ov/(tw*2);
+    return Math.min(1,q);
+  }
+
+  function newTarget(){
+    targetWidth=Math.max(0.07,0.30-(rung-1)*0.055);
+    targetVel=0.0022+(rung-1)*0.0013;
+    targetPos=0.2+Math.random()*0.6;
+    targetDir=Math.random()<0.5?-1:1;
+    lockTimerMax=2600-(rung-1)*250;
+    lockTimer=lockTimerMax;
+    locking=true;
+    $('lock').disabled=false;
+  }
+
+  function startCarrier(){
+    if(running)return;
+    if(credits<bet){log('Not enough credits for that bet.');return;}
+    setCredits(credits-bet);
+    running=true;fever=false;rung=1;carrier=0;
+    overlay(false);
+    $('start').disabled=true;$('cash').disabled=false;
+    newTarget();updateLadder();
+    log('Carrier live — chase the band and LOCK while covering it.');
+    loop(performance.now());
+  }
+
+  function startFever(){
+    fever=true;rung=5;locking=false;$('lock').disabled=true;
+    feverPings=6;feverGood=0;feverHits=0;pingOn=false;pingTimer=600;
+    target.classList.add('fever');
+    updateLadder();
+    log('<b>⚡ FEVER LOCK-ON</b> — band PINGS in bursts. LOCK each clean ping for a stacking multiplier!');
+    $('cash').disabled=true;
+  }
+
+  function doFeverPingTick(dt){
+    pingTimer-=dt;
+    if(pingTimer<=0){
+      if(pingOn){ // ping just ended (missed window auto)
+        pingOn=false;pingTimer=350+Math.random()*350;
+        target.style.opacity=0;
+      } else {
+        pingOn=true;pingTimer=600+Math.random()*250;
+        targetPos=0.15+Math.random()*0.7;
+        targetWidth=0.10;
+        target.style.opacity=1;
+      }
+    }
+  }
+
+  function feverLock(){
+    if(!pingOn)return false;
+    var q=overlap();
+    pingOn=false;target.style.opacity=0;pingTimer=400;
+    feverHits++;
+    if(q>0.15){
+      feverGood++;
+      var add=bet*4*(1+q);
+      carrier+=add;
+      log('Ping locked! quality '+(q*100|0)+'% &nbsp; +'+fmt(add)+' &nbsp; stack x'+(1+feverGood*0.5).toFixed(1));
+      flash('+'+fmt(add));
+    } else {
+      log('Ping slipped — no clean lock that burst.');
+    }
+    if(feverHits>=feverPings)endFever();
+    updateLadder();
+    return true;
+  }
+
+  function endFever(){
+    var stackMult=1+feverGood*0.5;
+    var perfect=(feverGood===feverPings);
+    var total=carrier*stackMult;
+    if(perfect){
+      total+=bet*200; // RESONANCE jackpot
+      overlay(true,'RESONANCE!','Full message received — JACKPOT +'+fmt(bet*200)+'<br>Carrier x'+stackMult.toFixed(1)+' = <b style="color:#ffcf4d">'+fmt(total)+'</b> cr');
+      log('<b style="color:#ff3e6e">RESONANCE JACKPOT!</b> Perfect ping streak — +'+fmt(total)+' cr');
+    } else {
+      overlay(true,'FEVER BANKED','Ping streak '+feverGood+'/'+feverPings+' &nbsp; carrier x'+stackMult.toFixed(1)+'<br>Banked <b style="color:#ffcf4d">'+fmt(total)+'</b> cr');
+      log('Fever over — banked '+fmt(total)+' cr (x'+stackMult.toFixed(1)+').');
+    }
+    setCredits(credits+total);
+    endRun();
+  }
+
+  function doLock(){
+    if(fever){feverLock();return;}
+    if(!locking||!running)return;
+    var q=overlap();
+    locking=false;$('lock').disabled=true;
+    if(q<=0.001){ // whiff
+      flash('WHIFF',true);
+      log('<b style="color:#ff3e6e">WHIFF</b> — no overlap. Carrier of '+fmt(carrier)+' lost. Back to rung 1.');
+      overlay(true,'WHIFF','Band slipped off the cursor. Carrier lost.');
+      setTimeout(function(){endRun();},900);
+      return;
+    }
+    var pay=bet*rungMult[rung-1]*q;
+    carrier+=pay;
+    flash('+'+fmt(pay));
+    log('Lock! cover '+(q*100|0)+'% &nbsp; +'+fmt(pay)+' &nbsp; carrier '+fmt(carrier)+'. Climb or CASH?');
+    if(rung<5){rung++;updateLadder();newTarget();}
+    else{updateLadder();startFever();}
+  }
+
+  function whiffExpire(){
+    locking=false;$('lock').disabled=true;
+    flash('WHIFF',true);
+    log('<b style="color:#ff3e6e">Lock timer expired</b> — whiff! Carrier lost.');
+    overlay(true,'WHIFF','You hesitated. The carrier dropped.');
+    setTimeout(function(){endRun();},900);
+  }
+
+  function doCash(){
+    if(!running||fever)return;
+    if(carrier<=0){log('Nothing banked yet.');return;}
+    setCredits(credits+carrier);
+    log('<b>CASH</b> — banked carrier of '+fmt(carrier)+' cr safely.');
+    overlay(true,'CASHED','Banked '+fmt(carrier)+' cr.');
+    endRun();
+  }
+
+  function endRun(){
+    running=false;fever=false;locking=false;
+    $('start').disabled=false;$('lock').disabled=true;$('cash').disabled=true;
+    target.classList.remove('fever');target.style.opacity=1;
+    carrier=0;rung=1;updateLadder();
+    if(raf){cancelAnimationFrame(raf);raf=null;}
+    timerfill.style.width='100%';locklight.classList.remove('on');
+  }
+
+  function flash(txt,bad){
+    var f=document.createElement('div');f.className='big';f.textContent=txt;
+    f.style.position='absolute';f.style.top='6px';f.style.left='0';f.style.right='0';
+    f.style.pointerEvents='none';f.style.zIndex='15';
+    if(bad)f.style.color='#ff3e6e',f.style.textShadow='0 0 24px #ff3e6e';
+    strip.parentNode.appendChild(f);
+    setTimeout(function(){f.remove();},700);
+  }
+
+  function loop(t){
+    var dt=Math.min(50,t-last);last=t;
+    if(running){
+      if(fever){
+        doFeverPingTick(dt);
+        target.style.left=(targetPos*100)+'%';
+        target.style.width=(targetWidth*100)+'%';
+      } else if(locking){
+        // drift with honest jitter
+        targetPos+=targetDir*targetVel*(dt/16.67);
+        if(Math.random()<0.04)targetVel=Math.max(0.0015,targetVel+(Math.random()-0.5)*0.0015);
+        if(targetPos<targetWidth/2){targetPos=targetWidth/2;targetDir=1;}
+        if(targetPos>1-targetWidth/2){targetPos=1-targetWidth/2;targetDir=-1;}
+        if(Math.random()<0.015)targetDir*=-1;
+        target.style.left=((targetPos-targetWidth/2)*100)+'%';
+        target.style.width=(targetWidth*100)+'%';
+        // timer
+        lockTimer-=dt;
+        timerfill.style.width=Math.max(0,(lockTimer/lockTimerMax*100))+'%';
+        if(lockTimer<=0){whiffExpire();}
+      }
+      // meter / tuner / light
+      tuner.style.left=(tunerPos*100)+'%';
+      var q=(fever?(pingOn?overlap():0):overlap());
+      meterfill.style.width=(q*100)+'%';
+      if(q>0.6){meterfill.style.background='#3ef0c0';locklight.classList.add('on');}
+      else if(q>0.2){meterfill.style.background='#ffcf4d';locklight.classList.remove('on');}
+      else{meterfill.style.background='#ff3e6e';locklight.classList.remove('on');}
+    }
+    raf=requestAnimationFrame(loop);
+  }
+
+  // inputs
+  $('knob').addEventListener('input',function(){tunerPos=this.value/1000;tuner.style.left=(tunerPos*100)+'%';});
+  strip.addEventListener('mousemove',function(e){var r=strip.getBoundingClientRect();
+    tunerPos=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));$('knob').value=tunerPos*1000;});
+  $('start').onclick=startCarrier;
+  $('lock').onclick=doLock;
+  $('cash').onclick=doCash;
+  $('betup').onclick=function(){setBet(bet+5);};
+  $('betdown').onclick=function(){setBet(bet-5);};
+  $('test').onclick=function(){
+    if(!running)startCarrier();
+    setTimeout(function(){if(running&&!fever){carrier+=bet*8;startFever();}},120);
+  };
+  $('reset').onclick=function(){endRun();setCredits(1000);overlay(true,'READY','Place a bet and press CARRIER to begin tuning.');log('Reset. 1000 credits restored.');};
+  document.addEventListener('keydown',function(e){if(e.code==='Space'){e.preventDefault();if(running)doLock();else startCarrier();}});
+
+  setBet(10);setCredits(1000);updateLadder();
+  loop(performance.now());
+})();
+</script>
+</body>
+</html>

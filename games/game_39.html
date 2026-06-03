@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voltaic Grid</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+#top h1{margin:0;font-size:18px;letter-spacing:2px;color:#ff3e6e;text-shadow:0 0 8px #ff3e6e88}
+#cred{font-size:16px;color:#ffcf4d}
+#main{flex:1;display:flex;min-height:0}
+#left{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;position:relative}
+#right{width:210px;background:#1a1a28;border-left:1px solid #333;padding:10px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+#board{display:flex}
+#grid{display:grid;grid-template-columns:repeat(5,60px);grid-template-rows:repeat(5,60px);gap:4px;background:#0c0c14;padding:6px;border-radius:6px}
+.cell{background:#1a1a28;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:bold;position:relative;border:1px solid #2a2a3a}
+.cell.revealed{background:#23233a}
+.cell.mult{background:#1f3a3a;color:#3ef0c0}
+.cell.junction{background:#3a3320;color:#ffcf4d;box-shadow:0 0 8px #ffcf4d}
+.cell.short{background:#3a1a28;color:#ff3e6e}
+.cell.token{box-shadow:0 0 0 3px #ff3e6e,0 0 14px #ff3e6e}
+.cell.token::after{content:"⚡";position:absolute;font-size:20px}
+.cell.floor{outline:2px dashed #ffcf4d}
+.cell.swept{animation:sw .4s}
+@keyframes sw{50%{background:#3ef0c0;color:#0c0c14}}
+#hazards{display:flex;flex-direction:column;justify-content:space-between;padding:6px 0 6px 8px;font-size:10px;color:#9999b0}
+.hz{height:60px;display:flex;align-items:center}
+button{background:#ff3e6e;color:#fff;border:none;padding:9px;border-radius:5px;font-weight:bold;cursor:pointer;font-family:inherit;font-size:13px}
+button:hover{filter:brightness(1.15)}
+button:disabled{opacity:.4;cursor:default}
+.alt{background:#3ef0c0;color:#0c0c14}
+.gold{background:#ffcf4d;color:#0c0c14}
+#dirs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px}
+#msg{padding:6px 14px;background:#1a1a28;border-top:1px solid #333;font-size:13px;min-height:20px;color:#3ef0c0}
+.lbl{font-size:11px;color:#9999b0;text-transform:uppercase;letter-spacing:1px}
+#mult{font-size:26px;color:#3ef0c0;font-weight:bold}
+#info{font-size:11px;color:#9999b0;line-height:1.5}
+</style>
+</head>
+<body>
+<div id="top"><h1>VOLTAIC GRID</h1><div id="cred">CREDITS <span id="credVal">1000</span></div></div>
+<div id="main">
+<div id="left">
+<div id="board"><div id="grid"></div><div id="hazards"></div></div>
+</div>
+<div id="right">
+<div class="lbl">Bet</div>
+<div style="display:flex;align-items:center;gap:6px;justify-content:center"><button id="betDown">-</button><span id="betVal">10</span><button id="betUp">+</button></div>
+<button id="start">CHARGE ▶</button>
+<div class="lbl">Multiplier</div>
+<div id="mult">1.00x</div>
+<div class="lbl">Step</div>
+<div id="dirs"><button id="L" disabled>◀ Left</button><button id="U" disabled>▲ Up</button><button id="R" disabled>Right ▶</button></div>
+<button id="bank" class="gold" disabled>BANK</button>
+<button id="test" class="alt">⚡ TEST FEATURE</button>
+<button id="reset" class="gold">Reset</button>
+<div id="info">Steer the charge up/left/right (never back). Multiplier nodes add value; junctions lock a floor; shorts bust. Light every junction for OVERLOAD.</div>
+</div>
+</div>
+<div id="msg">Set your bet and press CHARGE. Reach the top row to complete a circuit.</div>
+<script>
+(function(){
+const N=5,TOTAL=25;
+const T={MULT:0,SHORT:1,JUNCTION:2};
+let credits=1000,bet=10;
+let type=[],mval=[],revealed=[];
+let pos=-1,lastDir=null,mult=1,floor=0,active=false;
+let junctionsTotal=0,junctionsHit=0;
+const $=id=>document.getElementById(id);
+const gridEl=$("grid"),hzEl=$("hazards");
+let cells=[];
+for(let i=0;i<TOTAL;i++){const d=document.createElement("div");d.className="cell";gridEl.appendChild(d);cells.push(d);}
+let hzCells=[];
+for(let r=0;r<N;r++){const d=document.createElement("div");d.className="hz";hzEl.appendChild(d);hzCells.push(d);}
+
+function setCred(v){credits=Math.max(0,Math.round(v));$("credVal").textContent=credits;}
+function msg(t){$("msg").textContent=t;}
+function rc(i){return [Math.floor(i/N),i%N];}
+function idx(r,c){return r*N+c;}
+
+function build(){
+  type=new Array(TOTAL).fill(T.MULT);
+  mval=new Array(TOTAL).fill(0);
+  revealed=new Array(TOTAL).fill(false);
+  junctionsTotal=0;junctionsHit=0;
+  for(let i=0;i<TOTAL;i++){
+    let [r,c]=rc(i);
+    let dist=(N-1-r)+Math.min(c,N-1-c); // rough distance from bottom-centre start
+    let edgeBoost=(c===0||c===N-1)?2:0;
+    let baseM = 0.3 + (N-1-r)*0.4 + edgeBoost*0.6;
+    mval[i]=Math.round(baseM*10)/10;
+    let cornerness=(c===0||c===N-1)?0.30:0.12;
+    let r2=Math.random();
+    if(r2<cornerness)type[i]=T.SHORT;
+    else if(r2<cornerness+0.12)type[i]=T.JUNCTION;
+    else type[i]=T.MULT;
+  }
+  // start cell bottom-centre safe
+  const start=idx(N-1,2);
+  type[start]=T.MULT;mval[start]=0;
+  junctionsTotal=type.filter(t=>t===T.JUNCTION).length;
+}
+
+function hazardCount(r){let c=0;for(let col=0;col<N;col++){let i=idx(r,col);if(type[i]===T.SHORT&&!revealed[i])c++;}return c;}
+function render(){
+  for(let i=0;i<TOTAL;i++){
+    const c=cells[i];c.className="cell";
+    if(revealed[i]){
+      c.classList.add("revealed");
+      if(type[i]===T.MULT){c.classList.add("mult");c.textContent="+"+mval[i];}
+      else if(type[i]===T.JUNCTION){c.classList.add("junction");c.textContent="⚑";}
+      else if(type[i]===T.SHORT){c.classList.add("short");c.textContent="✖";}
+    }else c.textContent="";
+  }
+  if(pos>=0)cells[pos].classList.add("token");
+  for(let r=0;r<N;r++){let h=hazardCount(r);hzCells[r].textContent="r"+(N-r)+": "+h+(h===1?" short":" shorts");hzCells[r].style.color=h>=3?"#ff3e6e":h>=1?"#ffcf4d":"#3ef0c0";}
+  $("mult").textContent=mult.toFixed(2)+"x";
+}
+function markFloor(){let [r,c]=rc(pos);} // floors visually marked when junction hit
+
+function start(){
+  if(active)return;
+  if(credits<bet){msg("Not enough credits.");return;}
+  setCred(credits-bet);
+  build();
+  pos=idx(N-1,2);revealed[pos]=true;lastDir="up";mult=1;floor=0;active=true;junctionsHit=0;
+  $("start").disabled=true;$("bank").disabled=false;
+  updateDirs();render();
+  msg("Charged at 1.00x. Pick a direction — read the per-row short counts.");
+}
+function neighborOf(dir){
+  let [r,c]=rc(pos);
+  if(dir==="up"&&r>0)return idx(r-1,c);
+  if(dir==="left"&&c>0)return idx(r,c-1);
+  if(dir==="right"&&c<N-1)return idx(r,c+1);
+  return -1;
+}
+function updateDirs(){
+  // never go back the way you came: lastDir is direction we moved; opposite is forbidden, but we only allow up/left/right anyway (never down)
+  $("U").disabled=!active||neighborOf("up")<0;
+  $("L").disabled=!active||neighborOf("left")<0;
+  $("R").disabled=!active||neighborOf("right")<0;
+}
+function step(dir){
+  if(!active)return;
+  let n=neighborOf(dir);
+  if(n<0)return;
+  revealed[n]=true;pos=n;lastDir=dir;
+  if(type[n]===T.SHORT){
+    active=false;render();
+    cells[n].classList.add("short");
+    msg("⚡✖ SHORT-CIRCUIT! The grid sparks out — stake lost.");
+    endRun(false);return;
+  }
+  if(type[n]===T.MULT){
+    mult+=mval[n];
+    msg("Multiplier node +"+mval[n]+" → "+mult.toFixed(2)+"x");
+  }
+  if(type[n]===T.JUNCTION){
+    floor=mult;junctionsHit++;
+    cells[n].classList.add("floor");
+    msg("⚑ JUNCTION! Floor locked at "+floor.toFixed(2)+"x ("+junctionsHit+"/"+junctionsTotal+" lit).");
+    if(junctionsHit>=junctionsTotal&&junctionsTotal>0){overload();return;}
+  }
+  // top row auto-bank (capped)
+  let [r]=rc(n);
+  if(r===0){
+    render();updateDirs();
+    let capped=Math.min(mult,10);
+    msg("Circuit complete at top row — auto-banked (cap 10x) at "+capped.toFixed(2)+"x.");
+    let saved=mult;mult=capped;endRun(true);mult=saved;return;
+  }
+  render();updateDirs();
+}
+function overload(){
+  active=false;render();
+  msg("⚡⚡ OVERLOAD! Lattice energized — sweeping every unreached node, shorts disabled...");
+  // sweep: add all unrevealed MULT values, shorts off
+  let added=0,seq=[];
+  for(let i=0;i<TOTAL;i++)if(!revealed[i]&&type[i]===T.MULT){seq.push(i);}
+  let k=0;
+  function sweepNext(){
+    if(k>=seq.length){
+      let pay=Math.round(mult*bet);
+      setCred(credits+pay);
+      msg("OVERLOAD sweep banked everything → "+mult.toFixed(2)+"x = +"+pay+"!");
+      finishUI();return;
+    }
+    let i=seq[k++];revealed[i]=true;mult+=mval[i];
+    cells[i].classList.add("revealed","mult","swept");cells[i].textContent="+"+mval[i];
+    $("mult").textContent=mult.toFixed(2)+"x";
+    setTimeout(sweepNext,120);
+  }
+  sweepNext();
+}
+function bank(){
+  if(!active)return;
+  let m=Math.max(mult,floor);
+  let pay=Math.round(m*bet);
+  setCred(credits+pay);
+  msg("Banked "+m.toFixed(2)+"x = +"+pay+".");
+  active=false;endRun(true);
+}
+function endRun(won){
+  if(won&&mult>0){let m=Math.max(mult,floor);if(!arguments.callee._silent){}}
+  // pay on bank handled; on short, pay floor if any
+  if(!won&&floor>0){let pay=Math.round(floor*bet);setCred(credits+pay);msg("Short! But junction floor saved "+floor.toFixed(2)+"x → +"+pay);}
+  else if(won&&mult<=10){}
+  finishUI();
+}
+function finishUI(){
+  active=false;$("start").disabled=false;$("bank").disabled=true;
+  $("U").disabled=true;$("L").disabled=true;$("R").disabled=true;
+}
+
+$("start").onclick=start;
+$("U").onclick=()=>step("up");
+$("L").onclick=()=>step("left");
+$("R").onclick=()=>step("right");
+$("bank").onclick=bank;
+$("betUp").onclick=()=>{bet=Math.min(100,bet+10);$("betVal").textContent=bet;};
+$("betDown").onclick=()=>{bet=Math.max(10,bet-10);$("betVal").textContent=bet;};
+$("test").onclick=()=>{
+  if(active)return;if(credits<bet){msg("Need credits.");return;}
+  setCred(credits-bet);build();
+  // force a winnable junction-rich layout: convert most non-start cells, leave a clear path
+  pos=idx(N-1,2);revealed[pos]=true;lastDir="up";mult=1;floor=0;active=true;
+  // make all junctions reachable quickly: set only 2 junctions on the path up the centre column
+  for(let i=0;i<TOTAL;i++){if(type[i]===T.JUNCTION)type[i]=T.MULT;if(type[i]===T.SHORT&&i%N===2)type[i]=T.MULT;}
+  // place junctions at centre column rows 3 and 2
+  type[idx(3,2)]=T.JUNCTION;type[idx(2,2)]=T.JUNCTION;type[idx(1,2)]=T.MULT;
+  junctionsTotal=type.filter(t=>t===T.JUNCTION).length;junctionsHit=0;
+  $("start").disabled=true;$("bank").disabled=false;updateDirs();render();
+  msg("⚡ TEST: clear centre path — step UP repeatedly to hit both junctions and trigger OVERLOAD.");
+};
+$("reset").onclick=()=>{setCred(1000);bet=10;$("betVal").textContent=bet;active=false;pos=-1;mult=1;floor=0;
+  type=new Array(TOTAL).fill(T.MULT);revealed=new Array(TOTAL).fill(false);mval=new Array(TOTAL).fill(0);
+  finishUI();render();msg("Reset. Press CHARGE to play.");};
+
+build();render();
+})();
+</script>
+</body>
+</html>

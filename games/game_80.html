@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Knuckle &amp; Bone</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #top{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+  #title{font-weight:bold;font-size:18px;color:#ff3e6e;letter-spacing:1px}
+  #title small{display:block;color:#8a8aa0;font-weight:normal;font-size:11px}
+  #credits{font-size:18px;color:#ffcf4d}
+  #wrap{flex:1;display:flex;flex-direction:column;padding:10px;gap:10px;overflow:auto}
+  #pots{display:flex;gap:10px}
+  .potBox{flex:1;background:#1e1e2e;border-radius:10px;padding:10px;text-align:center}
+  .potBox .v{font-size:24px;font-weight:bold;color:#ffcf4d}
+  .potBox.bone .v{color:#ff3e6e}
+  #felt{flex:1;background:radial-gradient(ellipse at center,#1a2e1a,#101810);border-radius:14px;padding:14px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-content:flex-start;border:2px solid #2a3a2a}
+  .seat{width:160px;background:#1e1e2e;border-radius:10px;padding:10px;text-align:center;border:1px solid #2a2a3a}
+  .seat.you{border-color:#3ef0c0}
+  .seat.out{opacity:.35}
+  .seat h3{margin:0 0 4px;font-size:13px}
+  .dice{font-size:22px;letter-spacing:2px;min-height:26px}
+  .hp{height:10px;background:#3a0e1e;border-radius:5px;margin:6px 0;overflow:hidden}
+  .hp>div{height:100%;background:linear-gradient(90deg,#3ef0c0,#ffcf4d);transition:width .3s}
+  .cup{font-size:30px;margin:4px 0}
+  .commit{font-size:22px;font-weight:bold;color:#ffcf4d;min-height:24px}
+  .commit.hidden{color:#444}
+  .win{color:#3ef0c0;text-shadow:0 0 10px #3ef0c0}
+  .crack{animation:shake .3s 3}
+  @keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+  #bidPanel{background:#1e1e2e;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+  #window{font-size:12px;color:#3ef0c0}
+  #wheel{display:flex;align-items:center;gap:10px;justify-content:center}
+  #wheelVal{font-size:34px;color:#ffcf4d;font-weight:bold;min-width:70px;text-align:center}
+  #wheel input{flex:1;max-width:300px}
+  button{background:#ff3e6e;color:#fff;border:none;border-radius:6px;padding:8px 12px;font-family:inherit;font-weight:bold;cursor:pointer;font-size:13px}
+  button:hover{filter:brightness(1.1)}button:disabled{opacity:.4;cursor:default}
+  button.sec{background:#2a2a3a;color:#e8e8f0}
+  button.gold{background:#3a2a1a;color:#ffcf4d}
+  button.small{padding:4px 10px}
+  #controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  #countdown{font-size:18px;color:#ff3e6e;font-weight:bold}
+  #msg{background:#0e0e16;border-radius:8px;padding:8px 12px;color:#3ef0c0;font-size:13px;min-height:18px}
+  #overlay{position:absolute;inset:0;background:#0b0b12f0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:20;padding:20px}
+  #overlay h1{font-size:38px;margin:0;color:#ffcf4d;text-shadow:0 0 24px #ffcf4d}
+  #overlay.bone h1{color:#ff3e6e;text-shadow:0 0 24px #ff3e6e;font-size:46px}
+  .small{font-size:11px;color:#8a8aa0}
+  .badge{font-size:10px;padding:2px 6px;border-radius:4px;background:#3a0e1e;color:#ff3e6e}
+  .badge.last{background:#3a2a1a;color:#ffcf4d}
+</style>
+</head>
+<body>
+<div id="top">
+  <div id="title">KNUCKLE &amp; BONE <small>lowest unique bid wins — but winning cheap bruises you</small></div>
+  <div id="credits">CREDITS <span id="cr">1000</span></div>
+</div>
+<div id="wrap">
+  <div id="pots">
+    <div class="potBox"><div class="small">POT</div><div class="v" id="potV">0</div></div>
+    <div class="potBox bone"><div class="small">BONE POT (progressive)</div><div class="v" id="boneV">0</div></div>
+  </div>
+  <div id="felt"></div>
+  <div id="bidPanel">
+    <div id="window">Your safe window: dial a number. Lower = riskier bruise; collisions void you.</div>
+    <div id="wheel">
+      <button class="sec small" id="wDown">−</button>
+      <input type="range" id="wheelSlider" min="0" max="100" value="40" step="1">
+      <button class="sec small" id="wUp">+</button>
+      <div id="wheelVal">40</div>
+    </div>
+    <div id="controls">
+      <button id="btnSlam">SLAM</button>
+      <button id="btnHold" class="sec">HOLD-BACK (fold)</button>
+      <button id="btnTest" class="gold">⚡ TEST FEATURE</button>
+      <button id="btnReset" class="sec">Reset</button>
+      <span id="countdown"></span>
+    </div>
+  </div>
+  <div id="msg">Roll dealt. Dial a low-but-not-reckless number and SLAM.</div>
+</div>
+<div id="overlay"><h1 id="ovTitle"></h1><p id="ovBody"></p><button id="ovBtn" style="margin-top:14px">NEXT ROUND</button></div>
+<script>
+(function(){
+  var SEATS=4, ANTE=30, START_HP=300, CAP=100;
+  var credits=1000, bonePot=400, state=null, cdTimer=null;
+  var $=function(i){return document.getElementById(i)};
+  var rnd=function(n){return Math.floor(Math.random()*n)};
+  function setCredits(v){credits=Math.max(0,Math.round(v));$('cr').textContent=credits;}
+  var hp=[START_HP,START_HP,START_HP,START_HP];
+  var alive=[true,true,true,true];
+  var DICE=['⚀','⚁','⚂','⚃','⚄','⚅'];
+
+  function aliveCount(){var c=0;for(var s=0;s<SEATS;s++)if(alive[s])c++;return c;}
+
+  function newRound(){
+    if(credits<ANTE){msg('Out of credits! Reset.');return;}
+    var lastKnuckle = aliveCount()===2;
+    // deal dice to each alive seat
+    var rolls=[],windows=[];
+    for(var s=0;s<SEATS;s++){
+      if(!alive[s]){rolls.push(null);windows.push(null);continue;}
+      var d=[1+rnd(6),1+rnd(6),1+rnd(6)]; rolls.push(d);
+      var sum=d[0]+d[1]+d[2]; // 3..18
+      // higher roll -> can bid lower safely: window floor lower
+      var floor=Math.max(1, 25 - sum); // sum 18 -> floor 7; sum 3 -> floor 22
+      windows.push({lo:floor, hi:CAP});
+    }
+    state={rolls:rolls,windows:windows,commits:[null,null,null,null],folded:[false,false,false,false],
+      revealed:false,lastKnuckle:lastKnuckle,locked:false};
+    // your window
+    var w=windows[0];
+    if(w){ $('wheelSlider').min=w.lo; $('wheelSlider').max=CAP; $('wheelSlider').value=Math.min(CAP,w.lo+10); syncWheel(); }
+    $('window').textContent='Your dice sum sets your safe window: bid from '+(w?w.lo:'-')+' to '+CAP+'. (Higher roll = safer to go low.)';
+    setCredits(credits-ANTE);
+    state.pot=(state.potCarry||0)+ANTE*aliveCount();
+    state.potCarry=0;
+    $('btnSlam').disabled=false; $('btnHold').disabled=false;
+    msg(lastKnuckle?'⚔ LAST KNUCKLE — sudden death for the pot + Bone Pot!':'Roll dealt. Dial low-but-safe and SLAM.');
+    renderFelt(); updatePots();
+    startCountdown();
+  }
+
+  function startCountdown(){
+    clearInterval(cdTimer);
+    var t=8; $('countdown').textContent='⏱ '+t;
+    cdTimer=setInterval(function(){
+      t--; $('countdown').textContent='⏱ '+t;
+      if(t<=0){ clearInterval(cdTimer); if(state.commits[0]===null && !state.folded[0]){ youSlam(true); } else if(!state.locked){ lockAndReveal(); } }
+    },1000);
+  }
+
+  function youSlam(auto){
+    if(state.locked||!alive[0]) return;
+    var v=parseInt($('wheelSlider').value);
+    var w=state.windows[0];
+    if(v<w.lo) v=w.lo;
+    state.commits[0]=v; state.folded[0]=false;
+    $('btnSlam').disabled=true; $('btnHold').disabled=true;
+    if(auto) msg('Time! Auto-slammed at '+v+'.');
+    else msg('You SLAMMED '+v+'. Locking in the table...');
+    botCommits();
+    lockAndReveal();
+  }
+
+  function youHold(){
+    if(state.locked||!alive[0]) return;
+    state.folded[0]=true; state.commits[0]=null;
+    $('btnSlam').disabled=true; $('btnHold').disabled=true;
+    msg('You HELD BACK — sit this round out.');
+    botCommits();
+    lockAndReveal();
+  }
+
+  function botCommits(){
+    for(var s=1;s<SEATS;s++){
+      if(!alive[s]){continue;}
+      if(state.commits[s]!==null||state.folded[s]) continue;
+      var w=state.windows[s];
+      // bots fold rarely; mostly bid near low end with spread
+      if(Math.random()<0.12){ state.folded[s]=true; continue; }
+      var range=CAP-w.lo;
+      // weight toward lower part of their window but with jitter to cause collisions
+      var bias=Math.random()*Math.random(); // skew low
+      var v=Math.round(w.lo + bias*range*0.5 + rnd(6));
+      v=Math.min(CAP,Math.max(w.lo,v));
+      state.commits[s]=v;
+    }
+  }
+
+  function lockAndReveal(){
+    if(state.locked) return;
+    state.locked=true; clearInterval(cdTimer); $('countdown').textContent='';
+    botCommits();
+    // reveal cups slowest-first (highest commit revealed first)
+    var entries=[];
+    for(var s=0;s<SEATS;s++){ if(alive[s] && !state.folded[s] && state.commits[s]!==null) entries.push({s:s,v:state.commits[s]}); }
+    entries.sort(function(a,b){return b.v-a.v;}); // slowest (highest) first
+    state.revealed=true;
+    var i=0;
+    var iv=setInterval(function(){
+      if(i>=entries.length){ clearInterval(iv); setTimeout(settle,500); return; }
+      state['show'+entries[i].s]=true;
+      renderFelt();
+      i++;
+    },500);
+  }
+
+  function settle(){
+    // find lowest unique
+    var counts={};
+    for(var s=0;s<SEATS;s++){ if(alive[s]&&!state.folded[s]&&state.commits[s]!=null){ var v=state.commits[s]; counts[v]=(counts[v]||0)+1; } }
+    var uniques=[];
+    for(var v in counts){ if(counts[v]===1) uniques.push(parseInt(v)); }
+    uniques.sort(function(a,b){return a-b;});
+    var winner=-1, winVal=-1;
+    if(uniques.length){
+      winVal=uniques[0];
+      for(var s=0;s<SEATS;s++){ if(state.commits[s]===winVal && alive[s] && !state.folded[s]){ winner=s; break; } }
+    }
+    var potBefore=state.pot;
+    var bruise=0, payout=0;
+    if(winner<0){
+      // all collided / all folded — pot rolls over
+      state.potCarry=state.pot;
+      finishRound('NO WINNER','Every bid collided or folded — the pot rolls over to '+state.pot+' next round.',false,winner);
+      return;
+    }
+    // bruise tax: punishes very low bids hard. tax curve ~ (CAP - bid)
+    bruise = Math.round(Math.pow((CAP - winVal)/CAP, 1.6) * 140 + 5);
+    payout = state.pot - 0; // winner takes pot; bruise hits HP not pot
+    // apply
+    hp[winner]-=bruise;
+    // crack animation flag
+    state.crackSeat=winner;
+    var boneWin=false;
+    if(state.lastKnuckle){
+      payout += bonePot; boneWin=true;
+    }
+    if(winner===0){ setCredits(credits+payout); }
+    // losers' stakes already in pot; pot resets next round (winner took it)
+    state.pot=0;
+    // elimination check
+    var eliminated=[];
+    for(var s=0;s<SEATS;s++){ if(alive[s] && hp[s]<=0){ alive[s]=false; eliminated.push(s); bonePot+=ANTE*2; } }
+
+    var title, body, bone=false;
+    if(boneWin && winner===0){ title='💀 BONE POT! 💀'; bone=true; body='You took LAST KNUCKLE with low-unique '+winVal+' — pot '+potBefore+' + Bone Pot '+(bonePot)+' → +'+payout+'! Bruise '+bruise+' cracks your bar.'; }
+    else if(boneWin){ title='LAST KNUCKLE LOST'; body='Seat '+winner+' won with '+winVal+', taking the pot + Bone Pot. You walk away.'; }
+    else if(winner===0){ title='YOU STEAL THE POT'; body='Lowest UNIQUE bid '+winVal+' wins '+potBefore+'! Bruise tax '+bruise+' cracks your health bar (cheap steals hurt).'; }
+    else { title='SEAT '+winner+' WINS'; body='Seat '+winner+'\'s low-unique '+winVal+' took the pot ('+potBefore+'). Their bar cracked by '+bruise+'. Your stake fed the pot.'; }
+    if(eliminated.length) body+=' Eliminated: '+eliminated.map(function(s){return 'Seat '+s;}).join(', ')+' → stakes feed the Bone Pot ('+bonePot+').';
+    finishRound(title,body,bone,winner);
+  }
+
+  function finishRound(title,body,bone,winner){
+    renderFelt();
+    updatePots();
+    if(winner>=0 && state.crackSeat!=null){
+      var felt=$('felt'); var seats=felt.children;
+      if(seats[state.crackSeat]) seats[state.crackSeat].classList.add('crack');
+    }
+    // win check: if you eliminated, or last man
+    if(!alive[0]){ body+=' YOU ARE ELIMINATED.'; }
+    showOverlay(title,body,bone);
+  }
+
+  function renderFelt(){
+    var f=$('felt'); f.innerHTML='';
+    for(var s=0;s<SEATS;s++){
+      var d=document.createElement('div'); d.className='seat'+(s===0?' you':'')+(alive[s]?'':' out');
+      var diceTxt='';
+      if(alive[s] && state.rolls[s]){
+        diceTxt = s===0 ? state.rolls[s].map(function(x){return DICE[x-1];}).join('') : (state.revealed?'??? ':'🎲🎲🎲');
+      }
+      var commitShown = (s===0) || state['show'+s];
+      var cv;
+      if(!alive[s]) cv='—';
+      else if(state.folded[s] && (s===0||state.locked)) cv='FOLD';
+      else if(commitShown && state.commits[s]!=null) cv=state.commits[s];
+      else if(state.commits[s]!=null && s===0) cv=state.commits[s];
+      else cv='•••';
+      var isWin = state.crackSeat===s;
+      var badge = state.lastKnuckle && alive[s] ? '<span class="badge last">LAST KNUCKLE</span>' : '';
+      d.innerHTML='<h3>Seat '+s+(s===0?' (you)':' (bot)')+'</h3>'+
+        badge+
+        '<div class="dice">'+diceTxt+'</div>'+
+        '<div class="cup">'+(commitShown?(state.folded[s]?'✋':'🦴'):'🥃')+'</div>'+
+        '<div class="commit'+(commitShown?(isWin?' win':''):' hidden')+'">'+cv+'</div>'+
+        '<div class="hp"><div style="width:'+Math.max(0,100*hp[s]/START_HP)+'%"></div></div>'+
+        '<div class="small">HP '+Math.max(0,Math.round(hp[s]))+'</div>';
+      f.appendChild(d);
+    }
+  }
+  function updatePots(){ $('potV').textContent=state?state.pot:0; $('boneV').textContent=bonePot; }
+  function msg(t){$('msg').textContent=t;}
+  function showOverlay(title,body,bone){$('ovTitle').textContent=title;$('ovBody').textContent=body;$('overlay').className=bone?'bone':'';$('overlay').style.display='flex';}
+  function syncWheel(){$('wheelVal').textContent=$('wheelSlider').value;}
+
+  function testFeature(){
+    // force LAST KNUCKLE: kill seats 2 and 3, pump bone pot and a fat carry pot
+    hp=[START_HP,START_HP,0,0]; alive=[true,true,false,false];
+    bonePot=Math.max(bonePot,900);
+    state={potCarry:300};
+    newRound();
+    bonePot=Math.max(bonePot,900);
+    updatePots();
+    msg('⚡ TEST: LAST KNUCKLE sudden death (2 left) for a fat pot + Bone Pot '+bonePot+'. SLAM a low-unique to win it all!');
+  }
+
+  $('wheelSlider').oninput=syncWheel;
+  $('wUp').onclick=function(){$('wheelSlider').value=Math.min(CAP,+$('wheelSlider').value+1);syncWheel();};
+  $('wDown').onclick=function(){var lo=+$('wheelSlider').min;$('wheelSlider').value=Math.max(lo,+$('wheelSlider').value-1);syncWheel();};
+  $('btnSlam').onclick=function(){youSlam(false);};
+  $('btnHold').onclick=youHold;
+  $('btnTest').onclick=testFeature;
+  $('btnReset').onclick=function(){clearInterval(cdTimer);setCredits(1000);bonePot=400;hp=[START_HP,START_HP,START_HP,START_HP];alive=[true,true,true,true];$('overlay').style.display='none';newRound();};
+  $('ovBtn').onclick=function(){
+    $('overlay').style.display='none';
+    if(!alive[0]){ msg('You were eliminated. Reset to play again.'); $('btnSlam').disabled=true; $('btnHold').disabled=true; return; }
+    if(aliveCount()<2){ msg('Not enough players — Reset for a new table.'); return; }
+    if(credits<ANTE){ msg('Out of credits! Reset.'); return; }
+    newRound();
+  };
+
+  setCredits(1000);
+  newRound();
+})();
+</script>
+</body>
+</html>

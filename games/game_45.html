@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lodestone</title>
+<style>
+  html,body{margin:0;height:100%;}
+  *{box-sizing:border-box;}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;
+    display:flex;flex-direction:column;height:100%;overflow:hidden;}
+  #top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;
+    background:#1e1e2e;border-bottom:2px solid #ff3e6e;flex:0 0 auto;}
+  #title{font-weight:bold;font-size:18px;color:#ff3e6e;letter-spacing:1px;}
+  #credits{font-size:16px;color:#ffcf4d;}
+  #wrap{flex:1 1 auto;display:flex;flex-direction:column;padding:8px;gap:6px;overflow:auto;min-height:0;align-items:center;}
+  #status{display:flex;gap:14px;font-size:12px;flex-wrap:wrap;justify-content:center;}
+  #status b{color:#ffcf4d;}
+  #boardwrap{display:flex;align-items:stretch;gap:0;}
+  .edge{writing-mode:vertical-rl;text-orientation:mixed;display:flex;align-items:center;justify-content:center;
+    font-size:11px;font-weight:bold;padding:0 4px;border-radius:6px;}
+  #collector{background:linear-gradient(#3ef0c0,#1e1e2e);color:#14141f;box-shadow:0 0 10px #3ef0c0;}
+  #drain{background:linear-gradient(#ff3e6e,#1e1e2e);color:#fff;}
+  canvas{background:#1e1e2e;border-radius:4px;touch-action:none;max-width:100%;height:auto;}
+  #toolrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;font-size:12px;}
+  .tool{padding:6px 10px;border-radius:6px;cursor:pointer;border:1px solid #44445c;background:#26263a;color:#e8e8f0;}
+  .tool.sel{box-shadow:0 0 8px currentColor;}
+  .tool.plus{color:#ff3e6e;border-color:#ff3e6e;}
+  .tool.minus{color:#3e9bff;border-color:#3e9bff;}
+  .tool.neutral{color:#e8e8f0;}
+  #controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:6px;}
+  button{background:#ff3e6e;color:#fff;border:none;padding:10px 16px;border-radius:6px;font-weight:bold;
+    cursor:pointer;font-family:inherit;font-size:13px;}
+  button.sec{background:#26263a;color:#3ef0c0;border:1px solid #3ef0c0;}
+  button.test{background:#ffcf4d;color:#14141f;}
+  button:disabled{opacity:.4;cursor:not-allowed;}
+  #msg{text-align:center;min-height:20px;color:#3ef0c0;font-size:13px;}
+  #betrow{display:flex;align-items:center;gap:6px;}
+  .bm{background:#26263a;border:1px solid #44445c;color:#e8e8f0;width:28px;height:28px;border-radius:4px;cursor:pointer;}
+  #align{color:#ffcf4d;font-weight:bold;font-size:16px;min-height:20px;text-align:center;}
+</style>
+</head>
+<body>
+<div id="top">
+  <div id="title">LODESTONE</div>
+  <div id="credits">CREDITS: <span id="cr">1000</span></div>
+</div>
+<div id="wrap">
+  <div id="status">
+    <div>CHARGE BUDGET: <b id="budget">5</b></div>
+    <div>PULSES LEFT: <b id="pulses">4</b></div>
+    <div>BANK THIS ROUND: <b id="bank">0</b></div>
+  </div>
+  <div id="align"></div>
+  <div id="boardwrap">
+    <div class="edge" id="collector">COLLECTOR ◀ PAYS</div>
+    <canvas id="cv" width="384" height="384"></canvas>
+    <div class="edge" id="drain">DRAIN ▶ LOST</div>
+  </div>
+  <div id="toolrow">
+    WAND:
+    <span class="tool plus sel" data-t="1">+ (red)</span>
+    <span class="tool minus" data-t="-1">− (blue)</span>
+    <span class="tool neutral" data-t="0">clear</span>
+    <span>— tap cells to set the field</span>
+  </div>
+  <div id="msg">Set magnet charges, then PULSE. Beads slide toward opposite charges into your COLLECTOR (left). Merge to a MONOPOLE for ALIGNMENT.</div>
+</div>
+<div id="controls">
+  <div id="betrow">BET <button class="bm" id="betdn">-</button><span id="bet">10</span><button class="bm" id="betup">+</button></div>
+  <button id="pulse">PULSE</button>
+  <button class="sec" id="newround" disabled>NEXT ROUND</button>
+  <button class="test" id="test">⚡ TEST FEATURE</button>
+  <button class="sec" id="reset">Reset</button>
+</div>
+<script>
+(function(){
+  var N=8, CS=48;
+  var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+  var credits=1000,bet=10;
+  var field=[];   // NxN: -1,0,1
+  var beads=[];   // {r,c,val,tier}
+  var budget=5, pulsesLeft=4, bankRound=0;
+  var tool=1, alignment=false, alignSteps=0, lostToDrain=0, beadsAtStart=0;
+  var arrows=[];  // {fromR,fromC,toR,toC}
+  function setMsg(t){document.getElementById('msg').textContent=t;}
+  function rnd(n){return Math.floor(Math.random()*n);}
+  function tierVal(t){return [5,12,30,80,200][Math.min(t,4)];}
+  function init(){
+    field=[];for(var r=0;r<N;r++){field[r]=[];for(var c=0;c<N;c++)field[r][c]=0;}
+    beads=[];
+    var count=7+rnd(4);
+    for(var i=0;i<count;i++){
+      var r,c,tries=0;
+      do{r=rnd(N);c=2+rnd(N-3);tries++;}while(occupied(r,c)&&tries<40);
+      beads.push({r:r,c:c,tier:0,val:tierVal(0)});
+    }
+    budget=5;pulsesLeft=4;bankRound=0;alignment=false;alignSteps=0;lostToDrain=0;
+    beadsAtStart=beads.length;arrows=[];
+  }
+  function occupied(r,c){return beads.some(function(b){return b.r===r&&b.c===c;});}
+  function beadAt(r,c){return beads.find(function(b){return b.r===r&&b.c===c;});}
+  function draw(){
+    ctx.clearRect(0,0,cv.width,cv.height);
+    for(var r=0;r<N;r++)for(var c=0;c<N;c++){
+      var x=c*CS,y=r*CS;
+      var f=field[r][c];
+      ctx.fillStyle= f===1?'#3a2230': f===-1?'#22304a':'#1e1e2e';
+      ctx.fillRect(x+1,y+1,CS-2,CS-2);
+      ctx.strokeStyle='#2c2c40';ctx.strokeRect(x+1,y+1,CS-2,CS-2);
+      if(f!==0){ctx.fillStyle=f===1?'#ff3e6e':'#3e9bff';ctx.font='12px ui-monospace';ctx.textAlign='left';ctx.textBaseline='top';
+        ctx.fillText(f===1?'+':'−',x+3,y+3);}
+    }
+    // collector / drain tint columns
+    // beads
+    beads.forEach(function(b){
+      var x=b.c*CS+CS/2,y=b.r*CS+CS/2;
+      var rad=10+b.tier*4;
+      ctx.beginPath();ctx.arc(x,y,rad,0,2*Math.PI);
+      var col=['#cfd2e0','#ffcf4d','#ff9b3e','#ff3e6e','#b86bff'][Math.min(b.tier,4)];
+      ctx.fillStyle=col;ctx.fill();
+      ctx.fillStyle='#14141f';ctx.font='bold 11px ui-monospace';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(b.val,x,y);
+      if(b.tier>=4){ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;}
+    });
+    // arrows
+    ctx.strokeStyle='#ffcf4d';ctx.fillStyle='#ffcf4d';ctx.lineWidth=2;
+    arrows.forEach(function(a){
+      var x1=a.fromC*CS+CS/2,y1=a.fromR*CS+CS/2,x2=a.toC*CS+CS/2,y2=a.toR*CS+CS/2;
+      ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+      var ang=Math.atan2(y2-y1,x2-x1);
+      ctx.beginPath();ctx.moveTo(x2,y2);
+      ctx.lineTo(x2-8*Math.cos(ang-0.4),y2-8*Math.sin(ang-0.4));
+      ctx.lineTo(x2-8*Math.cos(ang+0.4),y2-8*Math.sin(ang+0.4));ctx.closePath();ctx.fill();
+    });
+    ctx.lineWidth=1;
+  }
+  function refresh(){
+    document.getElementById('cr').textContent=credits;
+    document.getElementById('bet').textContent=bet;
+    document.getElementById('budget').textContent=budget;
+    document.getElementById('pulses').textContent=pulsesLeft;
+    document.getElementById('bank').textContent=bankRound;
+    document.getElementById('align').textContent=alignment?'⚡ ALIGNMENT — whole grid steers to the collector! ⚡':'';
+    document.getElementById('pulse').disabled=pulsesLeft<=0&&!alignment;
+    document.getElementById('newround').disabled=!(pulsesLeft<=0||beads.length===0)||alignment;
+    draw();
+  }
+  cv.addEventListener('click',function(e){
+    if(alignment){setMsg('Field is locked during ALIGNMENT — just PULSE.');return;}
+    var rect=cv.getBoundingClientRect();
+    var sx=cv.width/rect.width, sy=cv.height/rect.height;
+    var c=Math.floor((e.clientX-rect.left)*sx/CS),r=Math.floor((e.clientY-rect.top)*sy/CS);
+    if(r<0||r>=N||c<0||c>=N)return;
+    if(tool!==0 && field[r][c]===0 && budget<=0){setMsg('Charge budget spent this round.');return;}
+    if(tool===0){if(field[r][c]!==0){field[r][c]=0;budget++;}}
+    else{if(field[r][c]===0){budget--;}field[r][c]=tool;}
+    refresh();
+  });
+  document.querySelectorAll('.tool').forEach(function(el){
+    el.addEventListener('click',function(){tool=+this.dataset.t;
+      document.querySelectorAll('.tool').forEach(function(x){x.classList.remove('sel');});this.classList.add('sel');});
+  });
+  function force(b){
+    // net force: toward nearest opposite charge, away from nearest like; pick best neighbor cell
+    var dirs=[[0,-1],[0,1],[-1,0],[1,0]]; // prefer horizontal toward collector implicitly via scoring
+    var best=null,bestScore=-1e9;
+    // include staying
+    var options=[[0,0]].concat(dirs);
+    options.forEach(function(d){
+      var nr=b.r+d[0],nc=b.c+d[1];
+      if(nr<0||nr>=N)return;
+      // nc can be -1 (collector) or N (drain) — allow for scoring exit
+      var score=0;
+      // sum over all charged cells
+      for(var r=0;r<N;r++)for(var c=0;c<N;c++){
+        var f=field[r][c];if(f===0)continue;
+        var dOld=Math.abs(b.r-r)+Math.abs(b.c-c);
+        var dNew=Math.abs(nr-r)+Math.abs(nc-c);
+        // bead acts as a movable iron/charge; assume bead is attracted to opposite, here treat bead as "+" test?
+        // Simpler: opposite charges attract bead toward them; we treat all charges as attractors weak, but
+        // to keep it directional & intuitive: + cells PUSH bead, - cells PULL bead toward collector side.
+        // Use: bead pulled toward - cells, pushed from + cells.
+        if(f===-1){ score += (dOld-dNew); }
+        else { score += (dNew-dOld); }
+      }
+      if(d[0]===0&&d[1]===0)score-=0.001; // tiny bias to move when tied
+      if(score>bestScore){bestScore=score;best=[nr,nc];}
+    });
+    return best;
+  }
+  function alignForce(b){
+    // strong shared field: everything moves toward collector (left), slight row centering
+    var nc=b.c-1;return [b.r,nc];
+  }
+  function pulse(){
+    if(pulsesLeft<=0 && !alignment){setMsg('No pulses left. NEXT ROUND.');return;}
+    arrows=[];
+    if(!alignment)pulsesLeft--;
+    // compute moves
+    var moves=beads.map(function(b){
+      var t = alignment? alignForce(b) : force(b);
+      return {b:b,to:t};
+    });
+    // resolve: collector exit (nc<0), drain exit (nc>=N), merges
+    var newPositions={}; // "r,c" -> array of beads
+    var collected=[],drained=[];
+    moves.forEach(function(m){
+      var b=m.b,nr=m.to[0],nc=m.to[1];
+      if(nc<0){collected.push(b);arrows.push({fromR:b.r,fromC:b.c,toR:b.r,toC:-0.4});return;}
+      if(nc>=N){drained.push(b);arrows.push({fromR:b.r,fromC:b.c,toR:b.r,toC:N-0.6});return;}
+      if(nr<0||nr>=N){nr=b.r;nc=b.c;} // clamp vertical
+      arrows.push({fromR:b.r,fromC:b.c,toR:nr,toC:nc});
+      b.r=nr;b.c=nc;
+      var k=nr+','+nc;(newPositions[k]=newPositions[k]||[]).push(b);
+    });
+    // remove collected & drained from beads
+    var pay=0;
+    collected.forEach(function(b){pay+=bet*b.val;});
+    if(pay>0){credits+=pay;bankRound+=pay;}
+    lostToDrain+=drained.length;
+    beads=beads.filter(function(b){return collected.indexOf(b)<0&&drained.indexOf(b)<0;});
+    // merges
+    var monopoleFormed=false;
+    Object.keys(newPositions).forEach(function(k){
+      var grp=newPositions[k];if(grp.length<2)return;
+      // merge all into one
+      var sumVal=0,maxTier=0;grp.forEach(function(b){sumVal+=b.val;maxTier=Math.max(maxTier,b.tier);});
+      var nt=Math.min(4,maxTier+1);
+      var keep=grp[0];keep.tier=nt;keep.val=Math.max(sumVal, tierVal(nt));
+      if(nt>=4)monopoleFormed=true;
+      grp.slice(1).forEach(function(b){beads=beads.filter(function(x){return x!==b;});});
+    });
+    draw();
+    var note='';
+    if(pay>0)note+='Collected +'+pay+'. ';
+    if(drained.length)note+=drained.length+' bead'+(drained.length>1?'s':'')+' lost to DRAIN. ';
+    // monopole collected -> alignment
+    var collectedMonopole=collected.some(function(b){return b.tier>=4;});
+    if(collectedMonopole && !alignment){
+      enterAlignment();note+='💜 MONOPOLE collected — ALIGNMENT begins! ';
+    } else if(monopoleFormed){note+='💜 A MONOPOLE formed! Pull it into the collector. ';}
+    if(beads.length===0){
+      if(alignment){
+        // full-flux check
+        if(lostToDrain===0){var jp=bet*300;credits+=jp;bankRound+=jp;note+='🌟 FULL-FLUX JACKPOT — clean sweep, zero drained! +'+jp;}
+        else note+='Alignment cleared the board.';
+        alignment=false;
+        setTimeout(function(){setMsg(note+' Round over — NEXT ROUND.');refresh();},50);
+      } else note+='Board cleared.';
+    }
+    setMsg(note||'Pulse resolved. Re-flip cells and PULSE again.');
+    refresh();
+  }
+  function enterAlignment(){
+    alignment=true;alignSteps=0;
+    // clear field display, lock
+    setMsg('⚡ ALIGNMENT! The grid snaps to one field — every PULSE drags all beads to the collector. Sweep clean for FULL-FLUX!');
+  }
+  document.getElementById('pulse').onclick=pulse;
+  document.getElementById('newround').onclick=function(){
+    if(credits<bet){setMsg('Not enough credits to ante a new round.');refresh();return;}
+    credits-=bet;init();setMsg('New round. Beads scattered. Set the field and PULSE.');refresh();
+  };
+  document.getElementById('test').onclick=function(){
+    // force a monopole bead near collector then enter alignment with several beads
+    init();
+    beads=[];
+    beads.push({r:3,c:1,tier:4,val:tierVal(4)});      // monopole ready to collect
+    for(var i=0;i<6;i++)beads.push({r:rnd(N),c:3+rnd(4),tier:rnd(2),val:0});
+    beads.forEach(function(b){if(b.val===0)b.val=tierVal(b.tier);});
+    lostToDrain=0;
+    enterAlignment();
+    setMsg('⚡ TEST: ALIGNMENT forced with a MONOPOLE. PULSE to avalanche beads into the collector — keep zero drained for FULL-FLUX!');
+    refresh();
+  };
+  document.getElementById('reset').onclick=function(){
+    credits=1000;init();setMsg('Reset. Set the field and PULSE.');refresh();
+  };
+  document.getElementById('betup').onclick=function(){bet=Math.min(100,bet+10);refresh();};
+  document.getElementById('betdn').onclick=function(){bet=Math.max(10,bet-10);refresh();};
+  init();setMsg('Set magnet charges with the wand, then PULSE. Walk beads into the COLLECTOR.');refresh();
+})();
+</script>
+</body>
+</html>

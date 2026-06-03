@@ -1,0 +1,932 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>STRATA — Core-Sample Assay Rig</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#262638; --text:#e8e8f0;
+    --neon:#ff3e6e; --mint:#3ef0c0; --gold:#ffcf4d; --dim:#8a8aa0;
+    --rock1:#5a4a3c; --rock2:#4a3c30; --rock3:#3e3226; --rock4:#332a20; --rock5:#2a221a; --rock6:#221b14;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;
+    display:flex; flex-direction:column; align-items:center;
+    min-height:100%; padding:8px; gap:8px;
+    -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  }
+  .wrap{width:100%; max-width:600px; display:flex; flex-direction:column; gap:8px; flex:1;}
+
+  /* top bar */
+  .topbar{
+    display:flex; justify-content:space-between; align-items:center;
+    background:var(--panel); border:1px solid #33334a; border-radius:10px;
+    padding:8px 12px; gap:8px;
+  }
+  .title{font-weight:800; letter-spacing:2px; font-size:18px;}
+  .title .pick{color:var(--neon); text-shadow:0 0 8px rgba(255,62,110,.6);}
+  .title .sub{display:block; font-size:9px; letter-spacing:1px; color:var(--dim); font-weight:600;}
+  .credits{text-align:right; line-height:1.1;}
+  .credits .lab{font-size:9px; color:var(--dim); letter-spacing:2px;}
+  .credits .val{font-size:22px; font-weight:800; color:var(--gold); text-shadow:0 0 10px rgba(255,207,77,.4);}
+
+  /* stat rail */
+  .rail{display:flex; gap:6px; flex-wrap:wrap;}
+  .stat{
+    flex:1; min-width:84px; background:var(--panel); border:1px solid #33334a;
+    border-radius:8px; padding:6px 8px;
+  }
+  .stat .lab{font-size:8px; color:var(--dim); letter-spacing:1.5px;}
+  .stat .v{font-size:15px; font-weight:800;}
+  .stat.charge .v{color:var(--mint);}
+  .stat.dug .v{color:var(--text);}
+  .stat.depth .v{color:var(--neon);}
+  .stat.won .v{color:var(--gold);}
+  .chargebar{height:6px; background:#0c0c14; border-radius:4px; margin-top:4px; overflow:hidden; border:1px solid #2a2a3a;}
+  .chargebar > i{display:block; height:100%; background:linear-gradient(90deg,var(--mint),#2aa); width:100%; transition:width .25s ease;}
+
+  /* mine grid */
+  .minewrap{
+    background:var(--panel); border:1px solid #33334a; border-radius:10px;
+    padding:8px; position:relative;
+  }
+  .surfacebar{
+    display:flex; justify-content:space-between; align-items:center;
+    font-size:9px; color:var(--dim); letter-spacing:1px; padding:0 2px 5px;
+  }
+  .grid{
+    display:grid; gap:3px; width:100%;
+    grid-template-columns:repeat(8,1fr);
+    touch-action:manipulation;
+  }
+  .cell{
+    position:relative; aspect-ratio:1/1; border-radius:4px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:clamp(11px,3.4vw,19px); font-weight:800;
+    cursor:pointer; user-select:none; overflow:hidden;
+    border:1px solid rgba(0,0,0,.35);
+    transition:transform .08s ease, box-shadow .12s ease;
+  }
+  .cell.rock{ box-shadow: inset 0 2px 3px rgba(255,255,255,.07), inset 0 -3px 5px rgba(0,0,0,.45); }
+  .cell.rock:hover{ filter:brightness(1.22); }
+  .cell.rock.armed{ outline:2px solid var(--mint); outline-offset:-2px; }
+  .cell.rock.armed::after{
+    content:""; position:absolute; inset:0; background:rgba(62,240,192,.12);
+  }
+  /* survey hint shimmer */
+  .cell .survey{
+    position:absolute; inset:0; pointer-events:none;
+    background:radial-gradient(circle at 50% 50%, rgba(255,207,77,var(--hot,0)), transparent 70%);
+    mix-blend-mode:screen;
+  }
+  .cell .hard{
+    position:absolute; bottom:1px; right:2px; font-size:8px; font-weight:700;
+    color:rgba(255,255,255,.35); letter-spacing:0;
+  }
+  .cell.broken{ cursor:default; border-color:rgba(0,0,0,.5); }
+  .cell.empty{ background:#181219; box-shadow: inset 0 3px 8px rgba(0,0,0,.7); color:var(--dim); }
+  .cell.ore{ background:radial-gradient(circle at 40% 35%, #2d2a18, #14130b);
+             box-shadow: inset 0 0 10px rgba(255,207,77,.4), 0 0 6px rgba(255,207,77,.25); }
+  .cell.gas{ background:radial-gradient(circle at 50% 45%, #2a3d2a, #0c1a0c); }
+  .cell.lode{ background:radial-gradient(circle at 45% 40%, #4a1d33, #1a0a12);
+              box-shadow: inset 0 0 14px rgba(255,62,110,.6), 0 0 12px rgba(255,62,110,.5); }
+  .cell.lode .glyph{ animation:lodepulse .8s ease-in-out infinite; }
+  @keyframes lodepulse{0%,100%{transform:scale(1);}50%{transform:scale(1.18);}}
+
+  .cell .glyph{position:relative; z-index:2; line-height:1; text-shadow:0 1px 2px rgba(0,0,0,.6);}
+  .cell .pay{
+    position:absolute; z-index:5; font-size:11px; font-weight:800; color:var(--gold);
+    text-shadow:0 0 6px rgba(0,0,0,.9); animation:floatup 1s ease-out forwards; pointer-events:none;
+  }
+  @keyframes floatup{
+    0%{transform:translateY(6px); opacity:0;}
+    20%{opacity:1;}
+    100%{transform:translateY(-18px); opacity:0;}
+  }
+  .cell.shatter{ animation:shatter .28s ease-out; }
+  @keyframes shatter{0%{transform:scale(1.18); filter:brightness(2);}100%{transform:scale(1);}}
+  .cell.blasted{ animation:blasted .5s ease-out; }
+  @keyframes blasted{
+    0%{box-shadow:inset 0 0 0 40px rgba(255,62,110,.9);}
+    100%{box-shadow:inset 0 0 0 0 rgba(255,62,110,0);}
+  }
+  .cell.chainhit{ animation:chainhit .35s ease-out; }
+  @keyframes chainhit{0%{transform:scale(1.3); filter:brightness(2.2) hue-rotate(20deg);}100%{transform:scale(1);}}
+
+  /* message log */
+  .log{
+    background:var(--panel); border:1px solid #33334a; border-radius:8px;
+    padding:8px 12px; font-size:13px; min-height:38px; display:flex; align-items:center;
+    letter-spacing:.3px; transition:color .2s;
+  }
+  .log b{color:var(--gold);} .log .g{color:var(--mint);} .log .r{color:var(--neon);}
+
+  /* controls */
+  .controls{display:flex; flex-direction:column; gap:8px;}
+  .betrow{display:flex; align-items:center; gap:8px; background:var(--panel);
+    border:1px solid #33334a; border-radius:8px; padding:8px 10px;}
+  .betrow .lab{font-size:10px; color:var(--dim); letter-spacing:1.5px;}
+  .betval{font-size:18px; font-weight:800; color:var(--mint); min-width:42px; text-align:center;}
+  .btn{
+    border:none; border-radius:8px; padding:10px 12px; font:inherit; font-weight:800;
+    letter-spacing:.5px; cursor:pointer; color:var(--text); background:var(--panel2);
+    border:1px solid #3a3a52; transition:transform .06s, filter .12s, background .12s;
+    -webkit-tap-highlight-color:transparent; touch-action:manipulation;
+  }
+  .btn:hover{filter:brightness(1.15);}
+  .btn:active{transform:translateY(1px) scale(.985);}
+  .btn:disabled{opacity:.4; cursor:not-allowed; filter:none;}
+  .btn.sq{padding:8px 12px; font-size:16px; min-width:38px;}
+  .actionrow{display:flex; gap:8px;}
+  .btn.break{flex:2; background:linear-gradient(180deg,#ff3e6e,#c41d4a); border-color:#ff6e94; font-size:15px;}
+  .btn.pack{flex:2; background:linear-gradient(180deg,#3ef0c0,#1aa583); color:#06251d; border-color:#7affe0; font-size:14px;}
+  .btn.cash{flex:1.4; background:linear-gradient(180deg,#ffcf4d,#c79a18); color:#2a2008; border-color:#ffe39a;}
+  .btn.newdig{flex:2; background:linear-gradient(180deg,#5a5a78,#3a3a52);}
+  .toolrow{display:flex; gap:8px;}
+  .btn.test{flex:1; background:linear-gradient(180deg,#7a3ef0,#4a1aa5); border-color:#a47aff; font-size:12px;}
+  .btn.reset{flex:1; background:var(--panel2); font-size:12px;}
+  .modehint{font-size:9px; color:var(--dim); text-align:center; letter-spacing:.5px;}
+  .btn.pack.on{outline:2px solid var(--gold); outline-offset:1px;}
+
+  /* legend */
+  .legend{display:flex; gap:10px; flex-wrap:wrap; justify-content:center; font-size:9px; color:var(--dim); padding:2px;}
+  .legend span{display:flex; align-items:center; gap:3px;}
+
+  /* big win overlay */
+  .overlay{
+    position:fixed; inset:0; background:rgba(8,8,14,.82); display:none;
+    flex-direction:column; align-items:center; justify-content:center; z-index:50;
+    padding:16px; text-align:center;
+  }
+  .overlay.show{display:flex; animation:fadein .3s;}
+  @keyframes fadein{from{opacity:0;}to{opacity:1;}}
+  .overlay .big{font-size:30px; font-weight:900; color:var(--neon); letter-spacing:3px;
+    text-shadow:0 0 20px rgba(255,62,110,.7); animation:pop .4s ease-out;}
+  @keyframes pop{0%{transform:scale(.6);}60%{transform:scale(1.12);}100%{transform:scale(1);}}
+  .overlay .multi{font-size:46px; font-weight:900; color:var(--gold); margin:6px 0;
+    text-shadow:0 0 24px rgba(255,207,77,.6);}
+  .overlay .sub2{font-size:14px; color:var(--mint); letter-spacing:1px;}
+  .overlay .amount{font-size:26px; font-weight:900; color:var(--gold); margin-top:10px;}
+  .overlay .tap{margin-top:18px; font-size:11px; color:var(--dim); letter-spacing:1px;}
+
+  /* gameover */
+  .gameover{position:fixed; inset:0; background:rgba(8,8,14,.9); display:none;
+    flex-direction:column; align-items:center; justify-content:center; z-index:60; gap:14px;}
+  .gameover.show{display:flex;}
+  .gameover .t{font-size:24px; font-weight:900; color:var(--neon); letter-spacing:2px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="title"><span class="pick">⛏</span> STRATA
+      <span class="sub">CORE-SAMPLE ASSAY RIG · GEOLOGY BAY</span>
+    </div>
+    <div class="credits">
+      <div class="lab">CREDITS</div>
+      <div class="val" id="credits">1000</div>
+    </div>
+  </div>
+
+  <div class="rail">
+    <div class="stat charge">
+      <div class="lab">TOOL CHARGES</div>
+      <div class="v"><span id="charges">0</span><span style="font-size:10px;color:var(--dim)"> / <span id="chargeMax">0</span></span></div>
+      <div class="chargebar"><i id="chargebarFill"></i></div>
+    </div>
+    <div class="stat won">
+      <div class="lab">DIG WINNINGS</div>
+      <div class="v" id="digWin">0</div>
+    </div>
+    <div class="stat depth">
+      <div class="lab">DEEPEST</div>
+      <div class="v" id="deepest">L0</div>
+    </div>
+  </div>
+
+  <div class="minewrap">
+    <div class="surfacebar">
+      <span>▲ SURFACE — soft / cheap</span>
+      <span id="surveyNote">SURVEY: gold shimmer ≈ ore</span>
+      <span>BEDROCK ▼ — hard / rich</span>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div class="legend">
+    <span>⬛ rock</span><span>💎 ore</span><span>☠ gas</span><span>★ motherlode</span><span style="color:var(--gold)">▒ survey hint</span>
+  </div>
+
+  <div class="log" id="log">Set your bet, then press <b>START DIG</b> to load a fresh core sample.</div>
+
+  <div class="controls">
+    <div class="betrow">
+      <span class="lab">BET</span>
+      <button class="btn sq" id="betDown">–</button>
+      <span class="betval" id="betVal">5</span>
+      <button class="btn sq" id="betUp">+</button>
+      <span class="lab" style="margin-left:auto" id="betInfo">→ buys 60 charges</span>
+    </div>
+
+    <div class="actionrow" id="preDigRow">
+      <button class="btn newdig" id="startDig" style="flex:1">⛏ START DIG</button>
+    </div>
+
+    <div class="actionrow" id="digRow" style="display:none">
+      <button class="btn break" id="breakBtn">💥 BREAK</button>
+      <button class="btn pack" id="packBtn">⚡ CHARGE-PACK ×3</button>
+      <button class="btn cash" id="cashBtn">💰 CASH</button>
+    </div>
+    <div class="modehint" id="modehint" style="display:none">Tap a rock cell to aim, then BREAK. Charge-pack hits a 3-wide blast for a discount.</div>
+
+    <div class="toolrow">
+      <button class="btn test" id="testBtn">⚡ TEST FEATURE (Cave-in)</button>
+      <button class="btn reset" id="resetBtn">↺ RESET</button>
+    </div>
+  </div>
+
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="big">⭐ MOTHERLODE — CAVE-IN! ⭐</div>
+  <div class="multi" id="ovMulti">×1</div>
+  <div class="sub2" id="ovSub">the rig drills free…</div>
+  <div class="amount" id="ovAmount"></div>
+  <div class="tap" id="ovTap"></div>
+</div>
+
+<div class="gameover" id="gameover">
+  <div class="t">OUT OF CREDITS</div>
+  <button class="btn reset" style="font-size:15px;padding:12px 24px" id="goReset">↺ RESET TO 1000</button>
+</div>
+
+<script>
+"use strict";
+(function(){
+  // ---------- config ----------
+  var COLS = 8, ROWS = 6;
+  var BETS = [1,2,5,10,25,50];
+  var CHARGES_PER_BET = 12;          // bet * this = charge budget
+  // hardness (charge cost to break) per layer, top->bottom
+  var HARDNESS = [1,1,2,3,4,5];
+  var LAYER_COLOR = ['var(--rock1)','var(--rock2)','var(--rock3)','var(--rock4)','var(--rock5)','var(--rock6)'];
+  // ore grade (pay multiplier vs bet) ranges per layer depth — richer deeper
+  var ORE_GRADE = [ [1,2],[2,3],[3,5],[5,8],[8,13],[13,20] ];
+  // generation knobs (tuned EASY so feature shows often)
+  var ORE_DENSITY   = 0.30;   // chance a non-special cell hides ore
+  var GAS_COUNT     = [3,4];  // gas pockets per board (min,max)
+  var LODE_CHANCE   = 1.0;    // always place a motherlode (rare in real life; easy here)
+  var LODE_MINROW   = 3;      // motherlode only at this depth or deeper
+
+  // ---------- state ----------
+  var credits = 1000;
+  var betIdx = 2;             // default bet = 5
+  var charges = 0, chargeMax = 0;
+  var digWin = 0;
+  var deepest = 0;
+  var board = [];            // board[r][c] = cell object
+  var digging = false;
+  var packMode = false;
+  var armed = null;          // {r,c} aimed cell
+  var busy = false;          // animation lock during cave-in
+  var overlayDismiss = null;
+
+  // ---------- dom ----------
+  var $ = function(id){ return document.getElementById(id); };
+  var gridEl = $('grid'), logEl = $('log');
+  var creditsEl = $('credits'), chargesEl=$('charges'), chargeMaxEl=$('chargeMax');
+  var chargebarFill=$('chargebarFill'), digWinEl=$('digWin'), deepestEl=$('deepest');
+  var betValEl=$('betVal'), betInfoEl=$('betInfo');
+  var preDigRow=$('preDigRow'), digRow=$('digRow'), modehint=$('modehint');
+  var overlay=$('overlay'), ovMulti=$('ovMulti'), ovSub=$('ovSub'), ovAmount=$('ovAmount'), ovTap=$('ovTap');
+  var gameover=$('gameover');
+
+  // ---------- helpers ----------
+  function bet(){ return BETS[betIdx]; }
+  function ri(a,b){ return a + Math.floor(Math.random()*(b-a+1)); } // inclusive int
+  function fmt(n){ return Math.round(n).toLocaleString('en-US'); }
+  function setLog(html){ logEl.innerHTML = html; }
+  function inBounds(r,c){ return r>=0 && r<ROWS && c>=0 && c<COLS; }
+
+  // ---------- board generation ----------
+  function genBoard(){
+    board = [];
+    for(var r=0;r<ROWS;r++){
+      var row=[];
+      for(var c=0;c<COLS;c++){
+        row.push({
+          r:r, c:c, type:'empty', grade:0, pay:0,
+          gasAdj:false, broken:false, hardness:HARDNESS[r], survey:0
+        });
+      }
+      board.push(row);
+    }
+    // place ore
+    for(var r=0;r<ROWS;r++){
+      for(var c=0;c<COLS;c++){
+        if(Math.random()<ORE_DENSITY){
+          var cell=board[r][c];
+          cell.type='ore';
+          cell.grade=ri(ORE_GRADE[r][0], ORE_GRADE[r][1]);
+        }
+      }
+    }
+    // place gas pockets (overwrite whatever was there)
+    var ng = ri(GAS_COUNT[0], GAS_COUNT[1]);
+    var placed=0, tries=0;
+    while(placed<ng && tries<200){
+      tries++;
+      var gr = ri(1, ROWS-1);          // not at very surface
+      var gc = ri(0, COLS-1);
+      var gc2=board[gr][gc];
+      if(gc2.type==='gas') continue;
+      gc2.type='gas'; gc2.grade=0;
+      placed++;
+    }
+    // place motherlode (deep, exactly one cluster of 1 cell that triggers)
+    if(Math.random()<LODE_CHANCE){
+      var lr = ri(LODE_MINROW, ROWS-1);
+      var lc = ri(0, COLS-1);
+      var lcell = board[lr][lc];
+      lcell.type='lode';
+      lcell.grade = ri(ORE_GRADE[lr][0], ORE_GRADE[lr][1]); // base ore value too
+    }
+    // compute gas adjacency flags (a cell is gasAdj if any orthogonal neighbor is gas)
+    for(var r=0;r<ROWS;r++){
+      for(var c=0;c<COLS;c++){
+        var cell=board[r][c];
+        if(cell.type==='gas') continue;
+        var adj=false;
+        var nb=[[r-1,c],[r+1,c],[r,c-1],[r,c+1]];
+        for(var i=0;i<nb.length;i++){
+          var nr=nb[i][0], nc=nb[i][1];
+          if(inBounds(nr,nc) && board[nr][nc].type==='gas'){ adj=true; break; }
+        }
+        cell.gasAdj=adj;
+      }
+    }
+    // survey shimmer: honest-but-imperfect hint of ore/lode. Strong over ore,
+    // with jitter bleeding onto neighbors and false positives.
+    for(var r=0;r<ROWS;r++){
+      for(var c=0;c<COLS;c++){
+        var cell=board[r][c];
+        var base=0;
+        if(cell.type==='ore') base=0.45 + Math.random()*0.3;
+        else if(cell.type==='lode') base=0.55 + Math.random()*0.3;
+        // bleed from neighbors
+        var nb=[[r-1,c],[r+1,c],[r,c-1],[r,c+1]];
+        for(var i=0;i<nb.length;i++){
+          var nr=nb[i][0], nc=nb[i][1];
+          if(inBounds(nr,nc)){
+            var t=board[nr][nc].type;
+            if(t==='ore') base=Math.max(base, 0.18+Math.random()*0.18);
+            if(t==='lode') base=Math.max(base, 0.22+Math.random()*0.2);
+          }
+        }
+        // false positives / noise
+        if(base<0.12 && Math.random()<0.12) base = 0.12 + Math.random()*0.22;
+        cell.survey = Math.min(0.85, base);
+      }
+    }
+  }
+
+  // ---------- rendering ----------
+  function buildGrid(){
+    gridEl.innerHTML='';
+    for(var r=0;r<ROWS;r++){
+      for(var c=0;c<COLS;c++){
+        var cell=board[r][c];
+        var el=document.createElement('div');
+        el.className='cell rock';
+        el.style.background=LAYER_COLOR[r];
+        el.dataset.r=r; el.dataset.c=c;
+        // survey shimmer overlay
+        var sv=document.createElement('div');
+        sv.className='survey';
+        sv.style.setProperty('--hot', cell.survey.toFixed(2));
+        el.appendChild(sv);
+        // hardness tag
+        var hd=document.createElement('div');
+        hd.className='hard';
+        hd.textContent='⚡'+cell.hardness;
+        el.appendChild(hd);
+        cell.el=el;
+        gridEl.appendChild(el);
+      }
+    }
+  }
+
+  function renderStats(){
+    creditsEl.textContent = fmt(credits);
+    chargesEl.textContent = Math.max(0,charges);
+    chargeMaxEl.textContent = chargeMax;
+    chargebarFill.style.width = (chargeMax>0 ? Math.max(0,charges)/chargeMax*100 : 0)+'%';
+    digWinEl.textContent = fmt(digWin);
+    deepestEl.textContent = 'L'+deepest;
+    betValEl.textContent = bet();
+    betInfoEl.textContent = '→ buys '+(bet()*CHARGES_PER_BET)+' charges';
+  }
+
+  // ---------- bet controls ----------
+  function changeBet(dir){
+    if(digging) return;
+    betIdx = Math.max(0, Math.min(BETS.length-1, betIdx+dir));
+    renderStats();
+  }
+
+  // ---------- start / cash ----------
+  function startDig(){
+    if(digging) return;
+    if(busy) return;
+    var cost = bet(); // bet itself is the stake; charges derived from it
+    if(credits < cost){ setLog('<span class="r">Not enough credits for that bet.</span>'); return; }
+    credits -= cost;
+    chargeMax = bet()*CHARGES_PER_BET;
+    charges = chargeMax;
+    digWin = 0; deepest = 0; armed=null; packMode=false;
+    digging = true;
+    genBoard();
+    buildGrid();
+    preDigRow.style.display='none';
+    digRow.style.display='flex';
+    modehint.style.display='block';
+    $('packBtn').classList.remove('on');
+    renderStats();
+    setLog('Core loaded. Read the <b>gold shimmer</b>, aim a cell, then <span class="r">BREAK</span>. Charges: <span class="g">'+charges+'</span>.');
+  }
+
+  function endDig(reason){
+    digging=false; armed=null; packMode=false;
+    $('packBtn').classList.remove('on');
+    // settle winnings into credits
+    if(digWin>0){ credits += digWin; }
+    preDigRow.style.display='flex';
+    digRow.style.display='none';
+    modehint.style.display='none';
+    // reveal all unbroken cells faintly so they can see what they missed
+    revealRemaining();
+    renderStats();
+    if(reason==='cash'){
+      setLog('Cashed out <b>+'+fmt(digWin)+'</b> credits. Start a new dig when ready.');
+    } else if(reason==='charges'){
+      setLog('<span class="r">Charges exhausted.</span> Dig settled for <b>+'+fmt(digWin)+'</b>. New core?');
+    } else {
+      setLog('Dig over. Settled <b>+'+fmt(digWin)+'</b>.');
+    }
+    digWin = 0;
+    checkBust();
+    renderStats();
+  }
+
+  function revealRemaining(){
+    for(var r=0;r<ROWS;r++) for(var c=0;c<COLS;c++){
+      var cell=board[r][c];
+      if(!cell.broken && cell.el){
+        cell.el.style.opacity='0.55';
+        if(cell.type==='ore') paintCell(cell, true);
+        else if(cell.type==='lode') paintCell(cell, true);
+        else if(cell.type==='gas') paintCell(cell, true);
+        cell.el.classList.remove('rock','armed');
+      }
+    }
+  }
+
+  function checkBust(){
+    if(credits < BETS[0] && !digging){
+      gameover.classList.add('show');
+    }
+  }
+
+  // ---------- cell painting after break ----------
+  function paintCell(cell, silent){
+    var el=cell.el; if(!el) return;
+    el.classList.remove('rock','armed');
+    el.classList.add('broken');
+    // remove survey + hardness chrome
+    var sv=el.querySelector('.survey'); if(sv) sv.remove();
+    var hd=el.querySelector('.hard'); if(hd) hd.remove();
+    el.style.background='';
+    var glyph='';
+    if(cell.type==='empty'){ el.classList.add('empty'); glyph=''; }
+    else if(cell.type==='ore'){ el.classList.add('ore'); glyph='💎'; }
+    else if(cell.type==='gas'){ el.classList.add('gas'); glyph='☠'; }
+    else if(cell.type==='lode'){ el.classList.add('lode'); glyph='★'; }
+    if(!el.querySelector('.glyph')){
+      var g=document.createElement('div'); g.className='glyph'; g.textContent=glyph; el.appendChild(g);
+    }
+  }
+
+  function floatPay(cell, amount, cls){
+    var el=cell.el; if(!el) return;
+    var p=document.createElement('div'); p.className='pay';
+    if(cls==='loss'){ p.style.color='var(--neon)'; p.textContent='✕'+fmt(amount); }
+    else { p.textContent='+'+fmt(amount); }
+    el.appendChild(p);
+    setTimeout(function(){ if(p.parentNode) p.parentNode.removeChild(p); }, 1000);
+  }
+
+  // ---------- aiming ----------
+  function aimCell(r,c){
+    if(!digging || busy) return;
+    var cell=board[r][c];
+    if(cell.broken) return;
+    // clear previous armed
+    if(armed){ var pc=board[armed.r][armed.c]; if(pc.el) pc.el.classList.remove('armed'); }
+    armed={r:r,c:c};
+    if(cell.el) cell.el.classList.add('armed');
+    var cost = packMode ? packCost(r,c) : cell.hardness;
+    var modeTxt = packMode
+      ? 'CHARGE-PACK aimed at L'+(r+1)+' — blasts 3 cells for <span class="g">'+cost+'</span> charges (discount, riskier).'
+      : 'Aimed L'+(r+1)+' · hardness <span class="g">'+cell.hardness+'</span>. Press BREAK to spend '+cell.hardness+' charges.';
+    setLog(modeTxt);
+  }
+
+  // charge-pack cost: sum of the 3 target cells' hardness, discounted ~33%
+  function packTargets(r,c){
+    var t=[];
+    var cs=[c-1,c,c+1];
+    for(var i=0;i<cs.length;i++){
+      if(inBounds(r,cs[i]) && !board[r][cs[i]].broken) t.push(board[r][cs[i]]);
+    }
+    return t;
+  }
+  function packCost(r,c){
+    var t=packTargets(r,c); var sum=0;
+    for(var i=0;i<t.length;i++) sum+=t[i].hardness;
+    return Math.max(1, Math.ceil(sum*0.66));
+  }
+
+  // ---------- the BREAK action ----------
+  function doBreak(){
+    if(!digging || busy){ return; }
+    if(!armed){ setLog('<span class="r">Tap a rock cell first to aim your tool.</span>'); return; }
+    var r=armed.r, c=armed.c;
+    var cell=board[r][c];
+    if(cell.broken){ armed=null; return; }
+
+    if(packMode){
+      var cost=packCost(r,c);
+      if(charges<cost){ setLog('<span class="r">Not enough charges for a pack blast ('+cost+' needed).</span>'); return; }
+      charges-=cost;
+      var targets=packTargets(r,c);
+      // break each; gas can chain. Reveal sequentially.
+      armed=null;
+      packMode=false; $('packBtn').classList.remove('on');
+      var gasFired=false;
+      for(var i=0;i<targets.length;i++){
+        var res=breakSingle(targets[i].r, targets[i].c, false);
+        if(res==='lode'){ renderStats(); return; } // cave-in took over
+        if(res==='gas') gasFired=true;
+      }
+      setLog('Pack blast! '+(gasFired?'<span class="r">Hit gas!</span> ':'')+'Charges: <span class="g">'+charges+'</span> · Won so far <b>'+fmt(digWin)+'</b>.');
+      renderStats();
+      postBreakChecks();
+      return;
+    }
+
+    // single break
+    var cost1=cell.hardness;
+    if(charges<cost1){ setLog('<span class="r">Not enough charges — that cell costs '+cost1+'.</span>'); return; }
+    charges-=cost1;
+    armed=null;
+    var res2=breakSingle(r,c,false);
+    if(res2==='lode'){ renderStats(); return; }
+    renderStats();
+    postBreakChecks();
+  }
+
+  // returns 'empty'|'ore'|'gas'|'lode'
+  function breakSingle(r,c,fromBlast){
+    var cell=board[r][c];
+    if(cell.broken) return 'empty';
+    cell.broken=true;
+    if(r+1>deepest) deepest=r+1;
+
+    // shatter animation
+    paintCell(cell);
+    if(cell.el){ cell.el.classList.add('shatter'); (function(el){ setTimeout(function(){el.classList.remove('shatter');},300); })(cell.el); }
+
+    if(cell.type==='lode'){
+      // pay its base ore first, then trigger cave-in
+      var basePay = cell.grade * bet();
+      if(basePay>0){ digWin+=basePay; floatPay(cell,basePay); }
+      startCaveIn(r,c);
+      return 'lode';
+    }
+
+    if(cell.type==='ore'){
+      var pay = cell.grade * bet();
+      digWin += pay;
+      floatPay(cell, pay);
+      setLog('💎 Ore grade ×'+cell.grade+' → <b>+'+fmt(pay)+'</b>! Won so far <b>'+fmt(digWin)+'</b>.');
+    } else if(cell.type==='gas'){
+      gasBlowout(r,c);
+      return 'gas';
+    } else {
+      if(!fromBlast) setLog('Rubble — nothing. Charges left <span class="g">'+charges+'</span>.');
+    }
+
+    // breaking a non-gas cell adjacent to a hidden gas pocket can vent it
+    if(cell.type!=='gas' && cell.gasAdj){
+      // find the gas neighbor(s) and blow them
+      var nb=[[r-1,c],[r+1,c],[r,c-1],[r,c+1]];
+      for(var i=0;i<nb.length;i++){
+        var nr=nb[i][0], nc=nb[i][1];
+        if(inBounds(nr,nc)){
+          var g=board[nr][nc];
+          if(g.type==='gas' && !g.broken){
+            g.broken=true; paintCell(g);
+            gasBlowout(nr,nc);
+          }
+        }
+      }
+    }
+    return cell.type;
+  }
+
+  // gas vents: destroy the ring around (r,c) WITHOUT paying their contents
+  function gasBlowout(gr,gc){
+    if(board[gr][gc].el){
+      board[gr][gc].el.classList.add('blasted');
+    }
+    var lostOre=0, lostCells=0;
+    for(var dr=-1;dr<=1;dr++){
+      for(var dc=-1;dc<=1;dc++){
+        if(dr===0&&dc===0) continue;
+        var nr=gr+dr, nc=gc+dc;
+        if(!inBounds(nr,nc)) continue;
+        var cell=board[nr][nc];
+        if(cell.broken) continue;
+        cell.broken=true;
+        if(nr+1>deepest) deepest=nr+1;
+        // they get destroyed, paying NOTHING — even ore/lode
+        var hadOre = (cell.type==='ore' || cell.type==='lode');
+        if(hadOre){ lostOre += cell.grade*bet(); }
+        lostCells++;
+        paintCell(cell);
+        if(cell.el){
+          cell.el.classList.add('blasted');
+          if(hadOre){ floatPay(cell, cell.grade*bet(), 'loss'); }
+        }
+        // chained gas? vent it too (one hop, guarded)
+        if(cell.type==='gas'){
+          (function(nnr,nnc){ setTimeout(function(){ gasBlowout(nnr,nnc); }, 80); })(nr,nc);
+        }
+      }
+    }
+    var msg='<span class="r">☠ GAS BLOWOUT!</span> The ring vented';
+    if(lostOre>0) msg+=' — <span class="r">blasted '+fmt(lostOre)+' in ore you\'ll never collect.</span>';
+    else msg+=' (no ore lost).';
+    setLog(msg);
+  }
+
+  function postBreakChecks(){
+    if(busy) return;
+    if(charges<=0){
+      setLog(logEl.innerHTML + ' <span class="r">Out of charges.</span>');
+      setTimeout(function(){ if(!busy) endDig('charges'); }, 600);
+    } else {
+      // if no rock cell remains affordable, also end
+      if(!anyAffordable()){
+        setTimeout(function(){ if(!busy) endDig('charges'); }, 500);
+      }
+    }
+  }
+
+  function anyAffordable(){
+    for(var r=0;r<ROWS;r++) for(var c=0;c<COLS;c++){
+      var cell=board[r][c];
+      if(!cell.broken && cell.hardness<=charges) return true;
+    }
+    return false;
+  }
+
+  // ---------- CAVE-IN bonus (signature feature) ----------
+  function startCaveIn(strikeR, strikeC){
+    busy=true;
+    packMode=false; $('packBtn').classList.remove('on');
+    var multi = 1;
+    var oreFound = 0;     // running ore credits the chain reveals (paid at base, then ×multi at settle)
+    var chainPay = 0;     // sum of base ore values found in the chain
+    var col = strikeC;
+    var row = strikeR;
+
+    overlay.classList.add('show');
+    ovTap.textContent='';
+    ovAmount.textContent='';
+    ovMulti.textContent='×1';
+    ovSub.innerHTML='the rig drills free downward from the strike…';
+
+    // The chain drills straight DOWN from the strike, one row at a time,
+    // each freed cell pays; ore raises the multiplier. Stops at bedrock floor or gas.
+    var steps = [];
+    var rr = strikeR+1;
+    // include the strike row reveal as step 0 visual already done
+    function buildChain(){
+      var rr2 = strikeR+1;
+      while(rr2<ROWS){
+        steps.push({r:rr2, c:col});
+        rr2++;
+      }
+    }
+    buildChain();
+
+    var idx=0;
+    function stepChain(){
+      if(idx>=steps.length){ return finishCaveIn(); }
+      var s=steps[idx]; idx++;
+      var cell=board[s.r][s.c];
+      if(cell.broken){
+        // already gone — treat as empty pass-through
+        return setTimeout(stepChain, 90);
+      }
+      cell.broken=true;
+      if(s.r+1>deepest) deepest=s.r+1;
+
+      if(cell.type==='gas'){
+        // chain hits gas -> stops AFTER venting (no pay for ring); cave-in ends
+        paintCell(cell);
+        if(cell.el){ cell.el.classList.add('blasted'); }
+        ovSub.innerHTML='<span style="color:var(--neon)">☠ the cascade struck gas — chain collapses!</span>';
+        // vent visually but it doesn't subtract earned multiplier ore (those already locked)
+        gasBlowout(s.r, s.c);
+        return setTimeout(finishCaveIn, 650);
+      }
+
+      // free break, reveal + pay
+      paintCell(cell);
+      if(cell.el){ cell.el.classList.add('chainhit');
+        (function(el){ setTimeout(function(){el.classList.remove('chainhit');},350); })(cell.el); }
+
+      if(cell.type==='ore' || cell.type==='lode'){
+        var base = cell.grade * bet();
+        chainPay += base;
+        oreFound++;
+        multi += 1;     // every ore the chain reveals stacks a rising multiplier
+        ovMulti.textContent='×'+multi;
+        ovMulti.style.transform='scale(1.25)';
+        (function(){ setTimeout(function(){ ovMulti.style.transform='scale(1)'; },140); })();
+        floatPay(cell, base);
+        ovSub.innerHTML='struck '+(cell.type==='lode'?'<span style="color:var(--neon)">MOTHERLODE seam</span>':'ore grade ×'+cell.grade)+' — multiplier rising!';
+      } else {
+        ovSub.innerHTML='free rubble cleared… drilling deeper…';
+      }
+      ovAmount.textContent = chainPay>0 ? ('seam value '+fmt(chainPay)) : '';
+      setTimeout(stepChain, 360);
+    }
+
+    function finishCaveIn(){
+      // settle: chainPay (base ore found in cascade) × multi, plus it was free
+      var settle = Math.round(chainPay * multi);
+      // guarantee a minimum thrill even if the column under the lode was barren
+      if(settle <= 0){ settle = Math.round(bet() * 8 * multi); chainPay = Math.round(bet()*8); }
+      digWin += settle;
+      ovMulti.textContent='×'+multi;
+      ovSub.innerHTML='CAVE-IN SETTLED';
+      ovAmount.innerHTML='<span style="color:var(--mint)">'+fmt(chainPay)+'</span> ore × <span style="color:var(--gold)">'+multi+'</span> = <span style="color:var(--gold)">'+fmt(settle)+'</span>';
+      ovTap.textContent='tap to continue';
+      renderStats();
+      // allow dismiss
+      overlayDismiss=function(){
+        overlay.classList.remove('show');
+        overlay.removeEventListener('click', overlayDismiss);
+        overlayDismiss=null;
+        busy=false;
+        setLog('⭐ Cave-in paid <b>+'+fmt(settle)+'</b> ('+fmt(chainPay)+' ore × '+multi+')! Won so far <b>'+fmt(digWin)+'</b>.');
+        // after cave-in, continue digging if charges remain
+        if(charges<=0 || !anyAffordable()){ setTimeout(function(){ endDig('charges'); },300); }
+        renderStats();
+      };
+      overlay.addEventListener('click', overlayDismiss);
+      // auto-dismiss safety after a while
+      setTimeout(function(){ if(overlayDismiss) overlayDismiss(); }, 6000);
+    }
+
+    setTimeout(stepChain, 500);
+  }
+
+  // ---------- TEST FEATURE: force a cave-in now ----------
+  function testFeature(){
+    if(busy) return;
+    // ensure a dig is active
+    if(!digging){
+      // start a dig at current bet (free-ish: still take stake) then force lode
+      if(credits < bet()){ credits = Math.max(credits, bet()); } // ensure playable
+      startDig();
+    }
+    // Strike HIGH so several rows remain below to cascade through — that's how the
+    // test shows the multiplier climbing. Prefer a near-surface unbroken cell in a
+    // column that still has open rows beneath it.
+    var target=null;
+    var strikeRow = -1;
+    // pick the shallowest row (>=1) that has an unbroken cell AND open rows below it
+    for(var r=1; r<=ROWS-2 && !target; r++){
+      for(var c=0;c<COLS;c++){
+        if(board[r][c].broken) continue;
+        // need at least 2 unbroken-able rows below for a visible cascade
+        var openBelow=0;
+        for(var rr=r+1; rr<ROWS; rr++){ if(!board[rr][c].broken) openBelow++; }
+        if(openBelow>=2){ target={r:r,c:c}; strikeRow=r; break; }
+      }
+    }
+    if(!target){
+      // board too dug to host a good cascade — regenerate a fresh core for the demo
+      genBoard(); buildGrid();
+      target={r:1, c:Math.floor(COLS/2)};
+    }
+    // Fill the ENTIRE column below the strike with rich ore so the multiplier climbs
+    // dramatically and every step pays — clear any gas in the forced cascade path.
+    var col=target.c;
+    for(var rr=target.r+1; rr<ROWS; rr++){
+      if(board[rr][col].broken) continue;
+      board[rr][col].type='ore';
+      board[rr][col].grade=ri(ORE_GRADE[rr][0],ORE_GRADE[rr][1]);
+    }
+    // set the target itself as lode and break it
+    var cell=board[target.r][target.c];
+    cell.type='lode';
+    cell.grade=ri(ORE_GRADE[target.r][0],ORE_GRADE[target.r][1]);
+    cell.broken=true;
+    if(target.r+1>deepest) deepest=target.r+1;
+    paintCell(cell);
+    if(cell.el){ cell.el.classList.add('shatter'); }
+    var basePay=cell.grade*bet();
+    if(basePay>0){ digWin+=basePay; floatPay(cell,basePay); }
+    setLog('<span class="g">TEST:</span> forced MOTHERLODE strike — watch the Cave-in!');
+    renderStats();
+    startCaveIn(target.r, target.c);
+  }
+
+  // ---------- reset ----------
+  function resetGame(){
+    credits=1000; betIdx=2; charges=0; chargeMax=0; digWin=0; deepest=0;
+    digging=false; packMode=false; armed=null; busy=false;
+    gameover.classList.remove('show');
+    overlay.classList.remove('show');
+    if(overlayDismiss){ overlay.removeEventListener('click',overlayDismiss); overlayDismiss=null; }
+    gridEl.innerHTML='';
+    // show a fresh idle board preview (all rock, unplayable until START)
+    genBoard(); buildGrid();
+    // make idle grid look inert
+    for(var r=0;r<ROWS;r++) for(var c=0;c<COLS;c++){ if(board[r][c].el) board[r][c].el.style.opacity='0.85'; }
+    preDigRow.style.display='flex';
+    digRow.style.display='none';
+    modehint.style.display='none';
+    $('packBtn').classList.remove('on');
+    renderStats();
+    setLog('Reset. Bankroll restored to <b>1000</b>. Set your bet and <b>START DIG</b>.');
+  }
+
+  // ---------- pack toggle ----------
+  function togglePack(){
+    if(!digging || busy) return;
+    packMode=!packMode;
+    $('packBtn').classList.toggle('on', packMode);
+    if(packMode){
+      setLog('⚡ <span class="g">CHARGE-PACK armed</span> — aim a cell; BREAK blasts a 3-wide row strip at a discount (riskier, more gas exposure).');
+    } else {
+      setLog('Charge-pack off. Single-break mode.');
+    }
+    if(armed) aimCell(armed.r, armed.c);
+  }
+
+  // ---------- wire events ----------
+  $('betDown').addEventListener('click', function(){ changeBet(-1); });
+  $('betUp').addEventListener('click', function(){ changeBet(1); });
+  $('startDig').addEventListener('click', startDig);
+  $('breakBtn').addEventListener('click', doBreak);
+  $('packBtn').addEventListener('click', togglePack);
+  $('cashBtn').addEventListener('click', function(){ if(digging && !busy) endDig('cash'); });
+  $('testBtn').addEventListener('click', function(){ try{ testFeature(); }catch(e){ setLog('<span class="r">err</span>'); console.error(e);} });
+  $('resetBtn').addEventListener('click', resetGame);
+  $('goReset').addEventListener('click', resetGame);
+
+  gridEl.addEventListener('click', function(e){
+    var t=e.target;
+    while(t && t!==gridEl && !t.dataset.r){ t=t.parentNode; }
+    if(!t || !t.dataset.r) return;
+    aimCell(parseInt(t.dataset.r,10), parseInt(t.dataset.c,10));
+  });
+
+  // keyboard: space = break
+  document.addEventListener('keydown', function(e){
+    if(e.code==='Space'){ e.preventDefault(); if(digging && !busy) doBreak(); }
+    if(e.key==='p'||e.key==='P'){ togglePack(); }
+  });
+
+  // global error guard — never crash to blank
+  window.addEventListener('error', function(){
+    try{ setLog('<span class="r">Recovered from an error. Press RESET if anything looks stuck.</span>'); busy=false; }catch(x){}
+  });
+
+  // ---------- boot ----------
+  resetGame();
+})();
+</script>
+</body>
+</html>

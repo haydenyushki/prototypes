@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drain the Tank</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+#top h1{margin:0;font-size:18px;color:#ff3e6e;letter-spacing:2px}
+#cred{font-size:16px;color:#ffcf4d}
+#wrap{flex:1;display:flex;gap:14px;padding:14px;min-height:0;justify-content:center}
+#tankwrap{display:flex;align-items:flex-end;gap:12px;height:100%}
+#tank{position:relative;width:120px;height:100%;background:#0d0d16;border:3px solid #2a2a3c;border-radius:8px;overflow:hidden}
+#fluid{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(#3ef0c0,#1a8a72);transition:height .12s linear;height:0%}
+#fluid.burst{background:linear-gradient(#ffcf4d,#ff3e6e)}
+#hwm{position:absolute;left:0;right:0;border-top:2px dashed #ffcf4d;opacity:.6;bottom:0}
+#readout{position:absolute;left:0;right:0;text-align:center;font-size:18px;font-weight:bold;color:#14141f;text-shadow:0 0 4px #fff;transform:translateY(-50%);pointer-events:none}
+#dialwrap{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px}
+#dial{width:80px;height:80px;border-radius:50%;border:4px solid #2a2a3c;background:#0d0d16;position:relative;display:flex;align-items:center;justify-content:center}
+#needle{width:3px;height:34px;background:#ff3e6e;position:absolute;bottom:50%;transform-origin:bottom center;transition:transform .15s}
+#dial.red{border-color:#ff3e6e;box-shadow:0 0 16px #ff3e6e}
+#diallbl{font-size:10px;color:#888}
+#side{width:180px;display:flex;flex-direction:column;gap:8px}
+.panel{background:#1e1e2e;border-radius:6px;padding:10px}
+.panel h2{margin:0 0 4px;font-size:11px;color:#3ef0c0;letter-spacing:1px}
+.big{font-size:22px;color:#ffcf4d}
+button{background:#26263a;color:#e8e8f0;border:1px solid #3a3a52;border-radius:5px;padding:10px;font-family:inherit;font-size:13px;cursor:pointer;width:100%}
+button:hover{background:#33334a}
+button.main{background:#3ef0c0;color:#0d0d16;border-color:#3ef0c0;font-weight:bold}
+button.siphon{background:#ff3e6e;color:#fff;border-color:#ff3e6e;font-weight:bold;font-size:15px}
+button.test{background:#3ef0c0;color:#0d0d16;border-color:#3ef0c0}
+button:disabled{opacity:.4;cursor:default}
+#bet{display:flex;align-items:center;gap:6px;justify-content:center}
+#bet button{width:auto;padding:4px 10px}
+#msg{padding:6px 14px;background:#1e1e2e;border-top:1px solid #2a2a3c;font-size:13px;min-height:30px;display:flex;align-items:center}
+.over #tank{border-color:#ffcf4d;box-shadow:0 0 22px #ffcf4d}
+#overbadge{display:none;color:#ffcf4d;font-weight:bold;font-size:12px;text-align:center;padding:4px;background:#3a2a0d;border-radius:4px}
+.over #overbadge{display:block}
+.btnrow{display:flex;gap:6px}
+</style>
+</head>
+<body>
+<div id="top"><h1>DRAIN THE TANK</h1><div id="cred">CREDITS <span id="credv">1000</span></div></div>
+<div id="wrap">
+  <div id="tankwrap">
+    <div id="tank"><div id="fluid"></div><div id="hwm"></div><div id="readout">0</div></div>
+    <div id="dialwrap">
+      <div id="dial"><div id="needle"></div></div>
+      <div id="diallbl">PRESSURE</div>
+    </div>
+  </div>
+  <div id="side">
+    <div id="overbadge">⚡ OVERPRESSURE — 3 forced bursts!</div>
+    <div class="panel"><h2>CURRENT PAYOUT</h2><div class="big" id="cur">0</div></div>
+    <div class="panel"><h2>HIGH-WATER</h2><div class="big" id="hwmv">0</div></div>
+    <div class="panel"><h2>BET</h2><div id="bet"><button id="betdn">−</button><span id="betv">10</span><button id="betup">+</button></div></div>
+    <div class="panel">
+      <button id="start" class="main">START</button>
+      <button id="siphon" class="siphon" style="margin-top:6px" disabled>⬇ SIPHON</button>
+    </div>
+    <div class="panel btnrow">
+      <button id="test" class="test">⚡ TEST</button>
+      <button id="reset">Reset</button>
+    </div>
+    <div class="panel" style="font-size:10px;color:#999;line-height:1.4">
+      Tank fills high, then DRAINS. Grab it before empty. BURST refills jump it up — siphon while the dial is RED to trigger OVERPRESSURE (3 guaranteed bursts).
+    </div>
+  </div>
+</div>
+<div id="msg">Set bet, press START. Siphon before the tank runs dry.</div>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+let credits=1000,bet=10;
+let running=false,level=0,maxLevel=20,hwm=0;
+let tickT=null,burstTimer=0,burstWindow=false,over=false,forcedBursts=0;
+let startPool=0;
+
+function render(){
+  $('credv').textContent=credits;
+  $('betv').textContent=bet;
+  const pct=Math.max(0,Math.min(100,(level/Math.max(maxLevel,1))*100));
+  $('fluid').style.height=pct+'%';
+  $('readout').style.bottom=pct+'%';
+  $('readout').textContent=Math.round(level*bet);
+  $('cur').textContent=Math.round(level*bet);
+  const hpct=Math.max(0,Math.min(100,(hwm/Math.max(maxLevel,1))*100));
+  $('hwm').style.bottom=hpct+'%';
+  $('hwmv').textContent=Math.round(hwm*bet);
+  $('siphon').disabled=!running;
+  $('start').disabled=running;
+}
+
+function start(){
+  if(running)return;
+  if(credits<bet){msg('Not enough credits — Reset.');return;}
+  credits-=bet;
+  const startMult=8+Math.random()*12; // 8x-20x
+  level=startMult;maxLevel=Math.max(20,startMult*1.1);hwm=startMult;startPool=startMult;
+  running=true;over=false;forcedBursts=0;burstWindow=false;
+  document.body.classList.remove('over');
+  $('dial').classList.remove('red');
+  msg('Tank filled to '+Math.round(startMult)+'×! Draining now — siphon before empty.');
+  render();
+  scheduleBurst();
+  loop();
+}
+
+let drainPerTick=0;
+function loop(){
+  if(!running)return;
+  // decay curve: fast then slowing. proportional drain.
+  const dynamic=0.012+level*0.006;
+  if(!burstWindow) level-=dynamic;
+  if(level>hwm)hwm=level;
+  // burst countdown
+  burstTimer--;
+  if(burstTimer<=0 && !burstWindow){
+    enterBurstWindow();
+  }
+  if(level<=0){
+    level=0;render();bust();return;
+  }
+  render();
+  tickT=setTimeout(loop,55);
+}
+
+function scheduleBurst(){
+  burstTimer=Math.round((over)?20:(20+Math.random()*40));
+}
+function enterBurstWindow(){
+  burstWindow=true;
+  $('dial').classList.add('red');
+  $('needle').style.transform='rotate(70deg)';
+  msg('⚠ BURST INCOMING! Siphon NOW for OVERPRESSURE, or wait for the refill.');
+  // hold window ~0.5s then apply refill
+  setTimeout(()=>{
+    if(!running)return;
+    const refill=2+Math.random()*6;
+    level+=refill;
+    if(level>hwm)hwm=level;
+    if(level>maxLevel)maxLevel=level*1.05;
+    $('dial').classList.remove('red');
+    $('needle').style.transform='rotate(0deg)';
+    burstWindow=false;
+    if(over){
+      forcedBursts--;
+      if(forcedBursts<=0){over=false;document.body.classList.remove('over');msg('Overpressure spent — tank draining again. Siphon!');}
+      else msg('🔥 Forced burst! +'+Math.round(refill*bet)+'. '+forcedBursts+' left. Tank refilling!');
+    } else {
+      msg('Burst! +'+Math.round(refill*bet)+'. Tank refilled — keep draining.');
+    }
+    scheduleBurst();
+    render();
+  },500);
+}
+
+function siphon(){
+  if(!running)return;
+  // check overpressure trigger: siphon during burst window
+  if(burstWindow && !over){
+    triggerOver();
+    return;
+  }
+  const pay=Math.round(level*bet);
+  credits+=pay;running=false;
+  if(tickT)clearTimeout(tickT);
+  msg('⬇ SIPHONED '+pay+' credits (×'+level.toFixed(1)+'). High-water was '+Math.round(hwm*bet)+'.');
+  render();
+}
+function triggerOver(){
+  over=true;forcedBursts=3;
+  document.body.classList.add('over');
+  // let current window resolve as a burst then ride
+  msg('⚡ OVERPRESSURE TRIGGERED! Tank sealed — riding 3 guaranteed bursts. Siphon when full!');
+  // do not pay yet; continue loop. Ensure window resolves.
+  scheduleBurst();
+}
+function bust(){
+  running=false;if(tickT)clearTimeout(tickT);
+  msg('💀 TANK RAN DRY — bust, you win nothing. High-water was '+Math.round(hwm*bet)+'.');
+  render();
+}
+
+function msg(t){$('msg').textContent=t;}
+
+$('betdn').onclick=()=>{bet=Math.max(5,bet-5);render();};
+$('betup').onclick=()=>{bet=Math.min(100,bet+5);render();};
+$('start').onclick=start;
+$('siphon').onclick=siphon;
+$('reset').onclick=()=>{credits=1000;running=false;if(tickT)clearTimeout(tickT);level=0;hwm=0;over=false;document.body.classList.remove('over');$('dial').classList.remove('red');msg('Reset. 1000 credits.');render();};
+$('test').onclick=()=>{
+  if(!running)start();
+  // force a burst window immediately so player can trigger overpressure
+  if(!burstWindow){burstTimer=1;}
+  msg('⚡ TEST: BURST window incoming — siphon while the dial is RED to trigger Overpressure!');
+};
+
+render();
+})();
+</script>
+</body>
+</html>

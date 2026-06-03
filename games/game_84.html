@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tug-of-Plenty</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+#top h1{margin:0;font-size:18px;color:#ff3e6e;letter-spacing:1px}
+#cred{font-size:16px;color:#ffcf4d}
+#main{flex:1;display:flex;flex-direction:column;align-items:center;padding:12px;min-height:0;overflow:auto}
+#trackwrap{width:100%;max-width:680px;margin-top:10px}
+#endlabels{display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px}
+#track{position:relative;height:60px;background:#1e1e2e;border:2px solid #2a2a3e;border-radius:30px;overflow:hidden}
+#center{position:absolute;left:50%;top:0;width:2px;height:100%;background:#444}
+#youzone{position:absolute;left:0;top:0;width:8%;height:100%;background:#3ef0c022}
+#oppzone{position:absolute;right:0;top:0;width:8%;height:100%;background:#ff3e6e22}
+#potpiece{position:absolute;top:50%;transform:translate(-50%,-50%);font-size:30px;transition:left .45s cubic-bezier(.3,1.4,.6,1);left:50%}
+#potval{position:absolute;top:2px;left:50%;transform:translateX(-50%);font-size:13px;color:#ffcf4d;font-weight:bold}
+.dark{filter:grayscale(1) brightness(.4)}
+#players{display:flex;justify-content:space-between;width:100%;max-width:680px;margin-top:14px;gap:10px}
+.pcard{flex:1;background:#1e1e2e;border:2px solid #2a2a3e;border-radius:8px;padding:8px}
+.pcard.you{border-color:#3ef0c0}
+.pcard.opp{border-color:#ff3e6e}
+.pcard .nm{font-weight:bold;font-size:14px;margin-bottom:4px}
+.strain{height:8px;background:#2a2a3e;border-radius:4px;overflow:hidden;margin-top:4px}
+.strainf{height:100%;width:0;background:#ffcf4d;transition:width .3s}
+#dialrow{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap;justify-content:center}
+#dial{font-size:22px;font-weight:bold;color:#3ef0c0;width:34px;text-align:center}
+button{background:#2a2a3e;color:#e8e8f0;border:1px solid #444;border-radius:6px;padding:9px 12px;cursor:pointer;font-family:inherit;font-size:13px}
+button:hover{border-color:#ff3e6e}
+button:disabled{opacity:.35;cursor:default}
+.pull{background:#ff3e6e;color:#14141f;font-weight:bold;border:none}
+.claim{background:#3ef0c0;color:#14141f;font-weight:bold;border:none}
+.test{background:#ffcf4d;color:#14141f;font-weight:bold;border:none}
+#actions{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;justify-content:center}
+#msg{padding:6px 10px;background:#1a1a28;border-radius:5px;margin-top:12px;font-size:13px;min-height:20px;width:100%;max-width:680px;text-align:center}
+#turns{font-size:13px;color:#9d6bff;margin-top:6px}
+</style>
+</head>
+<body>
+<div id="top"><h1>TUG-OF-PLENTY</h1><div id="cred">CREDITS: <span id="credv">1000</span></div></div>
+<div id="main">
+  <div id="trackwrap">
+    <div id="endlabels"><span style="color:#3ef0c0">◀ YOUR END ZONE</span><span style="color:#ff3e6e">RIVAL END ZONE ▶</span></div>
+    <div id="track">
+      <div id="youzone"></div><div id="oppzone"></div><div id="center"></div>
+      <div id="potval">0</div>
+      <div id="potpiece">💰</div>
+    </div>
+  </div>
+  <div id="turns">Press START to ante and grab the rope</div>
+  <div id="players">
+    <div class="pcard you"><div class="nm" style="color:#3ef0c0">YOU</div><div>Strain</div><div class="strain"><div class="strainf" id="yst"></div></div></div>
+    <div class="pcard opp"><div class="nm" style="color:#ff3e6e">RIVAL</div><div>Strain</div><div class="strain"><div class="strainf" id="ost"></div></div></div>
+  </div>
+  <div id="dialrow">
+    <span>RISK DIAL</span>
+    <button id="ddn">−</button><span id="dial">3</span><button id="dup">+</button>
+    <span style="font-size:11px;color:#888">(bigger slide on win, more strain)</span>
+  </div>
+  <div id="actions">
+    <button id="start" class="pull">START (ante 40)</button>
+    <button id="pull" class="pull" disabled>PULL</button>
+    <button id="claim" class="claim" disabled>CLAIM my half</button>
+    <button id="test" class="test">⚡ TEST FEATURE</button>
+    <button id="reset">Reset</button>
+  </div>
+  <div id="msg">Set your dial, PULL to drag the pot your way. Drag it into the RIVAL end zone for a whole-pot PIN bonus. CLAIM banks your half anytime.</div>
+</div>
+<script>
+(function(){
+var credits=1000, ANTE=40;
+var pos=0; // -100 (your end) .. +100 (rival end). pot slides to winner. We'll say positive = toward RIVAL? Define: positive=toward YOU.
+// Let's define pos in [-50,50]; +toward YOU(left), -toward RIVAL(right). Simpler: posPct 0..100, 50 center, 0=your end(left), 100=rival end(right). Pot toward your end means lower.
+var posPct=50;
+var pot=0, dial=3, youStrain=0, oppStrain=0, running=false, turns=0, MAXTURNS=12, youSlip=false, oppSlip=false, overtime=false;
+var MAXSTRAIN=10;
+var credvEl=document.getElementById('credv');
+var msgEl=document.getElementById('msg');
+function setMsg(t){msgEl.textContent=t;}
+function setCred(){credvEl.textContent=Math.round(credits);}
+function renderPot(){
+  document.getElementById('potpiece').style.left=posPct+'%';
+  document.getElementById('potval').style.left=posPct+'%';
+  document.getElementById('potval').textContent=Math.round(pot);
+  document.getElementById('yst').style.width=(youStrain/MAXSTRAIN*100)+'%';
+  document.getElementById('ost').style.width=(oppStrain/MAXSTRAIN*100)+'%';
+  document.getElementById('dial').textContent=dial;
+}
+function start(){
+  if(running)return;
+  if(credits<ANTE){setMsg("Not enough credits. Reset.");return;}
+  credits-=ANTE;setCred();
+  pot=ANTE*2; posPct=50; youStrain=0;oppStrain=0;running=true;turns=0;youSlip=false;oppSlip=false;overtime=false;
+  document.getElementById('start').disabled=true;
+  document.getElementById('pull').disabled=false;document.getElementById('claim').disabled=false;
+  document.getElementById('potpiece').classList.remove('dark');
+  setMsg("Round on! Set your dial and PULL. (Pot left = your win, right = rival's.)");
+  renderPot();updateTurns();
+}
+function updateTurns(){
+  document.getElementById('turns').textContent=overtime?'⚡ SUDDEN-DEATH OVERTIME':('Turn '+turns+' / '+MAXTURNS+'  •  pot grows each turn');
+}
+function pull(){
+  if(!running)return;
+  var oppDial=botDial();
+  // each turn both ante a drip into pot
+  pot+=10;
+  // resolve slips first
+  if(youSlip){posPct=Math.min(96,posPct+18);youSlip=false;youStrain=0;flashMsg("You SLIPPED! Pot lurched toward rival.");afterResolve(true,oppDial);return;}
+  if(oppSlip){posPct=Math.max(4,posPct-18);oppSlip=false;oppStrain=0;flashMsg("RIVAL SLIPPED! Pot lurched toward you.");afterResolve(true,oppDial);return;}
+  // weighted contest
+  var yWeight=0.5 + (dial-oppDial)*0.07;
+  yWeight=Math.max(0.12,Math.min(0.88,yWeight));
+  var youWin=Math.random()<yWeight;
+  if(youWin){
+    posPct=Math.max(0,posPct-dial*1.6); // move left toward your end
+    oppStrain+=oppDial;
+    if(dial>=4)youStrain+=Math.max(0,dial-3); // strain even on win at high dial
+  }else{
+    posPct=Math.min(100,posPct+oppDial*1.6);
+    youStrain+=dial;
+    if(oppDial>=4)oppStrain+=Math.max(0,oppDial-3);
+  }
+  flashMsg(youWin?("You won the tug (dial "+dial+" vs "+oppDial+")! Pot slides your way."):("Rival won (dial "+dial+" vs "+oppDial+"). Pot slides away."));
+  afterResolve(youWin,oppDial);
+}
+function afterResolve(youWin,oppDial){
+  // strain checks
+  if(youStrain>=MAXSTRAIN){youSlip=true;}
+  if(oppStrain>=MAXSTRAIN){oppSlip=true;}
+  turns++;
+  renderPot();updateTurns();
+  // end-zone check
+  if(posPct<=2){pin(0);return;}        // your end zone -> you pin
+  if(posPct>=98){pin(1);return;}       // rival end zone -> rival pins
+  if(!overtime && turns>=MAXTURNS){
+    // overtime if not at an end; else settle by side
+    overtime=true;updateTurns();flashMsg("Time! Pot not at an end → SUDDEN-DEATH OVERTIME. Next end-zone touch wins all.");
+    return;
+  }
+}
+function flashMsg(t){setMsg(t);}
+function botDial(){
+  // bot risk: higher when behind (pot near its losing side = high posPct means pot near rival end = bot winning)
+  if(oppStrain>=MAXSTRAIN-2)return 1+ (Math.random()*2|0);
+  if(posPct>65)return 2+(Math.random()*2|0); // bot ahead, play safe-ish
+  if(overtime)return 4+(Math.random()*2|0);
+  return 2+(Math.random()*3|0);
+}
+function claim(){
+  if(!running)return;
+  // your half = how far pot is past center toward you (posPct<50)
+  if(posPct>=50){setMsg("Pot isn't on your half — nothing to claim. Pull it left first.");return;}
+  var frac=(50-posPct)/50; // 0..1
+  var grab=pot*frac*0.5; // your share of your-half slice
+  credits+=grab;setCred();
+  pot-=grab; if(pot<ANTE)pot=ANTE;
+  posPct=50;
+  setMsg("CLAIMED "+Math.round(grab)+" credits from your half. Pot reset to center, lead surrendered.");
+  renderPot();
+}
+function pin(who){
+  running=false;
+  document.getElementById('pull').disabled=true;document.getElementById('claim').disabled=true;
+  document.getElementById('start').disabled=false;
+  var bonus=Math.round(pot*0.5);
+  if(who===0){
+    credits+=pot+bonus;setCred();
+    document.getElementById('potpiece').textContent='💥';
+    setMsg("PIN! You slammed the pot into the rival end zone — WHOLE POT "+Math.round(pot)+" + PIN bonus "+bonus+"! Rival's side goes dark.");
+    document.getElementById('potpiece').style.left='0%';posPct=0;renderPot();
+  }else{
+    document.getElementById('potpiece').classList.add('dark');
+    setMsg("PINNED! Rival dragged the pot into YOUR end zone. They took the pot + bonus. You lose this one.");
+  }
+  setTimeout(function(){document.getElementById('potpiece').textContent='💰';document.getElementById('potpiece').classList.remove('dark');},1600);
+  if(credits<ANTE)setMsg(msgEl.textContent+" — Out of credits, Reset.");
+}
+document.getElementById('dup').onclick=function(){if(dial<5){dial++;renderPot();}};
+document.getElementById('ddn').onclick=function(){if(dial>1){dial--;renderPot();}};
+document.getElementById('start').onclick=start;
+document.getElementById('pull').onclick=pull;
+document.getElementById('claim').onclick=claim;
+document.getElementById('test').onclick=function(){
+  if(!running)start();
+  if(!running)return;
+  // set up an easy PIN: pot near rival end zone, fat pot, your turn
+  posPct=14;pot=400;overtime=true;youStrain=0;
+  document.getElementById('potpiece').classList.remove('dark');
+  renderPot();updateTurns();
+  setMsg("⚡ TEST: Overtime, fat 400 pot one good PULL from the rival end zone. Crank dial to 5 and PULL for the PIN!");
+};
+document.getElementById('reset').onclick=function(){
+  running=false;credits=1000;setCred();pot=0;posPct=50;youStrain=0;oppStrain=0;dial=3;overtime=false;turns=0;
+  document.getElementById('potpiece').textContent='💰';document.getElementById('potpiece').classList.remove('dark');
+  document.getElementById('start').disabled=false;
+  document.getElementById('pull').disabled=true;document.getElementById('claim').disabled=true;
+  renderPot();document.getElementById('turns').textContent='Press START to ante and grab the rope';
+  setMsg("Reset.");
+};
+renderPot();setCred();
+})();
+</script>
+</body>
+</html>

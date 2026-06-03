@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLAIMSTAKE</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+#top h1{margin:0;font-size:18px;letter-spacing:2px;color:#ff3e6e;text-shadow:0 0 8px #ff3e6e88}
+#cred{font-size:16px;color:#ffcf4d}
+#main{flex:1;display:flex;min-height:0}
+#left{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;min-width:0}
+#right{width:200px;background:#1a1a28;border-left:1px solid #333;padding:10px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+#grid{display:grid;gap:2px;background:#0c0c14;padding:4px;border-radius:4px}
+.cell{width:42px;height:42px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:bold;border-radius:3px;transition:background .25s;position:relative;color:#0c0c14}
+.core{box-shadow:0 0 0 2px #fff inset,0 0 8px #fff}
+.core::after{content:"★";position:absolute;font-size:9px;top:1px;right:2px;color:#fff;text-shadow:0 0 3px #000}
+#counters{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;justify-content:center}
+.ctr{padding:3px 7px;border-radius:4px;font-size:12px;font-weight:bold;color:#0c0c14}
+.bar{height:6px;background:#0c0c14;border-radius:3px;margin-top:2px;overflow:hidden}
+.barfill{height:100%;width:0%}
+#slot{display:grid;grid-template-columns:repeat(5,34px);gap:3px;margin-top:8px;background:#0c0c14;padding:5px;border-radius:4px}
+.scell{width:34px;height:30px;display:flex;align-items:center;justify-content:center;font-size:17px;background:#1e1e2e;border-radius:3px}
+button{background:#ff3e6e;color:#fff;border:none;padding:9px;border-radius:5px;font-weight:bold;cursor:pointer;font-family:inherit;font-size:13px}
+button:hover{filter:brightness(1.15)}
+button:disabled{opacity:.4;cursor:default}
+.alt{background:#3ef0c0;color:#0c0c14}
+.gold{background:#ffcf4d;color:#0c0c14}
+#bet{display:flex;align-items:center;gap:6px;justify-content:center}
+#bet button{padding:4px 10px}
+#msg{padding:6px 14px;background:#1a1a28;border-top:1px solid #333;font-size:13px;min-height:20px;color:#3ef0c0}
+.lbl{font-size:11px;color:#9999b0;text-transform:uppercase;letter-spacing:1px}
+#edges{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.flash{animation:fl .5s 3}
+@keyframes fl{50%{filter:brightness(2)}}
+</style>
+</head>
+<body>
+<div id="top"><h1>CLAIMSTAKE</h1><div id="cred">CREDITS <span id="credVal">1000</span></div></div>
+<div id="main">
+<div id="left">
+<div id="counters"></div>
+<div id="grid"></div>
+<div id="slot"></div>
+</div>
+<div id="right">
+<div class="lbl">Bet</div>
+<div id="bet"><button id="betDown">-</button><span id="betVal">10</span><button id="betUp">+</button></div>
+<button id="spin">SPIN</button>
+<div class="lbl">Stake Claim</div>
+<div id="edges"></div>
+<button id="test" class="alt">⚡ TEST FEATURE</button>
+<button id="reset" class="gold">Reset</button>
+<div class="lbl">Status</div>
+<div id="status" style="font-size:11px;color:#9999b0">Base game</div>
+</div>
+</div>
+<div id="msg">Spin the mini-slot. Land 3+ flags to start the land war.</div>
+<script>
+(function(){
+const N=7, TOTAL=49;
+// colours: 0=you,1,2,3 house bots
+const COL=[{n:"YOU",c:"#ff3e6e"},{n:"REDOX",c:"#3ef0c0"},{n:"OCHRE",c:"#ffcf4d"},{n:"VIOLA",c:"#a06bff"}];
+let credits=1000, bet=10;
+let owner=new Array(TOTAL).fill(-1); // -1 empty
+let strg=new Array(TOTAL).fill(0);
+let cores=[]; // indices of core cells
+let coreBoost=[0,0,0,0];
+let inWar=false, rout=false, war=null;
+const $=id=>document.getElementById(id);
+const gridEl=$("grid"), slotEl=$("slot");
+
+gridEl.style.gridTemplateColumns="repeat("+N+",42px)";
+let cells=[];
+for(let i=0;i<TOTAL;i++){const d=document.createElement("div");d.className="cell";gridEl.appendChild(d);cells.push(d);}
+let scells=[];
+for(let i=0;i<15;i++){const d=document.createElement("div");d.className="scell";slotEl.appendChild(d);scells.push(d);}
+
+function setCred(v){credits=Math.max(0,Math.round(v));$("credVal").textContent=credits;if(credits<=0){msg("Out of credits — press Reset.");}}
+function msg(t){$("msg").textContent=t;}
+function neigh(i){const r=Math.floor(i/N),c=i%N,o=[];
+  if(r>0)o.push(i-N); if(r<N-1)o.push(i+N); if(c>0)o.push(i-1); if(c<N-1)o.push(i+1); return o;}
+
+function renderCounters(){
+  const ce=$("counters");ce.innerHTML="";
+  for(let p=0;p<4;p++){
+    let cnt=owner.filter(o=>o===p).length;
+    let totStr=0;owner.forEach((o,i)=>{if(o===p)totStr+=strg[i]+coreBoost[p];});
+    const d=document.createElement("div");d.className="ctr";d.style.background=COL[p].c;
+    d.innerHTML=COL[p].n+": "+cnt+'<div class="bar"><div class="barfill" style="width:'+Math.min(100,totStr)+'%;background:#0c0c14"></div></div>';
+    ce.appendChild(d);
+  }
+}
+function renderGrid(){
+  for(let i=0;i<TOTAL;i++){
+    const o=owner[i];
+    if(o<0){cells[i].style.background="#1e1e2e";cells[i].textContent="";}
+    else{cells[i].style.background=COL[o].c;cells[i].textContent=strg[i]+coreBoost[o];}
+    cells[i].className="cell"+(cores.includes(i)?" core":"");
+  }
+}
+const FLAG="🚩",SYMS=["💎","⛏️","🪨","⚙️","🛰️","🔩"];
+function renderSlot(arr){for(let i=0;i<15;i++)scells[i].textContent=arr[i];}
+
+// BASE SPIN
+function baseSpin(forceFlags){
+  if(credits<bet){msg("Not enough credits.");return;}
+  setCred(credits-bet);
+  let arr=[],flags=0;
+  for(let i=0;i<15;i++){
+    let r=Math.random();
+    let s;
+    if(r<(forceFlags?0.32:0.07)){s=FLAG;flags++;}
+    else s=SYMS[Math.floor(Math.random()*SYMS.length)];
+    arr.push(s);
+  }
+  // count flags as scatter
+  renderSlot(arr);
+  // small line win on matching symbols (middle row triples)
+  let win=0;
+  for(let row=0;row<3;row++){
+    let a=arr[row*5];let match=1;
+    for(let c=1;c<5;c++){if(arr[row*5+c]===a&&a!==FLAG)match++;else break;}
+    if(match>=3)win+=bet*(match-2)*1.5;
+  }
+  if(win>0){setCred(credits+win);msg("Line win +"+Math.round(win)+"!");}
+  else msg(flags>=3?"":"No win. Spin again.");
+  if(flags>=3){startWar(flags-3);}
+}
+
+// WAR
+function startWar(extra){
+  inWar=true;rout=false;
+  owner=new Array(TOTAL).fill(-1);strg=new Array(TOTAL).fill(0);coreBoost=[0,0,0,0];
+  // seed house bots on three edges
+  // place cores: 3 distinct cells
+  cores=[];
+  while(cores.length<3){let k=Math.floor(Math.random()*TOTAL);if(!cores.includes(k))cores.push(k);}
+  war={steps:6+extra,stepsDone:0,extra:extra};
+  $("status").textContent="WAR: choose your edge";
+  msg("Land war! "+(6+extra)+" rounds. Pick which edge YOUR colour starts on.");
+  showEdges(true);
+  $("spin").disabled=true;
+}
+function placeStart(player,edge){
+  // edge: 'top','bottom','left','right','center'
+  let idxs=[];
+  for(let i=0;i<TOTAL;i++){let r=Math.floor(i/N),c=i%N;
+    if(edge==='top'&&r===0)idxs.push(i);
+    else if(edge==='bottom'&&r===N-1)idxs.push(i);
+    else if(edge==='left'&&c===0)idxs.push(i);
+    else if(edge==='right'&&c===N-1)idxs.push(i);
+    else if(edge==='center'&&r>=2&&r<=4&&c>=2&&c<=4)idxs.push(i);
+  }
+  idxs.forEach(i=>{owner[i]=player;strg[i]=3+Math.floor(Math.random()*3);});
+}
+function showEdges(forYou){
+  const e=$("edges");e.innerHTML="";
+  if(!forYou){e.innerHTML="";return;}
+  const opts=[["top","Top"],["bottom","Bottom"],["left","Left"],["right","Right"],["center","Center (SWING)"]];
+  opts.forEach(([k,l])=>{const b=document.createElement("button");b.textContent=l;
+    if(k==="center")b.className="alt";
+    b.onclick=()=>{chooseEdge(k);};e.appendChild(b);});
+}
+let pendingPay=0;
+function chooseEdge(edge){
+  // place YOU
+  placeStart(0,edge==='center'?'center':edge);
+  // place 3 bots on remaining edges (avoid yours)
+  const allEdges=['top','bottom','left','right'].filter(x=>x!==edge);
+  // if you chose center, bots take three of four edges
+  let botEdges = edge==='center'?['top','bottom','left']:allEdges;
+  botEdges.slice(0,3).forEach((eg,k)=>placeStart(k+1,eg));
+  showEdges(false);
+  $("status").textContent="WAR active — step "+0+"/"+war.steps;
+  pendingPay=0;
+  msg("You claimed the "+edge+". Stepping the war...");
+  renderCounters();renderGrid();
+  warLoop();
+}
+function warLoop(){
+  if(war.stepsDone>=war.steps){endWar();return;}
+  setTimeout(stepWar, 650);
+}
+function stepWar(){
+  war.stepsDone++;
+  // territory step: evaluate every border cell. Build new owner from adjacency strength.
+  let next=owner.slice();
+  // first, expand into empty border cells & contest owned cells
+  for(let i=0;i<TOTAL;i++){
+    let ns=neigh(i);
+    // accumulate strength per colour adjacent (including self if owned)
+    let acc=[0,0,0,0];
+    if(owner[i]>=0)acc[owner[i]]+=strg[i]+coreBoost[owner[i]];
+    ns.forEach(j=>{if(owner[j]>=0)acc[owner[j]]+=strg[j]+coreBoost[owner[j]];});
+    // rout doubles YOUR accumulation
+    if(rout)acc[0]*=2;
+    // find max
+    let best=owner[i],bestv= owner[i]>=0?acc[owner[i]]: -1;
+    // for empty cell, current owner -1, must be claimed by adjacent colour
+    for(let p=0;p<4;p++){
+      if(acc[p]>bestv){bestv=acc[p];best=p;}
+    }
+    // ties hold for current owner: handled since current owner checked first with its value
+    if(owner[i]<0 && bestv<=0)best=-1; // stays empty if no adjacency
+    next[i]=best;
+  }
+  // detect newly captured by YOU for pay
+  let newCap=0;
+  for(let i=0;i<TOTAL;i++){if(next[i]===0&&owner[i]!==0)newCap++;}
+  owner=next;
+  // core seizure: if a colour surrounds (owns all neighbours of) a core, seize it
+  cores.forEach((ci,ix)=>{
+    if(owner[ci]>=0)return; // already taken handled via boost below
+    let ns=neigh(ci);
+    for(let p=0;p<4;p++){
+      if(ns.every(j=>owner[j]===p)){
+        owner[ci]=p;coreBoost[p]+=2;
+        cores[ix]=-999; // mark seized (remove star)
+        if(p===0)msg("★ You seized a CORE! Strength surges.");
+      }
+    }
+  });
+  cores=cores.filter(c=>c!==-999);
+  // pay tick
+  let yourCells=owner.filter(o=>o===0).length;
+  pendingPay+=newCap*bet*0.4;
+  // rout check
+  if(!rout && yourCells>=25){rout=true;$("status").textContent="ROUT! capture doubled";msg("ROUT! Your capture strength is doubled.");}
+  $("status").textContent=(rout?"ROUT ":"WAR ")+"step "+war.stepsDone+"/"+war.steps+" — you hold "+yourCells;
+  renderCounters();renderGrid();
+  cells.forEach(c=>c.classList.remove("flash"));
+  warLoop();
+}
+function endWar(){
+  inWar=false;
+  let yourCells=owner.filter(o=>o===0).length;
+  // payout band lookup
+  let pay;
+  if(yourCells>=49)pay=bet*500; // total domination jackpot
+  else if(yourCells>40)pay=bet*(8+(yourCells-40)*4);
+  else pay=bet*(yourCells*0.6);
+  pay=Math.round(pay+pendingPay);
+  setCred(credits+pay);
+  let txt="War over — you held "+yourCells+"/49 → +"+pay;
+  if(yourCells>=49)txt="★ TOTAL DOMINATION JACKPOT! +"+pay;
+  else if(yourCells>40)txt="HIGH BAND! held "+yourCells+" → +"+pay;
+  msg(txt);
+  $("status").textContent="Base game";
+  cells.forEach(c=>{if(owner[c?0:0]) {}});
+  // flash your cells
+  for(let i=0;i<TOTAL;i++)if(owner[i]===0)cells[i].classList.add("flash");
+  $("spin").disabled=false;
+  showEdges(false);
+}
+
+// controls
+$("spin").onclick=()=>{if(!inWar)baseSpin(false);};
+$("betUp").onclick=()=>{bet=Math.min(100,bet+10);$("betVal").textContent=bet;};
+$("betDown").onclick=()=>{bet=Math.max(10,bet-10);$("betVal").textContent=bet;};
+$("test").onclick=()=>{if(inWar)return;if(credits<bet){msg("Need credits to bet.");return;}setCred(credits-bet);renderSlot(Array(15).fill(FLAG).map((f,i)=>i<5?FLAG:SYMS[i%6]));startWar(2);};
+$("reset").onclick=()=>{setCred(1000);bet=10;$("betVal").textContent=bet;inWar=false;rout=false;owner.fill(-1);strg.fill(0);cores=[];coreBoost=[0,0,0,0];$("spin").disabled=false;showEdges(false);renderCounters();renderGrid();renderSlot(Array(15).fill("·"));$("status").textContent="Base game";msg("Reset. Spin to play.");};
+
+// init
+renderCounters();renderGrid();renderSlot(Array(15).fill("·"));
+})();
+</script>
+</body>
+</html>

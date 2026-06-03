@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coolant Run</title>
+<style>
+  html,body{margin:0;height:100%}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #topbar{display:flex;justify-content:space-between;align-items:center;background:#1e1e2e;padding:10px 16px;border-bottom:2px solid #ff3e6e}
+  #title{color:#ff3e6e;font-weight:bold;font-size:18px;letter-spacing:1px}
+  #credits{color:#ffcf4d;font-weight:bold;font-size:16px}
+  #play{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:12px;overflow:auto}
+  #reactor{display:flex;gap:26px;align-items:center;justify-content:center;flex-wrap:wrap}
+  #gaugewrap{position:relative;width:200px;height:200px}
+  svg{display:block}
+  #core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:80px;height:80px;border-radius:50%;background:radial-gradient(circle,#3ef0c0,#1a6a55);transition:.3s;display:flex;align-items:center;justify-content:center;font-size:34px}
+  #gaugetext{position:absolute;left:50%;top:62%;transform:translate(-50%,-50%);text-align:center}
+  #multbig{font-size:30px;font-weight:bold;color:#ffcf4d}
+  #cashval{font-size:14px;color:#3ef0c0}
+  #coolantwrap{display:flex;flex-direction:column;align-items:center;gap:6px}
+  #coolantbar{width:46px;height:200px;background:#101020;border:1px solid #33334a;border-radius:8px;overflow:hidden;position:relative}
+  #coolantfill{position:absolute;bottom:0;left:0;width:100%;background:linear-gradient(#3ef0c0,#1a8a9a);transition:height .3s}
+  #coolantlbl{font-size:12px;color:#9a9ab0}
+  #coolantpct{font-size:16px;font-weight:bold;color:#3ef0c0}
+  #redline{font-size:11px;color:#ff3e6e}
+  #controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  button{background:#2a2a40;color:#e8e8f0;border:1px solid #44445e;border-radius:6px;padding:11px 16px;font-family:inherit;font-size:13px;cursor:pointer;transition:.12s}
+  button:hover{border-color:#ff3e6e;color:#fff}
+  button.primary{background:#ff3e6e;border-color:#ff3e6e;color:#fff;font-weight:bold}
+  button.accent{background:#3ef0c0;border-color:#3ef0c0;color:#14141f;font-weight:bold}
+  button.gold{background:#ffcf4d;border-color:#ffcf4d;color:#14141f;font-weight:bold}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  #msg{min-height:20px;font-size:14px;color:#3ef0c0;text-align:center;padding:0 10px;max-width:620px}
+  .critical #core{background:radial-gradient(circle,#ff3e6e,#7a1430);box-shadow:0 0 40px #ff3e6e}
+  .melt{animation:shake .4s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+  #bet{color:#fff}
+</style>
+</head>
+<body>
+<div id="topbar"><div id="title">☢️ COOLANT RUN</div><div id="credits">CREDITS: <span id="cred">1000</span></div></div>
+<div id="play">
+  <div id="reactor">
+    <div id="gaugewrap">
+      <svg width="200" height="200" viewBox="0 0 200 200">
+        <circle cx="100" cy="100" r="88" fill="none" stroke="#23233a" stroke-width="14"/>
+        <circle id="arc" cx="100" cy="100" r="88" fill="none" stroke="#ffcf4d" stroke-width="14" stroke-linecap="round" transform="rotate(-90 100 100)" stroke-dasharray="552" stroke-dashoffset="552"/>
+        <circle id="redmark" cx="100" cy="12" r="5" fill="#ff3e6e"/>
+      </svg>
+      <div id="core">⚛️</div>
+      <div id="gaugetext"><div id="multbig">1.00×</div><div id="cashval">0 cr</div></div>
+    </div>
+    <div id="coolantwrap">
+      <div id="coolantlbl">COOLANT</div>
+      <div id="coolantbar"><div id="coolantfill" style="height:100%"></div></div>
+      <div id="coolantpct">100%</div>
+      <div id="redline">RED LINE 10× → CRITICAL</div>
+    </div>
+  </div>
+  <div id="controls">
+    <button class="primary" id="overclock" disabled>OVERCLOCK ↑</button>
+    <button class="accent" id="topup" disabled>TOP UP coolant</button>
+    <button id="vent" disabled>VENT (bank slice)</button>
+    <button class="gold" id="scram" disabled>SCRAM (cash all)</button>
+  </div>
+  <div id="controls">
+    <button id="startbtn">START REACTOR</button>
+    <button id="betdn">Bet -</button>
+    <button id="betup">Bet +</button>
+    <span class="badge" style="align-self:center;font-size:13px">BET <b id="bet">20</b></span>
+    <button class="accent" id="test">⚡ TEST FEATURE</button>
+    <button id="reset">Reset</button>
+  </div>
+  <div id="msg">START the reactor, then OVERCLOCK to climb. Each climb burns coolant — don't hit zero.</div>
+</div>
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  let credits=1000, bet=20;
+  let mult=1, coolant=100, running=false, critical=false, busy=false;
+  const REDLINE=10, MAXMULT=30;
+  const ARC_LEN=552;
+
+  function render(){
+    $('cred').textContent=credits;$('bet').textContent=bet;
+    $('multbig').textContent=mult.toFixed(2)+'×';
+    $('cashval').textContent=Math.round(bet*mult)+' cr';
+    $('coolantfill').style.height=Math.max(0,coolant)+'%';
+    $('coolantpct').textContent=Math.round(Math.max(0,coolant))+'%';
+    // arc proportion to MAXMULT
+    const frac=Math.min(1,mult/MAXMULT);
+    $('arc').setAttribute('stroke-dashoffset',ARC_LEN*(1-frac));
+    $('arc').setAttribute('stroke',critical?'#ff3e6e':'#ffcf4d');
+    // red mark at redline angle
+    const ra=(REDLINE/MAXMULT)*360-90;
+    const rad=ra*Math.PI/180;
+    $('redmark').setAttribute('cx',100+88*Math.cos(rad));
+    $('redmark').setAttribute('cy',100+88*Math.sin(rad));
+    // coolant color warning
+    $('coolantfill').style.background=coolant<25?'linear-gradient(#ff3e6e,#7a1430)':'linear-gradient(#3ef0c0,#1a8a9a)';
+    document.body.classList.toggle('critical',critical);
+    const en=running&&!busy;
+    $('overclock').disabled=!en;$('topup').disabled=!en;$('vent').disabled=!en;$('scram').disabled=!en;
+    $('startbtn').disabled=running;
+  }
+  function msg(t){$('msg').textContent=t;}
+
+  function start(){
+    if(running)return;
+    if(credits<bet){msg('Not enough credits.');return;}
+    credits-=bet;mult=1;coolant=100;running=true;critical=false;
+    msg('Reactor online at 1.00×, coolant full. OVERCLOCK to climb.');
+    render();
+  }
+
+  function overclock(){
+    if(!running||busy)return;
+    let gain;
+    if(critical)gain=0.6+Math.random()*1.4; // guaranteed gain
+    else gain=0.3+Math.random()*1.2;
+    mult+=gain;
+    // coolant drain scales with output; doubled in critical
+    let drain=(3+mult*0.9)*(critical?2:1);
+    coolant-=drain;
+    let extra='';
+    if(critical){
+      const rod=Math.round(bet*(0.2+Math.random()*0.5));
+      credits+=rod;extra=' ☢️ fuel-rod +'+rod+'!';
+    }
+    if(coolant<=0){coolant=0;render();return meltdown();}
+    if(!critical && mult>=REDLINE){critical=true;msg('★ RED LINE CROSSED — CRITICAL! Every climb gains, fuel-rods drop, but coolant drains 2×!'+extra);render();return;}
+    msg('Overclock +'+gain.toFixed(2)+'× → '+mult.toFixed(2)+'×. Coolant −'+drain.toFixed(0)+'%.'+extra);
+    render();
+  }
+
+  function topup(){
+    if(!running||busy)return;
+    const cut=mult*0.20;
+    mult-=cut;
+    coolant=Math.min(100,coolant+35);
+    msg('TOP UP: coolant +35% but multiplier −'+cut.toFixed(2)+'× (now '+mult.toFixed(2)+'×).');
+    render();
+  }
+
+  function vent(){
+    if(!running||busy)return;
+    const slice=Math.round(bet*mult*0.25);
+    credits+=slice;
+    // drop to cooler/lower multiplier
+    mult=Math.max(1,mult*0.75);
+    msg('VENT: banked +'+slice+' credits. Core cooled to '+mult.toFixed(2)+'×, keep climbing.');
+    render();
+  }
+
+  function scram(){
+    if(!running||busy)return;
+    const won=Math.round(bet*mult);
+    credits+=won;running=false;critical=false;
+    msg('SCRAM! Cashed '+mult.toFixed(2)+'× → +'+won+' credits. Reactor shut down.');
+    render();
+    if(credits<=0)broke();
+  }
+
+  function meltdown(){
+    busy=true;running=false;critical=false;
+    document.getElementById('reactor').classList.add('melt');
+    $('multbig').textContent='0.00×';$('cashval').textContent='0 cr';
+    msg('💥 MELTDOWN! Coolant hit zero — the whole pot is lost. START a new run.');
+    setTimeout(()=>{document.getElementById('reactor').classList.remove('melt');busy=false;render();if(credits<=0)broke();},600);
+    render();
+  }
+
+  // TEST FEATURE: jump near critical with low coolant
+  function test(){
+    if(busy)return;
+    if(!running){if(credits<bet)credits=Math.max(credits,bet);credits-=bet;}
+    running=true;mult=9.2;coolant=30;critical=false;
+    msg('⚡ Reactor forced to 9.2× with low coolant — one OVERCLOCK crosses the RED LINE into CRITICAL!');
+    render();
+  }
+
+  function broke(){msg('Out of credits — press Reset.');}
+  function reset(){credits=1000;mult=1;coolant=100;running=false;critical=false;busy=false;msg('Reset. START the reactor.');render();}
+
+  $('overclock').onclick=overclock;
+  $('topup').onclick=topup;
+  $('vent').onclick=vent;
+  $('scram').onclick=scram;
+  $('startbtn').onclick=start;
+  $('test').onclick=test;
+  $('reset').onclick=reset;
+  $('betup').onclick=()=>{if(running)return;bet=Math.min(100,bet+10);render();};
+  $('betdn').onclick=()=>{if(running)return;bet=Math.max(10,bet-10);render();};
+
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Faultline</title>
+<style>
+  html,body{margin:0;height:100%}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #topbar{display:flex;justify-content:space-between;align-items:center;background:#1e1e2e;padding:10px 16px;border-bottom:2px solid #ff3e6e}
+  #title{color:#ff3e6e;font-weight:bold;font-size:18px;letter-spacing:1px}
+  #credits{color:#ffcf4d;font-weight:bold;font-size:16px}
+  #play{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px;overflow:auto}
+  #stats{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;align-items:center}
+  .badge{background:#1e1e2e;border:1px solid #33334a;border-radius:6px;padding:7px 14px;font-size:13px}
+  .badge b{color:#3ef0c0;font-size:16px}
+  #rivets{display:flex;gap:5px;align-items:center}
+  .pip{width:16px;height:16px;border-radius:50%;background:#33334a;border:1px solid #44445e}
+  .pip.on{background:#ffcf4d;box-shadow:0 0 8px #ffcf4d}
+  #gridarea{display:flex;flex-direction:column;gap:6px;background:#1e1e2e;border:1px solid #33334a;border-radius:8px;padding:10px}
+  .plate{display:flex;gap:6px;align-items:center}
+  .arrow{width:30px;height:48px;background:#2a2a40;border:1px solid #44445e;border-radius:6px;color:#3ef0c0;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.12s}
+  .arrow:hover{border-color:#ff3e6e;color:#fff;background:#3a3a55}
+  .arrow.disabled{opacity:.3;pointer-events:none}
+  .cellrow{display:flex;gap:6px}
+  .cell{width:52px;height:48px;border-radius:6px;background:#23233a;box-shadow:inset 0 0 0 1px #33334a;display:flex;align-items:center;justify-content:center;font-size:26px;transition:.18s}
+  .cell.win{box-shadow:inset 0 0 0 2px #3ef0c0,0 0 12px #3ef0c0}
+  .cell.rivet{box-shadow:inset 0 0 0 2px #ffcf4d,0 0 14px #ffcf4d;background:#3a2e14}
+  #controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  button{background:#2a2a40;color:#e8e8f0;border:1px solid #44445e;border-radius:6px;padding:10px 16px;font-family:inherit;font-size:13px;cursor:pointer;transition:.12s}
+  button:hover{border-color:#ff3e6e;color:#fff}
+  button.primary{background:#ff3e6e;border-color:#ff3e6e;color:#fff;font-weight:bold}
+  button.accent{background:#3ef0c0;border-color:#3ef0c0;color:#14141f;font-weight:bold}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  #msg{min-height:20px;font-size:14px;color:#3ef0c0;text-align:center;padding:0 10px;max-width:600px}
+</style>
+</head>
+<body>
+<div id="topbar"><div id="title">⛏️ FAULTLINE</div><div id="credits">CREDITS: <span id="cred">1000</span></div></div>
+<div id="play">
+  <div id="stats">
+    <div class="badge">BET <b id="bet" style="color:#fff">10</b></div>
+    <div class="badge">SHOVES BANKED <b id="banked">0</b>/3</div>
+    <div class="badge">RIVETS <span id="rivets"></span></div>
+    <div class="badge" id="qstat" style="display:none">QUAKE SHOVES <b id="qshoves">5</b></div>
+  </div>
+  <div id="gridarea"></div>
+  <div id="controls">
+    <button class="primary" id="spin">SPIN</button>
+    <button id="skip" disabled>Skip Shove (bank)</button>
+    <button id="betdn">Bet -</button>
+    <button id="betup">Bet +</button>
+    <button class="accent" id="test">⚡ TEST FEATURE</button>
+    <button id="reset">Reset</button>
+  </div>
+  <div id="msg">SPIN, then tap a plate's arrow to slide the row and line up paying columns.</div>
+</div>
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const COLS=5, ROWS=4;
+  const SYMS=["💎","🔧","⚙️","🪨","🔩"];
+  const TOP="💎";
+  let credits=1000, bet=10;
+  let board=[]; // [row][col]
+  let shovesLeft=0; // shoves available this spin (normally 1)
+  let banked=0;
+  let rivets=0;
+  let busy=false, inSpin=false;
+  let quake=false, qShoves=0;
+  const area=document.getElementById('gridarea');
+
+  function build(){
+    area.innerHTML='';
+    for(let r=0;r<ROWS;r++){
+      const plate=document.createElement('div');plate.className='plate';
+      const la=document.createElement('div');la.className='arrow';la.textContent='◄';la.id='la'+r;la.onclick=()=>shove(r,-1);
+      const ra=document.createElement('div');ra.className='arrow';ra.textContent='►';ra.id='ra'+r;ra.onclick=()=>shove(r,1);
+      const cr=document.createElement('div');cr.className='cellrow';
+      for(let c=0;c<COLS;c++){const cell=document.createElement('div');cell.className='cell';cell.id='cell'+r+'_'+c;cr.appendChild(cell);}
+      plate.appendChild(la);plate.appendChild(cr);plate.appendChild(ra);
+      area.appendChild(plate);
+    }
+  }
+  function render(){
+    for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const el=$('cell'+r+'_'+c);el.textContent=board[r][c];el.classList.remove('win','rivet');}
+    $('cred').textContent=credits;$('bet').textContent=bet;$('banked').textContent=banked;
+    let rp='';for(let i=0;i<3;i++)rp+='<span class="pip'+(i<rivets?' on':'')+'"></span>';
+    $('rivets').innerHTML=rp;
+    $('qshoves').textContent=qShoves;
+  }
+  function rollBoard(){board=[];for(let r=0;r<ROWS;r++){board.push([]);for(let c=0;c<COLS;c++)board[r].push(SYMS[Math.floor(Math.random()*SYMS.length)]);}}
+
+  // score columns: 3+ vertical matches. returns {pay, winCells:Set 'r_c', rivetCols:[]}
+  function scoreColumns(){
+    let pay=0;const win=new Set();const rivetCols=[];
+    for(let c=0;c<COLS;c++){
+      // longest run from top? Column matches: count max consecutive equal starting anywhere
+      let r=0;
+      while(r<ROWS){
+        let r2=r;const sym=board[r][c];
+        while(r2+1<ROWS&&board[r2+1][c]===sym)r2++;
+        const len=r2-r+1;
+        if(len>=3){
+          const symval=SYMS.indexOf(sym)===0?5:(SYMS.indexOf(sym)+1);
+          pay+=bet*(len-2)*symval;
+          for(let k=r;k<=r2;k++)win.add(k+'_'+c);
+          if(len>=4)rivetCols.push(c);
+        }
+        r=r2+1;
+      }
+    }
+    return {pay,win,rivetCols};
+  }
+  function lightWins(win,rivetCols){
+    win.forEach(k=>{const [r,c]=k.split('_');$('cell'+r+'_'+c).classList.add('win');});
+    rivetCols.forEach(c=>{for(let r=0;r<ROWS;r++)$('cell'+r+'_'+c).classList.add('rivet');});
+  }
+  let prevWin=new Set();
+
+  function spin(){
+    if(busy)return;
+    if(credits<bet){msg('Not enough credits.');return;}
+    credits-=bet;rollBoard();render();inSpin=true;
+    const {pay,win,rivetCols}=scoreColumns();
+    credits+=pay;prevWin=win;lightWins(win,rivetCols);render();lightWins(win,rivetCols);
+    shovesLeft=1+banked; // can use banked shoves now too
+    let m='Spun. ';
+    if(pay>0)m+='Columns paid +'+pay+'. ';
+    m+='You have '+shovesLeft+' shove(s) — tap an arrow, or Skip Shove to bank.';
+    if(rivetCols.length){handleRivets(rivetCols.length);}
+    msg(m);
+    setControls();
+    render();lightWins(win,rivetCols);
+    if(credits<=0&&shovesLeft===0)broke();
+  }
+
+  function handleRivets(n){
+    for(let i=0;i<n;i++){rivets++;if(rivets>=3){rivets=0;render();setTimeout(bigQuake,600);return true;}}
+    return false;
+  }
+
+  function shove(r,dir){
+    if(busy)return;
+    if(quake){doShove(r,dir);qShoves--;
+      const {pay,win,rivetCols}=scoreColumns();
+      // in quake, accumulate held wins
+      win.forEach(k=>quakeHeld.add(k));
+      quakePay+=pay; credits+=pay;
+      render();quakeHeld.forEach(k=>{const[a,b]=k.split('_');$('cell'+a+'_'+b).classList.add('win');});
+      msg('Big Quake shove! +'+pay+' (total '+quakePay+'). '+qShoves+' shoves left.');
+      if(qShoves<=0)endQuake();
+      return;
+    }
+    if(!inSpin||shovesLeft<=0){msg('No shoves available. SPIN first.');return;}
+    doShove(r,dir);
+    banked=Math.max(0,shovesLeft-1); // remaining beyond the one we just used stay banked
+    shovesLeft--;
+    if(shovesLeft<banked)banked=shovesLeft;
+    // recompute: any NEW winning columns pay
+    const {pay,win,rivetCols}=scoreColumns();
+    let newPay=0;const newWin=new Set();
+    win.forEach(k=>{if(!prevWin.has(k)){newWin.add(k);} });
+    // pay full recompute minus already-paid would be complex; pay newly formed columns:
+    // Simpler: pay for columns that are winning now but weren't before
+    newPay=payForNew(win);
+    credits+=newPay;prevWin=new Set([...prevWin,...win]);
+    render();lightWins(win,rivetCols);
+    let m='Shoved plate '+(r+1)+'. ';
+    if(newPay>0)m+='New columns paid +'+newPay+'. ';
+    if(rivetCols.length){if(handleRivets(rivetCols.length))return;}
+    if(shovesLeft>0)m+=shovesLeft+' shove(s) left.';else m+='SPIN again.';
+    if(shovesLeft<=0)inSpin=false;
+    msg(m);setControls();
+    if(credits<=0&&shovesLeft===0)broke();
+  }
+
+  // track which columns already paid to only credit new ones
+  let paidCols=new Set();
+  function payForNew(win){
+    // determine winning columns and their pay; only credit columns not in paidCols
+    let pay=0;
+    for(let c=0;c<COLS;c++){
+      let r=0,colWins=false,colPay=0;
+      while(r<ROWS){let r2=r;const sym=board[r][c];while(r2+1<ROWS&&board[r2+1][c]===sym)r2++;const len=r2-r+1;if(len>=3){const symval=SYMS.indexOf(sym)===0?5:(SYMS.indexOf(sym)+1);colPay+=bet*(len-2)*symval;colWins=true;}r=r2+1;}
+      if(colWins&&!paidCols.has(c)){pay+=colPay;paidCols.add(c);}
+    }
+    return pay;
+  }
+
+  function doShove(r,dir){
+    const rowArr=board[r];
+    if(dir===1){const last=rowArr.pop();rowArr.unshift(last);}
+    else{const first=rowArr.shift();rowArr.push(first);}
+    render();
+  }
+
+  function skip(){
+    if(busy||quake||!inSpin||shovesLeft<=0)return;
+    banked=Math.min(3,banked+1);if(banked>3)banked=3;
+    shovesLeft--;
+    if(shovesLeft<=0)inSpin=false;
+    msg('Banked a shove ('+banked+'/3). '+(shovesLeft>0?shovesLeft+' left this spin.':'SPIN again.'));
+    setControls();render();
+  }
+
+  let quakeHeld=new Set(), quakePay=0;
+  function bigQuake(){
+    quake=true;busy=false;qShoves=5;quakeHeld=new Set();quakePay=0;paidCols=new Set();
+    rollBoard();
+    // auto-shuffle each plate a random amount
+    for(let r=0;r<ROWS;r++){const n=Math.floor(Math.random()*COLS);for(let k=0;k<n;k++)doShove(r,1);}
+    render();
+    const {win}=scoreColumns();win.forEach(k=>quakeHeld.add(k));
+    let p=payForNew(win);credits+=p;quakePay+=p;
+    quakeHeld.forEach(k=>{const[a,b]=k.split('_');$('cell'+a+'_'+b).classList.add('win');});
+    $('qstat').style.display='';
+    msg('★ BIG QUAKE! Board frozen. You have 5 shoves — build columns, every one holds and pays!');
+    setControls();
+  }
+  function endQuake(){
+    quake=false;$('qstat').style.display='none';
+    // jackpot check: 4 full columns of TOP symbol
+    let topCols=0;for(let c=0;c<COLS;c++){let all=true;for(let r=0;r<ROWS;r++)if(board[r][c]!==TOP)all=false;if(all)topCols++;}
+    if(topCols>=4){const jp=bet*200;credits+=jp;quakePay+=jp;msg('★★ JACKPOT! Four full columns of 💎 → +'+jp+'! Big Quake total +'+quakePay+'.');}
+    else msg('Big Quake complete → +'+quakePay+' total. SPIN to continue.');
+    inSpin=false;shovesLeft=0;setControls();render();
+    quakeHeld.forEach(k=>{const[a,b]=k.split('_');$('cell'+a+'_'+b).classList.add('win');});
+    if(credits<=0)broke();
+  }
+
+  function setControls(){
+    const canShove=(inSpin&&shovesLeft>0)||quake;
+    document.querySelectorAll('.arrow').forEach(a=>a.classList.toggle('disabled',!canShove));
+    $('skip').disabled=!(inSpin&&shovesLeft>0&&!quake);
+    $('spin').disabled=quake||(inSpin&&shovesLeft>0);
+  }
+
+  function test(){
+    if(busy||quake)return;
+    rivets=2;render();
+    // force a spin that yields a 4-column rivet
+    if(credits<bet)credits=bet;credits-=bet;
+    rollBoard();
+    // make column 2 a full TOP column to set a rivet and push to 3
+    for(let r=0;r<ROWS;r++)board[r][2]=TOP;
+    render();paidCols=new Set();
+    const {pay,win,rivetCols}=scoreColumns();credits+=pay;win.forEach(k=>{const[a,b]=k.split('_');$('cell'+a+'_'+b).classList.add('win');});
+    rivetCols.forEach(c=>{for(let r=0;r<ROWS;r++)$('cell'+r+'_'+c).classList.add('rivet');});
+    render();
+    msg('⚡ Forced a full 💎 column → 3rd rivet → BIG QUAKE!');
+    handleRivets(rivetCols.length||1);
+    if(!quake){rivets=0;setTimeout(bigQuake,400);}
+  }
+
+  function broke(){msg('Out of credits — press Reset.');}
+  function reset(){credits=1000;banked=0;rivets=0;shovesLeft=0;inSpin=false;quake=false;qShoves=0;paidCols=new Set();prevWin=new Set();$('qstat').style.display='none';rollBoard();render();msg('Reset. SPIN to begin.');setControls();}
+
+  $('spin').onclick=spin;
+  $('skip').onclick=skip;
+  $('test').onclick=test;
+  $('reset').onclick=reset;
+  $('betup').onclick=()=>{if(inSpin||quake)return;bet=Math.min(100,bet+10);render();};
+  $('betdn').onclick=()=>{if(inSpin||quake)return;bet=Math.max(10,bet-10);render();};
+
+  build();rollBoard();render();setControls();
+})();
+</script>
+</body>
+</html>

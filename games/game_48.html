@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deepcore</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+#top h1{margin:0;font-size:18px;color:#ff3e6e;letter-spacing:3px}
+#cred{font-size:16px;color:#ffcf4d}
+#wrap{flex:1;display:flex;gap:12px;padding:10px;min-height:0;justify-content:center}
+#shaftwrap{display:flex;flex-direction:column;align-items:center;min-height:0;flex:1;max-width:340px}
+#shaft{flex:1;width:100%;background:#0d0d16;border-radius:8px;border:2px solid #2a2a3c;overflow:hidden;display:flex;flex-direction:column;position:relative}
+#scroll{display:flex;flex-direction:column;transition:transform .25s ease}
+.tile{height:54px;min-height:54px;margin:3px 6px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:20px;position:relative;border:1px solid #2a2a3c;background:#1a1a28}
+.tile.scrap{background:#1a2a1e;color:#3ef0c0;border-color:#3ef0c0}
+.tile.hazard{background:#3a0d1a;color:#ff3e6e;border-color:#ff3e6e}
+.tile.drillhead{box-shadow:0 0 18px #ffcf4d inset;border-color:#ffcf4d}
+.tile.unrevealed{background:#16161f;color:#444}
+.tile.preview{filter:blur(2px);opacity:.6}
+.tile.previewclear{filter:none;opacity:.85}
+.tile .v{font-size:13px;color:#ffcf4d;margin-left:6px}
+.tile.flash{animation:fl .9s}
+@keyframes fl{0%,100%{filter:none}50%{filter:brightness(1.8) drop-shadow(0 0 10px #ffcf4d)}}
+#drill{font-size:22px}
+#side{width:180px;display:flex;flex-direction:column;gap:8px}
+.panel{background:#1e1e2e;border-radius:6px;padding:10px}
+.panel h2{margin:0 0 4px;font-size:11px;color:#3ef0c0;letter-spacing:1px}
+.big{font-size:24px;color:#ffcf4d}
+button{background:#26263a;color:#e8e8f0;border:1px solid #3a3a52;border-radius:5px;padding:10px;font-family:inherit;font-size:13px;cursor:pointer;width:100%}
+button:hover{background:#33334a}
+button.main{background:#ff3e6e;color:#fff;border-color:#ff3e6e;font-weight:bold}
+button.brace{background:#ffcf4d;color:#14141f;border-color:#ffcf4d;font-weight:bold}
+button.cash{background:#3ef0c0;color:#0d0d16;border-color:#3ef0c0;font-weight:bold}
+button.test{background:#3ef0c0;color:#0d0d16;border-color:#3ef0c0}
+button:disabled{opacity:.4;cursor:default}
+#bet{display:flex;align-items:center;gap:6px;justify-content:center}
+#bet button{width:auto;padding:4px 10px}
+#msg{padding:6px 14px;background:#1e1e2e;border-top:1px solid #2a2a3c;font-size:13px;min-height:30px;display:flex;align-items:center}
+.magma #shaft{border-color:#ff3e6e;box-shadow:0 0 20px #ff3e6e}
+#magmabadge{display:none;text-align:center;color:#ff3e6e;font-weight:bold;font-size:12px;padding:4px;background:#3a0d1a;border-radius:4px}
+.magma #magmabadge{display:block}
+.btnrow{display:flex;gap:6px}
+</style>
+</head>
+<body>
+<div id="top"><h1>DEEPCORE</h1><div id="cred">CREDITS <span id="credv">1000</span></div></div>
+<div id="wrap">
+  <div id="shaftwrap">
+    <div id="magmabadge">🔥 MAGMA VEIN — ×2 pay, blind drilling 🔥</div>
+    <div id="shaft"><div id="scroll"></div></div>
+  </div>
+  <div id="side">
+    <div class="panel"><h2>MULTIPLIER</h2><div class="big" id="mult">0.0×</div></div>
+    <div class="panel"><h2>DEPTH</h2><div class="big" id="depth">0</div></div>
+    <div class="panel"><h2>BANKED</h2><div class="big" id="banked">0</div></div>
+    <div class="panel"><h2>BET</h2><div id="bet"><button id="betdn">−</button><span id="betv">10</span><button id="betup">+</button></div></div>
+    <div class="panel">
+      <button id="drill" class="main">⛏ DRILL</button>
+      <button id="brace" class="brace" style="margin-top:6px" disabled>🛡 BRACE</button>
+      <button id="cash" class="cash" style="margin-top:6px" disabled>💰 CASH OUT</button>
+    </div>
+    <div class="panel btnrow">
+      <button id="test" class="test">⚡ TEST</button>
+      <button id="reset">Reset</button>
+    </div>
+  </div>
+</div>
+<div id="msg">Press DRILL to descend. Watch the blurry tile below for hazards.</div>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+let credits=1000,bet=10;
+let column=[]; // {type:'scrap'|'hazard', v}
+let depth=0; // index of drillhead (revealed count -1)
+let mult=0, banked=0, live=false, hazardExposed=false, magma=false;
+let forceMagmaNext=false;
+
+function genTile(d){
+  const inMagma=d>10;
+  let hazChance=inMagma?0.42:0.22;
+  if(Math.random()<hazChance) return {type:'hazard'};
+  // scrap value rises with depth
+  let base=0.3+Math.random()*1.4+d*0.06;
+  if(inMagma)base*=2;
+  return {type:'scrap',v:Math.round(base*10)/10};
+}
+function ensureColumn(upto){
+  while(column.length<=upto){
+    if(forceMagmaNext&&column.length<8){ column.push({type:'scrap',v:Math.round((1+Math.random())*10)/10}); }
+    else column.push(genTile(column.length));
+  }
+}
+
+function startRun(){
+  if(credits<bet){msg('Not enough credits — Reset.');return;}
+  credits-=bet;
+  column=[];depth=-1;mult=0;banked=0;live=true;hazardExposed=false;magma=false;
+  document.body.classList.remove('magma');
+  ensureColumn(3);
+  drillNext();
+}
+
+function render(){
+  $('credv').textContent=credits;
+  $('betv').textContent=bet;
+  $('mult').textContent=mult.toFixed(1)+'×';
+  $('depth').textContent=Math.max(0,depth+1);
+  $('banked').textContent=banked;
+  $('drill').disabled=!live||hazardExposed;
+  $('brace').disabled=!hazardExposed;
+  $('cash').disabled=!live||mult<=0;
+  renderShaft();
+}
+function renderShaft(){
+  const s=$('scroll');s.innerHTML='';
+  const previewIdx=depth+2; // next-but-one
+  for(let i=0;i<column.length;i++){
+    const t=column[i];
+    const d=document.createElement('div');
+    d.className='tile';
+    if(i<=depth){
+      // revealed
+      if(t.type==='scrap'){d.classList.add('scrap');d.innerHTML='⛏ SCRAP <span class="v">+'+t.v.toFixed(1)+'×</span>';}
+      else {d.classList.add('hazard');d.innerHTML='☢ HAZARD';}
+      if(i===depth)d.classList.add('drillhead');
+    } else if(i===previewIdx && !magma){
+      // blurry preview: sometimes clear
+      const clear=Math.random()<0.5; // re-rolled each render; keep stable instead:
+      d.classList.add('preview');
+      if(t.type==='hazard'){
+        if(t._peekClear===undefined)t._peekClear=Math.random()<0.55;
+        if(t._peekClear){d.classList.remove('preview');d.classList.add('previewclear','hazard');d.innerHTML='☢ ?';}
+        else {d.innerHTML='▓▓▓';}
+      } else {
+        d.innerHTML='▒▒▒';
+      }
+    } else {
+      d.classList.add('unrevealed');d.innerHTML='·';
+    }
+    s.appendChild(d);
+  }
+  // scroll so drillhead is centered-ish
+  const offset=Math.max(0,(depth)*60 - 120);
+  s.style.transform='translateY('+(-offset)+'px)';
+}
+
+function drillNext(){
+  if(!live)return;
+  depth++;
+  ensureColumn(depth+3);
+  const t=column[depth];
+  if(t.type==='scrap'){
+    mult+=t.v;
+    hazardExposed=false;
+    if(!magma&&depth+1>10){enterMagma();}
+    msg('Scrap! +'+t.v.toFixed(1)+'× (mult '+mult.toFixed(1)+'×). '+(magma?'Drilling blind...':'Read the blur below.'));
+  } else {
+    // hazard exposed
+    hazardExposed=true;
+    msg('☢ HAZARD exposed! BRACE (pay '+braceCost()+') to clear it, or CASH OUT.');
+  }
+  render();
+}
+function braceCost(){ return Math.max(1,Math.round(mult*bet*0.25)); }
+
+function brace(){
+  if(!hazardExposed)return;
+  const cost=braceCost();
+  const pot=Math.round(mult*bet);
+  if(cost>pot){msg('Pot too small to brace — must cash out.');return;}
+  // pay slice out of live pot -> reduce mult
+  mult-=cost/bet;
+  if(mult<0)mult=0;
+  hazardExposed=false;
+  // clear this hazard, turn into passable
+  column[depth]={type:'scrap',v:0,_braced:true};
+  msg('🛡 Braced past the hazard (−'+cost+'). Keep drilling.');
+  render();
+}
+function cashOut(){
+  if(!live)return;
+  const pay=Math.round(mult*bet);
+  banked+=pay;credits+=banked;live=false;hazardExposed=false;
+  msg('💰 CASHED OUT: '+pay+' (×'+mult.toFixed(1)+'). Revealing what was below...');
+  flashBelow();
+  banked=0;
+  setTimeout(()=>{render();$('msg').textContent+=' Press DRILL to start a new run.';},1000);
+}
+function collapse(){
+  live=false;hazardExposed=false;
+  msg('💥 SHAFT COLLAPSE! Live pot lost. Banked kept: '+banked+'. Revealing below...');
+  credits+=banked;flashBelow();banked=0;
+  render();
+}
+function flashBelow(){
+  // reveal a few below
+  ensureColumn(depth+4);
+  renderShaft();
+  const s=$('scroll');
+  for(let i=depth+1;i<Math.min(column.length,depth+5);i++){
+    const el=s.children[i];if(!el)continue;
+    const t=column[i];
+    el.className='tile flash '+(t.type==='scrap'?'scrap':'hazard');
+    el.innerHTML=t.type==='scrap'?('⛏ +'+t.v.toFixed(1)+'×'):'☢ HAZARD';
+  }
+}
+function enterMagma(){
+  magma=true;document.body.classList.add('magma');
+  msg('🔥 MAGMA VEIN! ×2 scrap, hazards cluster, the blur goes dark. Drill blind!');
+}
+
+function drillClick(){
+  if(hazardExposed){
+    // can't drill while exposed unbraced -> drilling INTO it collapses
+    return;
+  }
+  drillNext();
+}
+
+$('betdn').onclick=()=>{bet=Math.max(5,bet-5);render();};
+$('betup').onclick=()=>{bet=Math.min(100,bet+5);render();};
+$('drill').onclick=()=>{ if(!live){startRun();} else drillClick(); };
+$('brace').onclick=brace;
+$('cash').onclick=cashOut;
+$('reset').onclick=()=>{credits=1000;live=false;column=[];depth=-1;mult=0;banked=0;hazardExposed=false;magma=false;document.body.classList.remove('magma');msg('Reset. 1000 credits. Press DRILL.');render();};
+$('test').onclick=()=>{
+  // force into magma vein quickly
+  if(!live)startRun();
+  // fast-forward: stack scrap to depth 10 then enter magma
+  column=column.slice(0,depth+1);
+  for(let k=0;k<(11-(depth+1));k++)column.push({type:'scrap',v:1.5});
+  while(depth+1<11){depth++;mult+=column[depth].v;}
+  ensureColumn(depth+3);
+  enterMagma();render();
+  msg('⚡ TEST: dropped you into the MAGMA VEIN at depth '+(depth+1)+'.');
+};
+
+render();
+$('drill').disabled=false;
+})();
+</script>
+</body>
+</html>

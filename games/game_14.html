@@ -1,0 +1,1286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Pantheon</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#262638; --text:#e8e8f0;
+    --neon:#ff3e6e; --teal:#3ef0c0; --gold:#ffcf4d; --dim:#8a8aa0;
+    --line:#33334a;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; height:100%;}
+  body{
+    background:
+      radial-gradient(1200px 600px at 50% -10%, #20203400, #0c0c14 80%),
+      var(--bg);
+    color:var(--text);
+    font-family: ui-monospace, "Segoe UI", system-ui, sans-serif;
+    display:flex; flex-direction:column; min-height:100%;
+    overflow-x:hidden;
+  }
+  /* ---- top bar ---- */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px 14px; gap:12px;
+    border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#1b1b2a,#15151f);
+    position:sticky; top:0; z-index:30;
+  }
+  .title{
+    font-weight:800; letter-spacing:2px; font-size:18px;
+    display:flex; align-items:center; gap:8px;
+    text-shadow:0 0 10px #ff3e6e66;
+  }
+  .title .gem{filter:drop-shadow(0 0 6px #ff3e6e);}
+  .title small{font-size:10px; color:var(--dim); letter-spacing:3px; font-weight:600;}
+  .credits{
+    text-align:right; line-height:1.05;
+  }
+  .credits .lbl{font-size:9px; color:var(--dim); letter-spacing:3px;}
+  .credits .val{font-size:22px; font-weight:800; color:var(--gold); text-shadow:0 0 10px #ffcf4d55;}
+
+  /* ---- layout ---- */
+  .wrap{
+    flex:1; display:flex; gap:14px; padding:14px;
+    max-width:980px; width:100%; margin:0 auto; align-items:stretch;
+  }
+  .left{flex:1 1 auto; display:flex; flex-direction:column; gap:10px; min-width:0;}
+  .right{
+    flex:0 0 188px; display:flex; flex-direction:column; gap:8px;
+  }
+  @media (max-width:760px){
+    .wrap{flex-direction:column;}
+    .right{flex-basis:auto; flex-direction:row; flex-wrap:wrap;}
+    .tree{flex:1 1 100%;}
+  }
+
+  /* ---- board ---- */
+  .boardframe{
+    position:relative; background:
+      linear-gradient(180deg,#232336,#191926);
+    border:1px solid var(--line); border-radius:14px; padding:10px;
+    box-shadow:inset 0 0 40px #00000066, 0 0 0 1px #000;
+  }
+  .brazier{
+    position:absolute; top:-6px; font-size:18px; filter:drop-shadow(0 0 8px #ff8a3e);
+    animation:flick 1.3s infinite alternate;
+  }
+  .brazier.l{left:8px;} .brazier.r{right:8px;}
+  @keyframes flick{from{opacity:.6; transform:translateY(0) scale(.96);}to{opacity:1; transform:translateY(-2px) scale(1.04);}}
+
+  .grid{
+    display:grid; grid-template-columns:repeat(5,1fr); gap:6px;
+    aspect-ratio:1/1; width:100%;
+  }
+  .cell{
+    position:relative; border-radius:10px;
+    background:radial-gradient(circle at 50% 35%,#2c2c42,#1a1a28);
+    border:1px solid #2c2c42;
+    display:flex; align-items:center; justify-content:center;
+    font-size:clamp(20px,6.4vw,40px);
+    overflow:hidden; user-select:none;
+    transition:transform .12s ease;
+  }
+  .cell .sym{position:relative; z-index:2; line-height:1; transition:transform .15s;}
+  .cell .tier-badge{
+    position:absolute; bottom:2px; left:3px; font-size:8px; z-index:3;
+    color:var(--dim); letter-spacing:1px; font-weight:700;
+    text-shadow:0 0 3px #000;
+  }
+  .cell.t1{border-color:#3a5; box-shadow:inset 0 0 12px #3ef0c022;}
+  .cell.t2{border-color:#69f; box-shadow:inset 0 0 14px #6699ff33;}
+  .cell.god{border-color:var(--gold); box-shadow:inset 0 0 18px #ffcf4d55, 0 0 10px #ffcf4d33;}
+  .cell.wild{border-color:var(--neon); box-shadow:inset 0 0 16px #ff3e6e55;}
+  .cell.win{animation:winpop .42s ease;}
+  @keyframes winpop{
+    0%{transform:scale(1);}
+    40%{transform:scale(1.16); filter:brightness(1.7);}
+    100%{transform:scale(1);}
+  }
+  .cell.clearing .sym{animation:clear .3s ease forwards;}
+  @keyframes clear{to{transform:scale(.1) rotate(40deg); opacity:0;}}
+  .cell.drop .sym{animation:drop .26s cubic-bezier(.2,.8,.3,1.2);}
+  @keyframes drop{from{transform:translateY(-120%); opacity:.2;}to{transform:translateY(0); opacity:1;}}
+  .cell.evolveflash{animation:evoflash .6s ease;}
+  @keyframes evoflash{
+    0%{filter:brightness(1);}
+    30%{filter:brightness(2.4) saturate(1.6); transform:scale(1.18);}
+    100%{filter:brightness(1); transform:scale(1);}
+  }
+  .cell.wispmark{outline:2px dashed var(--neon); outline-offset:-3px;}
+
+  /* awaken ring */
+  .ring{
+    position:absolute; inset:3px; border-radius:8px; pointer-events:none; z-index:1;
+  }
+  .ring svg{width:100%; height:100%; display:block;}
+  .ring .bg{stroke:#ffffff14; }
+  .ring .fg{stroke:var(--teal); filter:drop-shadow(0 0 3px var(--teal)); transition:stroke-dashoffset .35s;}
+  .cell.ringfull .ring .fg{stroke:var(--gold); filter:drop-shadow(0 0 6px var(--gold)); animation:ringpulse .8s infinite alternate;}
+  @keyframes ringpulse{from{opacity:.7;}to{opacity:1;}}
+
+  /* branch chooser overlay */
+  .chooser{
+    position:absolute; z-index:50; left:50%; top:50%; transform:translate(-50%,-50%);
+    background:linear-gradient(180deg,#262642f5,#15151fF5);
+    border:1px solid var(--neon); border-radius:14px; padding:12px 12px 10px;
+    box-shadow:0 0 30px #ff3e6e66, 0 10px 30px #000a; width:min(92%,320px);
+    text-align:center; backdrop-filter:blur(2px);
+  }
+  .chooser h3{margin:0 0 2px; font-size:13px; letter-spacing:1px; color:var(--text);}
+  .chooser .sub{font-size:10px; color:var(--dim); margin-bottom:10px;}
+  .chooser .branches{display:flex; gap:8px; justify-content:center; flex-wrap:wrap;}
+  .branchbtn{
+    flex:1 1 80px; min-width:78px; max-width:120px;
+    background:linear-gradient(180deg,#2e2e48,#20202f);
+    border:1px solid var(--line); border-radius:10px; padding:8px 6px;
+    color:var(--text); cursor:pointer; transition:.12s; font-family:inherit;
+  }
+  .branchbtn:hover,.branchbtn:focus{border-color:var(--teal); transform:translateY(-2px); box-shadow:0 0 14px #3ef0c044;}
+  .branchbtn .emo{font-size:26px; line-height:1;}
+  .branchbtn .bn{font-size:11px; font-weight:800; letter-spacing:.5px; margin-top:3px;}
+  .branchbtn .bd{font-size:8.5px; color:var(--dim); margin-top:2px; line-height:1.2; min-height:22px;}
+  .branchbtn .bp{font-size:9px; color:var(--gold); font-weight:700; margin-top:3px;}
+  .branchbtn.locked{opacity:.32; cursor:not-allowed; filter:grayscale(.7);}
+  .branchbtn.best{outline:1px solid var(--gold); outline-offset:-1px;}
+  .chooser .skip{
+    margin-top:9px; background:none; border:1px solid var(--line); color:var(--dim);
+    border-radius:8px; padding:5px 14px; cursor:pointer; font-family:inherit; font-size:10px; letter-spacing:1px;
+  }
+  .chooser .skip:hover{color:var(--text); border-color:var(--neon);}
+
+  /* ---- controls ---- */
+  .controls{
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+    background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px;
+  }
+  .betbox{display:flex; align-items:center; gap:6px;}
+  .betbox .blab{font-size:9px; color:var(--dim); letter-spacing:2px;}
+  .stepper{display:flex; align-items:center; gap:4px;}
+  .stepper button{
+    width:26px; height:26px; border-radius:7px; border:1px solid var(--line);
+    background:var(--panel2); color:var(--text); font-size:16px; cursor:pointer; line-height:1;
+  }
+  .stepper button:hover{border-color:var(--neon);}
+  .betval{min-width:46px; text-align:center; font-weight:800; font-size:15px; color:var(--text);}
+  .spin{
+    flex:1 1 auto; min-width:120px;
+    background:linear-gradient(180deg,#ff5c84,#ff3e6e);
+    border:none; color:#fff; font-weight:900; letter-spacing:2px; font-size:16px;
+    padding:13px 18px; border-radius:12px; cursor:pointer; font-family:inherit;
+    box-shadow:0 4px 0 #b3274d, 0 0 18px #ff3e6e66; transition:.08s;
+  }
+  .spin:active{transform:translateY(3px); box-shadow:0 1px 0 #b3274d, 0 0 18px #ff3e6e66;}
+  .spin:disabled{filter:grayscale(.6) brightness(.8); cursor:default; box-shadow:0 4px 0 #5a2333;}
+
+  .zealot{display:flex; align-items:center; gap:6px; font-size:10px; color:var(--dim); letter-spacing:1px;}
+  .zealot input{accent-color:var(--neon); width:16px; height:16px;}
+  .zealot.on{color:var(--neon); text-shadow:0 0 8px #ff3e6e55;}
+
+  .btnrow{display:flex; gap:8px; flex-wrap:wrap;}
+  .minibtn{
+    background:var(--panel2); border:1px solid var(--line); color:var(--text);
+    border-radius:9px; padding:8px 10px; font-size:10px; letter-spacing:1px; cursor:pointer;
+    font-family:inherit; font-weight:700; flex:1 1 auto;
+  }
+  .minibtn:hover{border-color:var(--teal); color:var(--teal);}
+  .minibtn.test{border-color:var(--gold); color:var(--gold);}
+  .minibtn.test:hover{background:#ffcf4d18;}
+
+  /* message log */
+  .msg{
+    min-height:20px; background:var(--panel); border:1px solid var(--line);
+    border-radius:10px; padding:8px 12px; font-size:12px; letter-spacing:.5px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .msg .tag{font-size:9px; padding:2px 6px; border-radius:5px; font-weight:800; letter-spacing:1px;}
+  .msg .tag.win{background:#ffcf4d22; color:var(--gold);}
+  .msg .tag.evo{background:#3ef0c022; color:var(--teal);}
+  .msg .tag.info{background:#ff3e6e22; color:var(--neon);}
+
+  /* win toast */
+  .wintoast{
+    position:absolute; left:50%; top:14%; transform:translate(-50%,-10px);
+    font-size:clamp(22px,7vw,40px); font-weight:900; color:var(--gold);
+    text-shadow:0 0 18px #ffcf4d, 0 2px 0 #7a5a10; pointer-events:none; opacity:0; z-index:40;
+  }
+  .wintoast.show{animation:toast 1s ease;}
+  @keyframes toast{
+    0%{opacity:0; transform:translate(-50%,8px) scale(.7);}
+    20%{opacity:1; transform:translate(-50%,-6px) scale(1.05);}
+    80%{opacity:1;}
+    100%{opacity:0; transform:translate(-50%,-26px) scale(1);}
+  }
+
+  /* evolution tree panel */
+  .tree{
+    background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px;
+    font-size:10px; min-width:0;
+  }
+  .tree h4{margin:0 0 8px; font-size:11px; letter-spacing:2px; color:var(--neon); text-transform:uppercase;}
+  .tlvl{margin-bottom:8px;}
+  .tlvl .lname{font-size:8px; color:var(--dim); letter-spacing:2px; margin-bottom:3px; text-transform:uppercase;}
+  .tchips{display:flex; gap:5px; flex-wrap:wrap;}
+  .tchip{
+    display:flex; align-items:center; gap:4px; background:var(--panel2);
+    border:1px solid var(--line); border-radius:8px; padding:3px 6px; font-size:9px;
+  }
+  .tchip .e{font-size:14px; line-height:1;}
+  .tchip .ct{color:var(--dim); font-weight:700;}
+  .tchip.god{border-color:var(--gold);} .tchip.god .ct{color:var(--gold);}
+  .tchip.t1{border-color:#3a6;} .tchip.t2{border-color:#69f;}
+  .legend{margin-top:6px; padding-top:6px; border-top:1px solid var(--line); color:var(--dim); font-size:8.5px; line-height:1.5;}
+
+  /* god collection trackers (for ascension trigger) */
+  .godtrack{display:flex; gap:4px; margin-top:6px; flex-wrap:wrap;}
+  .gslot{
+    width:24px; height:24px; border-radius:6px; border:1px dashed #4a4a66;
+    display:flex; align-items:center; justify-content:center; font-size:14px;
+    filter:grayscale(1) opacity(.4); transition:.3s;
+  }
+  .gslot.have{filter:none; border:1px solid var(--gold); box-shadow:0 0 8px #ffcf4d55;}
+
+  /* ascension overlay */
+  .ascendveil{
+    position:fixed; inset:0; z-index:60; display:none; align-items:center; justify-content:center;
+    background:radial-gradient(900px 600px at 50% 30%, #2a1840ee, #08060fF7);
+    text-align:center; flex-direction:column; padding:20px;
+  }
+  .ascendveil.show{display:flex; animation:fadein .5s;}
+  @keyframes fadein{from{opacity:0;}to{opacity:1;}}
+  .ascendveil h1{
+    font-size:clamp(28px,9vw,56px); margin:0; letter-spacing:6px; font-weight:900;
+    color:var(--gold); text-shadow:0 0 30px #ffcf4d, 0 0 60px #ff3e6e88;
+    animation:ascpulse 1.4s infinite alternate;
+  }
+  @keyframes ascpulse{from{transform:scale(1); filter:brightness(1);}to{transform:scale(1.04); filter:brightness(1.25);}}
+  .ascendveil p{color:var(--teal); letter-spacing:2px; font-size:13px; max-width:420px;}
+  .ascgods{font-size:38px; letter-spacing:6px; margin:6px 0;}
+  .ascendveil .go{
+    margin-top:14px; background:linear-gradient(180deg,#ffd86a,#ffbe2e); border:none; color:#3a2a00;
+    font-weight:900; letter-spacing:2px; padding:12px 26px; border-radius:12px; cursor:pointer;
+    font-family:inherit; font-size:15px; box-shadow:0 0 22px #ffcf4d88;
+  }
+
+  /* ascension running banner */
+  .ascbanner{
+    background:linear-gradient(90deg,#2a1840,#3a1a3a,#2a1840); border:1px solid var(--gold);
+    border-radius:10px; padding:6px 10px; font-size:11px; letter-spacing:2px; text-align:center;
+    color:var(--gold); display:none; align-items:center; justify-content:center; gap:10px;
+    box-shadow:0 0 16px #ffcf4d33;
+  }
+  .ascbanner.show{display:flex;}
+  .ascbanner b{color:var(--teal);}
+
+  /* game over */
+  .gameover{
+    position:fixed; inset:0; z-index:70; display:none; align-items:center; justify-content:center;
+    background:#08060feb; flex-direction:column; gap:14px; text-align:center; padding:20px;
+  }
+  .gameover.show{display:flex;}
+  .gameover h2{color:var(--neon); letter-spacing:3px; margin:0; font-size:26px;}
+  .gameover button{
+    background:linear-gradient(180deg,#ff5c84,#ff3e6e); border:none; color:#fff; font-weight:900;
+    letter-spacing:2px; padding:12px 26px; border-radius:12px; cursor:pointer; font-family:inherit; font-size:15px;
+  }
+  .pill{font-size:9px; color:var(--dim); letter-spacing:1px;}
+  .flash-credits{animation:cflash .5s ease;}
+  @keyframes cflash{0%{transform:scale(1);}40%{transform:scale(1.25); color:#fff;}100%{transform:scale(1);}}
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="title"><span class="gem">⛩️</span>PANTHEON<small>RELIQUARY</small></div>
+    <div class="credits">
+      <div class="lbl">CREDITS</div>
+      <div class="val" id="credits">1000</div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="left">
+      <div class="boardframe">
+        <span class="brazier l">🔥</span><span class="brazier r">🔥</span>
+        <div class="grid" id="grid"></div>
+        <div class="wintoast" id="wintoast"></div>
+        <!-- chooser injected here -->
+      </div>
+
+      <div class="ascbanner" id="ascbanner">
+        ASCENSION &mdash; FREE CASCADES LEFT: <b id="ascleft">0</b> &mdash; rings charge 3&times;
+      </div>
+
+      <div class="msg" id="msg"><span class="tag info">PANTHEON</span><span id="msgtext">Press SPIN. Match 4+ idols to charge their kin. Fill a ring to choose an evolution.</span></div>
+
+      <div class="controls">
+        <div class="betbox">
+          <span class="blab">BET</span>
+          <div class="stepper">
+            <button id="betdown" aria-label="bet down">−</button>
+            <span class="betval" id="betval">10</span>
+            <button id="betup" aria-label="bet up">＋</button>
+          </div>
+        </div>
+        <button class="spin" id="spin">SPIN</button>
+        <label class="zealot" id="zealotwrap">
+          <input type="checkbox" id="zealot"> ZEALOT BET <span class="pill">(×1.5, no flat branches)</span>
+        </label>
+      </div>
+
+      <div class="btnrow">
+        <button class="minibtn test" id="testfeat">⚡ TEST FEATURE (Ascension)</button>
+        <button class="minibtn" id="testgod">⚡ FORCE GOD CHOICE</button>
+        <button class="minibtn" id="reset">↻ RESET</button>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="tree">
+        <h4>Evolution Tree</h4>
+        <div class="tlvl">
+          <div class="lname">Tier 0 · Idols</div>
+          <div class="tchips" id="tier0"></div>
+        </div>
+        <div class="tlvl">
+          <div class="lname">Tier 1 · Awakened</div>
+          <div class="tchips" id="tier1"></div>
+        </div>
+        <div class="tlvl">
+          <div class="lname">Tier 2 · Demigods</div>
+          <div class="tchips" id="tier2"></div>
+        </div>
+        <div class="tlvl">
+          <div class="lname">Tier 3 · Gods (jackpots)</div>
+          <div class="tchips" id="tier3"></div>
+        </div>
+        <div class="legend">
+          🐺 BEAST = big flat pay · 🌟 WISP = roaming wild · 🐉 HYDRA = splits to neighbors.<br>
+          Awaken 3 different <b>Gods</b> → <b style="color:var(--gold)">ASCENSION</b>.
+        </div>
+        <div class="lname" style="margin-top:8px">Gods awakened</div>
+        <div class="godtrack" id="godtrack"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ascension intro overlay -->
+  <div class="ascendveil" id="ascendveil">
+    <h1>ASCENSION</h1>
+    <div class="ascgods" id="ascgodrow">⚡ 🌊 🌋</div>
+    <p>Three Gods awoke. On the sky-grid, rings charge 3× and every evolution is FREE and instant. Flood the board with one God for its jackpot.</p>
+    <button class="go" id="ascgo">ENTER THE SKY</button>
+  </div>
+
+  <!-- Game over -->
+  <div class="gameover" id="gameover">
+    <h2>THE TEMPLE GOES DARK</h2>
+    <div class="pill">Out of credits. The idols await a new offering.</div>
+    <button id="goreset">RESET · 1000 CREDITS</button>
+  </div>
+
+<script>
+"use strict";
+(function(){
+/* =========================================================================
+   PANTHEON — cascade/cluster slot with an evolution-BRANCH fork.
+   Tiers: 0 idols -> 1 awakened -> 2 demigods -> 3 gods. Rings persist.
+   ========================================================================= */
+
+  // ---- safe helpers -------------------------------------------------------
+  function $(id){ return document.getElementById(id); }
+  function rnd(n){ return Math.floor(Math.random()*n); }
+  function pick(arr){ return arr[rnd(arr.length)]; }
+  function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+
+  // ---- symbol catalogue ---------------------------------------------------
+  // Each symbol: id, emoji, tier, pay (per-symbol cluster value multiplier base),
+  // ringMax (pips to fill awaken ring), kind ('idol'|'beast'|'wisp'|'hydra'|'god'),
+  // branches (ids it can evolve into), jackpot (for gods).
+  var SYM = {
+    // ---- Tier 0 : base idols (these are what you match) ----
+    egg:    {id:'egg',    e:'🥚', tier:0, pay:0.5, ringMax:4, kind:'idol'},
+    skull:  {id:'skull',  e:'💀', tier:0, pay:0.6, ringMax:4, kind:'idol'},
+    eye:    {id:'eye',    e:'👁️', tier:0, pay:0.7, ringMax:4, kind:'idol'},
+    flame:  {id:'flame',  e:'🔥', tier:0, pay:0.8, ringMax:5, kind:'idol'},
+    drop:   {id:'drop',   e:'💧', tier:0, pay:0.8, ringMax:5, kind:'idol'},
+    leaf:   {id:'leaf',   e:'🍃', tier:0, pay:0.6, ringMax:4, kind:'idol'},
+
+    // ---- Tier 1 : awakened forms ----
+    beast:  {id:'beast',  e:'🐺', tier:1, pay:2.4, ringMax:5, kind:'beast'},
+    wisp:   {id:'wisp',   e:'🌟', tier:1, pay:1.2, ringMax:5, kind:'wisp'},   // roaming wild
+    hydra:  {id:'hydra',  e:'🐉', tier:1, pay:1.6, ringMax:5, kind:'hydra'},  // splits
+
+    // ---- Tier 2 : demigods ----
+    titan:  {id:'titan',  e:'🗿', tier:2, pay:4.0, ringMax:6, kind:'beast'},  // flat-ish heavy
+    sphinx: {id:'sphinx', e:'🦁', tier:2, pay:3.0, ringMax:6, kind:'wisp'},   // roams + pays
+    chimera:{id:'chimera',e:'🐲', tier:2, pay:3.6, ringMax:6, kind:'hydra'},  // splits demigods
+
+    // ---- Tier 3 : gods (each a jackpot band) ----
+    zeus:   {id:'zeus',   e:'⚡', tier:3, pay:8,  ringMax:8, kind:'god', jackpot:50},
+    poseidon:{id:'poseidon',e:'🌊',tier:3, pay:8,  ringMax:8, kind:'god', jackpot:80},
+    hades:  {id:'hades',  e:'🌋', tier:3, pay:8,  ringMax:8, kind:'god', jackpot:120},
+    gaia:   {id:'gaia',   e:'🌍', tier:3, pay:8,  ringMax:8, kind:'god', jackpot:200}
+  };
+
+  // Branch definitions: for a given source symbol, the 2-3 evolution options.
+  // 'flat' marks BEAST-type (locked out by Zealot). 'effect' tags the board action.
+  // Tier 0 egg/skull/eye/leaf -> tier1 trio. flame/drop also -> trio.
+  var T1_BRANCHES = [
+    {to:'beast', flat:true,  effect:'flat'  },
+    {to:'wisp',  flat:false, effect:'roam'  },
+    {to:'hydra', flat:false, effect:'split' }
+  ];
+  var T2_BRANCHES = [
+    {to:'titan',   flat:true,  effect:'flat' },
+    {to:'sphinx',  flat:false, effect:'roam' },
+    {to:'chimera', flat:false, effect:'split'}
+  ];
+  var GOD_POOL = ['zeus','poseidon','hades','gaia'];
+
+  function branchesFor(symId){
+    var s = SYM[symId];
+    if(!s) return [];
+    if(s.tier===0) return T1_BRANCHES;
+    if(s.tier===1) return T2_BRANCHES;
+    if(s.tier===2){
+      // demigods ascend to gods — pick 2-3 random distinct gods.
+      // Keep gods as the top: offer 2-3 god choices, none flat (all jackpot-bearing).
+      var pool = GOD_POOL.slice();
+      var out=[];
+      var n = 2 + rnd(2); // 2 or 3 gods
+      for(var i=0;i<n && pool.length;i++){
+        var g = pool.splice(rnd(pool.length),1)[0];
+        out.push({to:g, flat:false, effect:'god'});
+      }
+      return out;
+    }
+    return []; // gods don't evolve
+  }
+
+  var BASE_IDOLS = ['egg','skull','eye','flame','drop','leaf'];
+
+  // ---- game state ---------------------------------------------------------
+  var COLS=5, ROWS=5, N=COLS*ROWS;
+  var state = {
+    credits: 1000,
+    bet: 10,
+    zealot: false,
+    grid: [],          // array of cells: {sym, ring}
+    busy: false,
+    inAscension: false,
+    ascLeft: 0,
+    godsHave: {},      // godId -> true (distinct gods awakened this run, for trigger)
+    pendingAscension: false,
+    forceFeature: false
+  };
+  var BET_STEPS=[5,10,20,50,100];
+
+  // ---- DOM cache ----------------------------------------------------------
+  var elGrid=$('grid'), elCred=$('credits'), elBet=$('betval'), elMsg=$('msgtext'),
+      elMsgTag=$('msg'), elToast=$('wintoast'), elSpin=$('spin'), elBoard=document.querySelector('.boardframe'),
+      elAscBanner=$('ascbanner'), elAscLeft=$('ascleft'), elGodtrack=$('godtrack');
+
+  // ===========================================================================
+  //  RENDER
+  // ===========================================================================
+  function ringSVG(frac, full){
+    var r=15, c=2*Math.PI*r, off=c*(1-frac);
+    return '<div class="ring"><svg viewBox="0 0 36 36">'
+      +'<rect class="bg" x="3" y="3" width="30" height="30" rx="6" fill="none" stroke-width="2"></rect>'
+      +'<rect class="fg" x="3" y="3" width="30" height="30" rx="6" fill="none" stroke-width="2.4" '
+      +'pathLength="'+Math.round(c)+'" stroke-dasharray="'+Math.round(c)+'" stroke-dashoffset="'+Math.round(off)+'" '
+      +'stroke-linecap="round"></rect></svg></div>';
+  }
+
+  function cellClass(cell){
+    var s=SYM[cell.sym]; var cls='cell';
+    if(!s) return cls;
+    if(s.kind==='god') cls+=' god';
+    else if(s.tier===2) cls+=' t2';
+    else if(s.tier===1) cls+=' t1';
+    if(s.kind==='wisp') cls+=' wild';
+    return cls;
+  }
+
+  function tierTag(s){
+    if(!s) return '';
+    if(s.kind==='god') return 'GOD';
+    if(s.tier===2) return 'T2';
+    if(s.tier===1) return 'T1';
+    return '';
+  }
+
+  function render(){
+    var html='';
+    for(var i=0;i<N;i++){
+      var cell=state.grid[i]||{sym:'egg',ring:0};
+      var s=SYM[cell.sym]||SYM.egg;
+      var frac = s.ringMax? clamp(cell.ring/s.ringMax,0,1):0;
+      var full = cell.ring>=s.ringMax;
+      var cls = cellClass(cell)+(full?' ringfull':'')+(s.kind==='wisp'?' wispmark':'');
+      var tt = tierTag(s);
+      html+='<div class="'+cls+'" data-i="'+i+'">'
+          + ringSVG(frac,full)
+          + '<span class="sym">'+s.e+'</span>'
+          + (tt?'<span class="tier-badge">'+tt+'</span>':'')
+          + '</div>';
+    }
+    elGrid.innerHTML=html;
+  }
+
+  function cellEl(i){ return elGrid.querySelector('[data-i="'+i+'"]'); }
+
+  function setCredits(v, flash){
+    state.credits = Math.max(0, Math.round(v));
+    elCred.textContent = state.credits;
+    if(flash){ elCred.classList.remove('flash-credits'); void elCred.offsetWidth; elCred.classList.add('flash-credits'); }
+  }
+
+  function msg(text, tag){
+    elMsg.textContent=text;
+    var t=elMsgTag.querySelector('.tag');
+    if(t){
+      t.className='tag '+(tag||'info');
+      t.textContent = tag==='win'?'WIN':tag==='evo'?'EVOLVE':'PANTHEON';
+    }
+  }
+
+  function toast(text){
+    elToast.textContent=text;
+    elToast.classList.remove('show'); void elToast.offsetWidth; elToast.classList.add('show');
+  }
+
+  // ===========================================================================
+  //  EVOLUTION TREE PANEL
+  // ===========================================================================
+  function chip(id, lvlcls){
+    var s=SYM[id];
+    var extra = s.kind==='god'?' god':(lvlcls?(' '+lvlcls):'');
+    var pj = s.jackpot? (' ×'+s.jackpot) : ('');
+    return '<span class="tchip'+extra+'"><span class="e">'+s.e+'</span><span class="ct">'
+      + id.toUpperCase().slice(0,6) + pj + '</span></span>';
+  }
+  function buildTree(){
+    $('tier0').innerHTML = BASE_IDOLS.map(function(i){return chip(i,'');}).join('');
+    $('tier1').innerHTML = ['beast','wisp','hydra'].map(function(i){return chip(i,'t1');}).join('');
+    $('tier2').innerHTML = ['titan','sphinx','chimera'].map(function(i){return chip(i,'t2');}).join('');
+    $('tier3').innerHTML = GOD_POOL.map(function(i){return chip(i,'');}).join('');
+    renderGodTrack();
+  }
+  function renderGodTrack(){
+    var html='';
+    for(var k=0;k<GOD_POOL.length;k++){
+      var g=GOD_POOL[k];
+      var have=state.godsHave[g];
+      html+='<div class="gslot'+(have?' have':'')+'" title="'+g+'">'+SYM[g].e+'</div>';
+    }
+    elGodtrack.innerHTML=html;
+  }
+
+  // ===========================================================================
+  //  BOARD SETUP / SPIN
+  // ===========================================================================
+  function freshCell(){ return {sym: pick(BASE_IDOLS), ring:0}; }
+
+  function fillFresh(){
+    state.grid=[];
+    for(var i=0;i<N;i++) state.grid.push(freshCell());
+  }
+
+  // Find clusters: groups of 4+ orthogonally-connected same-symbol cells.
+  // Wilds (wisp/sphinx kind 'wisp') count as matching ANY symbol they touch.
+  function findClusters(){
+    var seen=new Array(N).fill(false);
+    var clusters=[];
+    function symAt(i){ return state.grid[i]?state.grid[i].sym:null; }
+    function kindAt(i){ var s=SYM[symAt(i)]; return s?s.kind:null; }
+
+    for(var start=0; start<N; start++){
+      if(seen[start]) continue;
+      var baseSym=symAt(start);
+      if(!baseSym) continue;
+      if(kindAt(start)==='wisp') continue; // don't seed clusters from a pure wild
+
+      // BFS over cells matching baseSym OR wild
+      var stack=[start], group=[], wilds=[];
+      var localSeen={};
+      localSeen[start]=true;
+      while(stack.length){
+        var c=stack.pop();
+        var isWild = kindAt(c)==='wisp';
+        if(!isWild && symAt(c)!==baseSym) continue;
+        group.push(c);
+        if(isWild) wilds.push(c);
+        var nb=neighbors(c);
+        for(var n=0;n<nb.length;n++){
+          var j=nb[n];
+          if(localSeen[j]) continue;
+          var sj=symAt(j);
+          if(sj===baseSym || kindAt(j)==='wisp'){ localSeen[j]=true; stack.push(j); }
+        }
+      }
+      if(group.length>=4){
+        for(var g=0; g<group.length; g++) seen[group[g]]=true;
+        clusters.push({sym:baseSym, cells:group, wilds:wilds});
+      }
+    }
+    return clusters;
+  }
+
+  function neighbors(i){
+    var r=Math.floor(i/COLS), c=i%COLS, out=[];
+    if(r>0) out.push(i-COLS);
+    if(r<ROWS-1) out.push(i+COLS);
+    if(c>0) out.push(i-1);
+    if(c<COLS-1) out.push(i+1);
+    return out;
+  }
+
+  // ===========================================================================
+  //  CORE CASCADE RESOLUTION
+  // ===========================================================================
+  async function spin(){
+    if(state.busy) return;
+    if(!state.inAscension){
+      var cost = currentBet();
+      if(state.credits < cost){ msg('Not enough credits for this bet.', 'info'); return; }
+      setCredits(state.credits - cost, true);
+    }
+    state.busy=true; updateButtons();
+
+    // A brand-new paid spin reseeds base idols, but already-evolved symbols
+    // persist in place with their rings (the "half-evolved board you return to").
+    reseedKeepingEvolved();
+    render();
+    await wait(140);
+
+    await resolveCascades();
+
+    if(!state.inAscension){
+      state.busy=false; updateButtons();
+      checkGameOver();
+    }
+  }
+
+  // On a new spin, base idols are reshuffled, but already-evolved symbols (tier>=1)
+  // persist in place with their rings.
+  function reseedKeepingEvolved(){
+    for(var i=0;i<N;i++){
+      var cell=state.grid[i];
+      var s = cell? SYM[cell.sym]:null;
+      if(!cell || !s || s.tier===0){
+        state.grid[i]=freshCell();
+      }
+      // evolved (tier>=1) stays with its ring
+    }
+  }
+
+  // Main loop: pay clusters, charge kin, refill, handle ring-fills (branch choices),
+  // until a refill yields no win.
+  async function resolveCascades(){
+    var guard=0;
+    while(guard++ < 60){
+      var clusters=findClusters();
+      if(clusters.length===0) break;
+
+      // 1) pay + mark winning cells
+      var totalWin=0;
+      var winCells={};
+      for(var ci=0; ci<clusters.length; ci++){
+        var cl=clusters[ci];
+        var s=SYM[cl.sym]||SYM.egg;
+        var size=cl.cells.length;
+        // pay: base pay * size * sizeBonus * bet/10
+        var sizeBonus = 1 + (size-4)*0.35;
+        var win = s.pay * size * sizeBonus * (currentBet()/10);
+        win=Math.round(win);
+        totalWin += win;
+        for(var k=0;k<cl.cells.length;k++) winCells[cl.cells[k]]=true;
+      }
+
+      // animate win pop
+      highlight(winCells,'win');
+      await wait(160);
+
+      // 2) CHARGE surviving kin: every idol that took part adds a pip to every
+      //    OTHER surviving same-type idol's awaken ring.
+      chargeKin(clusters);
+
+      // 3) clear winning cells (but wilds in a cluster survive & keep roaming)
+      var cleared=clearWinners(clusters);
+      highlight(cleared,'clearing');
+      await wait(220);
+
+      if(totalWin>0){
+        addWin(totalWin);
+        toast('+'+totalWin);
+        msg('Cluster pays +'+totalWin+'  ·  kin awaken…', 'win');
+      }
+
+      // 4) gravity + refill from top
+      collapseAndRefill();
+      render();
+      // animate drops
+      flagDrops();
+      await wait(200);
+
+      // 5) any FULL rings? → branch choice (pauses here). Resolve all that are ready.
+      var didChoose = await handleReadyRings();
+
+      // 5b) roaming wilds walk one cell after each cascade step
+      moveWisps();
+      render();
+
+      // loop again — new clusters may have formed from refills / evolutions / splits
+      if(!didChoose){
+        await wait(60);
+      }
+    }
+  }
+
+  function currentBet(){
+    return state.zealot ? Math.round(state.bet*1.5) : state.bet;
+  }
+
+  function addWin(v){ setCredits(state.credits + v, true); }
+
+  function highlight(map, cls){
+    for(var i in map){ var el=cellEl(+i); if(el){ el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); } }
+  }
+  function flagDrops(){
+    var els=elGrid.querySelectorAll('.cell');
+    for(var i=0;i<els.length;i++){ els[i].classList.add('drop'); }
+    setTimeout(function(){ for(var j=0;j<els.length;j++){ els[j].classList.remove('drop'); } }, 280);
+  }
+
+  // CHARGE KIN: for each cluster, every participating idol charges surviving same-type
+  // idols. We grant pips scaled by participant count so rings fill over a few wins.
+  function chargeKin(clusters){
+    var mult = state.inAscension ? 3 : 1; // ascension charges 3x
+    var byType={};
+    for(var c=0;c<clusters.length;c++){
+      var cl=clusters[c];
+      byType[cl.sym]=(byType[cl.sym]||0)+cl.cells.length;
+    }
+    var winSet={};
+    for(var c2=0;c2<clusters.length;c2++){
+      var cl2=clusters[c2];
+      for(var k=0;k<cl2.cells.length;k++) winSet[cl2.cells[k]]=true;
+    }
+    for(var sym in byType){
+      var participants=byType[sym];
+      var grant = Math.max(1, Math.round(participants/2)) * mult;
+      for(var i=0;i<N;i++){
+        if(winSet[i]) continue;
+        var cell=state.grid[i];
+        if(cell && cell.sym===sym){
+          var s=SYM[sym];
+          cell.ring = clamp(cell.ring+grant, 0, s.ringMax);
+        }
+      }
+    }
+    // For TESTING visibility: lightly trickle-charge non-winning cells so rings
+    // fill (and branch choices pop) much more often than a real machine.
+    if(!state.inAscension){
+      for(var t=0;t<N;t++){
+        if(winSet[t]) continue;
+        var cc=state.grid[t]; if(!cc) continue;
+        if(Math.random()<0.20){ var ss=SYM[cc.sym]; cc.ring=clamp(cc.ring+1,0,ss.ringMax); }
+      }
+    }
+  }
+
+  // CLEAR winners; wilds that participated survive (they keep roaming).
+  function clearWinners(clusters){
+    var cleared={};
+    for(var c=0;c<clusters.length;c++){
+      var cl=clusters[c];
+      for(var k=0;k<cl.cells.length;k++){
+        var idx=cl.cells[k];
+        var cell=state.grid[idx];
+        if(cell && SYM[cell.sym] && SYM[cell.sym].kind==='wisp'){
+          continue; // wild persists
+        }
+        cleared[idx]=true;
+      }
+    }
+    for(var i in cleared){ state.grid[+i]=null; }
+    return cleared;
+  }
+
+  // Gravity: per column, non-null cells fall; new base idols spawn at top.
+  function collapseAndRefill(){
+    for(var c=0;c<COLS;c++){
+      var colCells=[];
+      for(var r=ROWS-1;r>=0;r--){
+        var idx=r*COLS+c;
+        if(state.grid[idx]!==null && state.grid[idx]!==undefined) colCells.push(state.grid[idx]);
+      }
+      while(colCells.length<ROWS) colCells.push(freshCell());
+      var p=0;
+      for(var r2=ROWS-1;r2>=0;r2--){
+        state.grid[r2*COLS+c]=colCells[p++];
+      }
+    }
+  }
+
+  // ===========================================================================
+  //  ROAMING WILDS — wisp/sphinx walk one cell per cascade step.
+  // ===========================================================================
+  function moveWisps(){
+    var moves=[];
+    for(var i=0;i<N;i++){
+      var cell=state.grid[i];
+      if(cell && SYM[cell.sym] && SYM[cell.sym].kind==='wisp'){
+        var nb=neighbors(i);
+        var target=pick(nb);
+        moves.push({from:i,to:target});
+      }
+    }
+    for(var m=0;m<moves.length;m++){
+      var mv=moves[m];
+      var a=state.grid[mv.from], b=state.grid[mv.to];
+      if(!a) continue;
+      if(b && SYM[b.sym] && SYM[b.sym].kind==='wisp') continue; // don't merge two wilds
+      state.grid[mv.from]=b;
+      state.grid[mv.to]=a;
+    }
+  }
+
+  // ===========================================================================
+  //  RING-FILL → BRANCH CHOICE (the core fork)
+  // ===========================================================================
+  async function handleReadyRings(){
+    var chose=false;
+    var guard=0;
+    while(guard++<30){
+      var idx=findReadyIdol();
+      if(idx<0) break;
+      chose=true;
+      await openChooser(idx);
+      render();
+    }
+    return chose;
+  }
+
+  // first cell whose ring is full AND can still evolve (tier<3)
+  function findReadyIdol(){
+    for(var i=0;i<N;i++){
+      var cell=state.grid[i];
+      if(!cell) continue;
+      var s=SYM[cell.sym];
+      if(!s || s.tier>=3) continue;
+      if(cell.ring>=s.ringMax) return i;
+    }
+    return -1;
+  }
+
+  // Open the branch chooser over a cell. Resolves when the player (or auto) picks.
+  function openChooser(idx){
+    return new Promise(function(resolve){
+      var cell=state.grid[idx];
+      if(!cell){ return resolve(); }
+      var s=SYM[cell.sym];
+      var branches=branchesFor(cell.sym);
+      if(!branches.length){ return resolve(); }
+
+      // During ASCENSION: choices are FREE and INSTANT → auto-pick best, no pause.
+      if(state.inAscension){
+        var bAuto = autoBest(branches);
+        applyBranch(idx, bAuto.to, bAuto.effect);
+        return resolve();
+      }
+
+      // Build overlay
+      var existing=elBoard.querySelector('.chooser');
+      if(existing) existing.remove();
+
+      var div=document.createElement('div');
+      div.className='chooser';
+      var bestId=autoBest(branches).to;
+      var inner='<h3>'+s.e+' '+labelFor(cell.sym)+' AWAKENS</h3>'
+        +'<div class="sub">Choose its path — it transforms in place.</div>'
+        +'<div class="branches">';
+      for(var b=0;b<branches.length;b++){
+        var br=branches[b];
+        var ts=SYM[br.to];
+        var locked = state.zealot && br.flat; // Zealot blocks flat branches
+        var eff = br.effect==='flat'?'big flat pay'
+                : br.effect==='roam'?'roaming wild'
+                : br.effect==='split'?'splits to 2 neighbors'
+                : br.effect==='god'?('GOD · jackpot ×'+ts.jackpot):'';
+        var payTxt = 'pays ×'+ts.pay;
+        inner+='<button class="branchbtn'+(locked?' locked':'')+(br.to===bestId?' best':'')+'" '
+          +'data-to="'+br.to+'" data-eff="'+br.effect+'" '+(locked?'disabled':'')+'>'
+          +'<div class="emo">'+ts.e+'</div>'
+          +'<div class="bn">'+labelFor(br.to)+'</div>'
+          +'<div class="bd">'+eff+'</div>'
+          +'<div class="bp">'+payTxt+'</div>'
+          +'</button>';
+      }
+      inner+='</div>';
+      inner+='<button class="skip" data-skip="1">SKIP → auto-pick highest pay</button>';
+      div.innerHTML=inner;
+      elBoard.appendChild(div);
+
+      var sce=cellEl(idx); if(sce){ sce.classList.add('ringfull'); }
+
+      msg('A ring filled! Pick '+labelFor(cell.sym)+'’s evolution branch.', 'evo');
+
+      function cleanup(){ if(div&&div.parentNode) div.parentNode.removeChild(div); }
+
+      div.addEventListener('click', function(ev){
+        var btn=ev.target.closest('.branchbtn,[data-skip]');
+        if(!btn) return;
+        if(btn.classList && btn.classList.contains('locked')) return;
+        if(btn.getAttribute('data-skip')){
+          var best=autoBest(branches);
+          cleanup(); applyBranch(idx, best.to, best.effect); return resolve();
+        }
+        var to=btn.getAttribute('data-to');
+        var eff=btn.getAttribute('data-eff');
+        if(!to) return;
+        cleanup(); applyBranch(idx, to, eff); resolve();
+      });
+    });
+  }
+
+  // auto-pick: highest pay branch that isn't locked under current bet
+  function autoBest(branches){
+    var best=null, bestVal=-1;
+    for(var b=0;b<branches.length;b++){
+      var br=branches[b];
+      if(state.zealot && br.flat) continue; // can't pick locked
+      var v=SYM[br.to].pay + (SYM[br.to].jackpot||0)*0.2;
+      if(v>bestVal){ bestVal=v; best=br; }
+    }
+    if(!best){
+      best=branches[0]; // fallback (non-flat always exist)
+    }
+    return best;
+  }
+
+  function labelFor(id){
+    return id.charAt(0).toUpperCase()+id.slice(1);
+  }
+
+  // APPLY a chosen branch: transform the cell + run the branch's board effect.
+  function applyBranch(idx, toId, effect){
+    var cell=state.grid[idx];
+    if(!cell || !SYM[toId]) return;
+    var ts=SYM[toId];
+    cell.sym=toId;
+    cell.ring=0; // fresh ring at new tier
+
+    var el=cellEl(idx);
+    if(el){ el.classList.remove('evolveflash'); void el.offsetWidth; el.classList.add('evolveflash'); }
+
+    msg(labelFor(toId)+' awakens!  '+effectBlurb(effect,ts), 'evo');
+
+    // BRANCH EFFECTS ON THE BOARD:
+    if(effect==='split'){
+      splitToNeighbors(idx, toId);
+    } else if(effect==='roam'){
+      // WISP: now a roaming wild; it walks on subsequent cascades (moveWisps).
+    } else if(effect==='god'){
+      registerGod(toId);
+    }
+    // 'flat' branch: nothing extra — just a fat payer.
+
+    if(ts.kind==='god') registerGod(toId);
+  }
+
+  function effectBlurb(effect, ts){
+    if(effect==='flat') return 'A heavy flat payer (×'+ts.pay+').';
+    if(effect==='roam') return 'A roaming wild — it walks each cascade.';
+    if(effect==='split') return 'It splits onto neighboring cells!';
+    if(effect==='god') return 'A GOD rises — jackpot band ×'+ts.jackpot+'!';
+    return '';
+  }
+
+  // HYDRA split: copy onto up to 2 neighbors. tier2 hydra spawns chimera; else hydra.
+  function splitToNeighbors(idx, hydraId){
+    var srcTier=SYM[hydraId].tier;
+    var spawn = srcTier>=2 ? 'chimera' : 'hydra';
+    var nb=neighbors(idx);
+    nb.sort(function(){return Math.random()-0.5;});
+    var made=0;
+    for(var n=0;n<nb.length && made<2;n++){
+      var j=nb[n];
+      var c=state.grid[j];
+      if(!c) continue;
+      var cs=SYM[c.sym];
+      // only overwrite base idols / tier1, never destroy gods/demigods
+      if(cs && cs.tier<=1){
+        state.grid[j]={sym:spawn, ring:0};
+        var el=cellEl(j);
+        if(el){ el.classList.remove('evolveflash'); void el.offsetWidth; el.classList.add('evolveflash'); }
+        made++;
+      }
+    }
+  }
+
+  // Register a distinct god toward the Ascension trigger (3 different gods).
+  function registerGod(godId){
+    if(!SYM[godId] || SYM[godId].kind!=='god') return;
+    var before=Object.keys(state.godsHave).length;
+    state.godsHave[godId]=true;
+    renderGodTrack();
+    var count=Object.keys(state.godsHave).length;
+    if(count>before){
+      toast(SYM[godId].e+' GOD!');
+    }
+    if(count>=3 && !state.inAscension){
+      state.pendingAscension=true;
+    }
+  }
+
+  // ===========================================================================
+  //  GAME-OVER / BETWEEN-SPIN HOOKS
+  // ===========================================================================
+  function checkGameOver(){
+    if(state.pendingAscension && !state.inAscension){
+      state.pendingAscension=false;
+      launchAscension();
+      return;
+    }
+    if(state.credits<=0){
+      $('gameover').classList.add('show');
+    }
+  }
+
+  // ===========================================================================
+  //  ASCENSION BONUS — free cascades on a sky-grid; 3x charge; free instant evos.
+  //  Full grid of one god = that god's jackpot band.
+  // ===========================================================================
+  function launchAscension(){
+    var veil=$('ascendveil');
+    var gods = Object.keys(state.godsHave);
+    if(gods.length<3){
+      gods=GOD_POOL.slice(); gods.sort(function(){return Math.random()-0.5;}); gods=gods.slice(0,3);
+      for(var g=0;g<gods.length;g++) state.godsHave[gods[g]]=true;
+      renderGodTrack();
+    }
+    $('ascgodrow').textContent = gods.map(function(g){return SYM[g].e;}).join('  ');
+    veil.classList.add('show');
+  }
+
+  async function runAscension(){
+    var veil=$('ascendveil'); veil.classList.remove('show');
+    state.inAscension=true;
+    state.ascLeft=6; // free cascades
+    elAscBanner.classList.add('show');
+    elAscLeft.textContent=state.ascLeft;
+    state.busy=true; updateButtons();
+    msg('ASCENSION! Sky-grid: rings charge 3×, evolutions are free & instant.', 'evo');
+
+    seedSkyGrid();
+    render();
+    await wait(300);
+
+    var jackpotHit=false;
+    while(state.ascLeft>0){
+      elAscLeft.textContent=state.ascLeft;
+      await resolveCascades();
+
+      var jg=fullGridGod();
+      if(jg){
+        await payJackpot(jg);
+        jackpotHit=true;
+        seedSkyGrid(); render(); await wait(250);
+      } else {
+        skyTick();
+        render();
+        await wait(220);
+      }
+      state.ascLeft--;
+      elAscLeft.textContent=Math.max(0,state.ascLeft);
+      await wait(160);
+    }
+
+    elAscBanner.classList.remove('show');
+    state.inAscension=false;
+    // reset god tracker for a fresh climb next time
+    state.godsHave={};
+    renderGodTrack();
+    msg(jackpotHit?'Ascension complete — the heavens reward you!':'Ascension fades. Keep climbing the tree.', 'win');
+    state.busy=false; updateButtons();
+    reseedKeepingEvolved(); render();
+    checkGameOver();
+  }
+
+  // Sky grid: bias spawns to demigods/gods so gods bloom fast.
+  function seedSkyGrid(){
+    for(var i=0;i<N;i++){
+      var r=Math.random();
+      var sym;
+      if(r<0.30) sym=pick(GOD_POOL);                         // 30% gods
+      else if(r<0.62) sym=pick(['titan','sphinx','chimera']); // demigods
+      else sym=pick(['beast','wisp','hydra','egg','skull','eye']);
+      state.grid[i]={sym:sym, ring: Math.random()<0.5? (SYM[sym].ringMax-1):0};
+    }
+  }
+  // Between free cascades, push toward a single dominant god (toward a full-grid jackpot).
+  function skyTick(){
+    var counts={};
+    for(var i=0;i<N;i++){
+      var c=state.grid[i]; if(c && SYM[c.sym].kind==='god') counts[c.sym]=(counts[c.sym]||0)+1;
+    }
+    var dom=null,dc=-1;
+    for(var g in counts){ if(counts[g]>dc){dc=counts[g];dom=g;} }
+    if(!dom) dom=pick(GOD_POOL);
+    var conv=6;
+    for(var k=0;k<conv;k++){
+      var idx=rnd(N);
+      state.grid[idx]={sym:dom, ring:0};
+      var el=cellEl(idx); if(el){ el.classList.remove('evolveflash'); void el.offsetWidth; el.classList.add('evolveflash'); }
+    }
+  }
+
+  function fullGridGod(){
+    var first=state.grid[0]; if(!first) return null;
+    var s=SYM[first.sym]; if(!s || s.kind!=='god') return null;
+    for(var i=1;i<N;i++){ if(!state.grid[i] || state.grid[i].sym!==first.sym) return null; }
+    return first.sym;
+  }
+
+  async function payJackpot(godId){
+    var s=SYM[godId];
+    var amount=Math.round(s.jackpot * (currentBet()/10) * 10); // jackpot band scaled by bet
+    for(var i=0;i<N;i++){
+      var el=cellEl(i);
+      if(el){ el.classList.remove('evolveflash'); void el.offsetWidth; el.classList.add('evolveflash'); }
+      if(i%5===4) await wait(40);
+    }
+    addWin(amount);
+    toast(labelFor(godId).toUpperCase()+' JACKPOT +'+amount);
+    msg(s.e+' '+labelFor(godId)+' fills the sky — JACKPOT band +'+amount+'!', 'win');
+    await wait(700);
+  }
+
+  // ===========================================================================
+  //  CONTROLS / WIRING
+  // ===========================================================================
+  function updateButtons(){
+    elSpin.disabled = state.busy;
+    elSpin.textContent = state.inAscension ? 'ASCENDING…' : (state.busy?'…':'SPIN');
+    $('betup').disabled=state.busy; $('betdown').disabled=state.busy;
+    $('zealot').disabled=state.busy;
+  }
+
+  function setBet(v){
+    state.bet=clamp(v,BET_STEPS[0],BET_STEPS[BET_STEPS.length-1]);
+    elBet.textContent=currentBet();
+  }
+  function stepBet(dir){
+    var i=BET_STEPS.indexOf(state.bet);
+    if(i<0) i=1;
+    i=clamp(i+dir,0,BET_STEPS.length-1);
+    state.bet=BET_STEPS[i];
+    elBet.textContent=currentBet();
+  }
+
+  function fullReset(){
+    state.credits=1000; state.bet=10; state.zealot=false;
+    state.busy=false; state.inAscension=false; state.ascLeft=0;
+    state.godsHave={}; state.pendingAscension=false;
+    $('zealot').checked=false; $('zealotwrap').classList.remove('on');
+    elAscBanner.classList.remove('show');
+    $('gameover').classList.remove('show');
+    $('ascendveil').classList.remove('show');
+    var ch=elBoard.querySelector('.chooser'); if(ch) ch.remove();
+    setCredits(1000); setBet(10); renderGodTrack();
+    fillFresh(); render();
+    msg('Reset. 1000 credits. Press SPIN to begin the awakening.', 'info');
+    updateButtons();
+  }
+
+  // ---- event wiring -------------------------------------------------------
+  elSpin.addEventListener('click', function(){ spin().catch(function(e){ recover(e); }); });
+  $('betup').addEventListener('click', function(){ stepBet(1); });
+  $('betdown').addEventListener('click', function(){ stepBet(-1); });
+  $('zealot').addEventListener('change', function(e){
+    state.zealot=e.target.checked;
+    $('zealotwrap').classList.toggle('on', state.zealot);
+    elBet.textContent=currentBet();
+    msg(state.zealot?'ZEALOT BET on — flat branches locked, higher ceiling, more whiffs.'
+                    :'Standard bet — flat (Beast) branches available.', 'info');
+  });
+  $('reset').addEventListener('click', fullReset);
+  $('goreset').addEventListener('click', fullReset);
+
+  // TEST: force ascension immediately
+  $('testfeat').addEventListener('click', function(){
+    if(state.busy && !state.inAscension) return;
+    if(state.inAscension) return;
+    var gods=GOD_POOL.slice(); gods.sort(function(){return Math.random()-0.5;}); gods=gods.slice(0,3);
+    state.godsHave={};
+    for(var i=0;i<gods.length;i++) state.godsHave[gods[i]]=true;
+    renderGodTrack();
+    launchAscension();
+  });
+
+  // TEST: force a god-tier branch choice — drops a full-ring demigod in the center.
+  $('testgod').addEventListener('click', function(){
+    if(state.busy) return;
+    var idx=12;
+    state.grid[idx]={sym:'chimera', ring:SYM.chimera.ringMax};
+    render();
+    state.busy=true; updateButtons();
+    handleReadyRings().then(function(){
+      render();
+      return resolveCascades();
+    }).then(function(){
+      state.busy=false; updateButtons(); checkGameOver();
+    }).catch(recover);
+  });
+
+  $('ascgo').addEventListener('click', function(){ runAscension().catch(recover); });
+
+  // keyboard: space = spin
+  document.addEventListener('keydown', function(e){
+    if(e.code==='Space'){ e.preventDefault(); if(!state.busy) elSpin.click(); }
+  });
+
+  // ---- crash guard --------------------------------------------------------
+  function recover(err){
+    try{
+      if(window.console && console.error) console.error('Pantheon error:', err);
+      var ch=elBoard.querySelector('.chooser'); if(ch) ch.remove();
+      state.busy=false; state.inAscension=false;
+      elAscBanner.classList.remove('show');
+      $('ascendveil').classList.remove('show');
+      var bad=false;
+      for(var i=0;i<N;i++){ if(!state.grid[i]||!SYM[state.grid[i].sym]) bad=true; }
+      if(bad) fillFresh();
+      render(); updateButtons();
+      msg('Recovered from a hiccup — board restored. Press SPIN.', 'info');
+    }catch(e2){
+      try{ fillFresh(); render(); }catch(e3){}
+    }
+  }
+  window.addEventListener('error', function(ev){ recover(ev.error||ev.message); });
+  window.addEventListener('unhandledrejection', function(ev){ recover(ev.reason); });
+
+  // ===========================================================================
+  //  BOOT
+  // ===========================================================================
+  function boot(){
+    buildTree();
+    setBet(10);
+    setCredits(1000);
+    fillFresh();
+    render();
+    updateButtons();
+    msg('Press SPIN. Match 4+ idols to charge their kin; fill a ring to choose an evolution.', 'info');
+  }
+  boot();
+
+})();
+</script>
+</body>
+</html>

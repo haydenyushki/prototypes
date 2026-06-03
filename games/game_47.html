@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Courtship Cage</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+#top h1{margin:0;font-size:17px;color:#ff3e6e;letter-spacing:2px}
+#cred{font-size:16px;color:#ffcf4d}
+#wrap{flex:1;display:flex;gap:10px;padding:10px;min-height:0}
+#center{flex:1;display:flex;flex-direction:column;gap:8px;min-height:0;align-items:center}
+#hive{position:relative;width:min(46vh,330px);height:min(46vh,330px)}
+.hex{position:absolute;width:30%;height:34.6%;display:flex;align-items:center;justify-content:center;font-size:clamp(18px,5vh,38px);background:#1a1a28;clip-path:polygon(25% 0%,75% 0%,100% 50%,75% 100%,25% 100%,0% 50%);transition:transform .15s,filter .15s;cursor:pointer}
+.hex.occ{background:#2a1a2e}
+.hex.merge{animation:flash .4s}
+.hex.swapsel{outline:0;filter:drop-shadow(0 0 8px #3ef0c0)}
+@keyframes flash{0%,100%{filter:none}50%{filter:drop-shadow(0 0 16px #ffcf4d) brightness(1.6)}}
+#reels{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;width:min(60vh,420px)}
+.rc{background:#1a1a28;border:1px solid #2a2a3c;border-radius:5px;aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:clamp(14px,3.5vh,30px)}
+.rc.spin{animation:blur .3s linear infinite}
+@keyframes blur{50%{opacity:.4}}
+#side{width:170px;display:flex;flex-direction:column;gap:8px}
+.panel{background:#1e1e2e;border-radius:6px;padding:8px}
+.panel h2{margin:0 0 6px;font-size:11px;color:#3ef0c0;letter-spacing:1px}
+.ladder div{display:flex;justify-content:space-between;font-size:11px;padding:2px 0;border-bottom:1px solid #26263a}
+button{background:#26263a;color:#e8e8f0;border:1px solid #3a3a52;border-radius:5px;padding:8px;font-family:inherit;font-size:12px;cursor:pointer;width:100%}
+button:hover{background:#33334a}
+button.main{background:#ff3e6e;color:#fff;border-color:#ff3e6e;font-weight:bold}
+button.test{background:#3ef0c0;color:#0d0d16;border-color:#3ef0c0}
+button:disabled{opacity:.4;cursor:default}
+#bet{display:flex;align-items:center;gap:6px;justify-content:center;font-size:13px}
+#bet button{width:auto;padding:4px 10px}
+#msg{padding:6px 14px;background:#1e1e2e;border-top:1px solid #2a2a3c;font-size:13px;min-height:30px;display:flex;align-items:center}
+.stat{font-size:12px;color:#ffcf4d}
+.hidden{display:none}
+.btnrow{display:flex;gap:6px}
+</style>
+</head>
+<body>
+<div id="top"><h1>COURTSHIP CAGE</h1><div id="cred">CREDITS <span id="credv">1000</span></div></div>
+<div id="wrap">
+  <div id="center">
+    <div id="hive"></div>
+    <div id="reels"></div>
+  </div>
+  <div id="side">
+    <div class="panel"><h2>TIER LADDER</h2><div class="ladder" id="ladder"></div></div>
+    <div class="panel"><h2>BET</h2><div id="bet"><button id="betdn">−</button><span id="betv">10</span><button id="betup">+</button></div>
+      <div style="font-size:10px;color:#888;margin-top:4px"><label><input type="checkbox" id="maxbet"> MAX BET (bloodline jp)</label></div></div>
+    <div class="panel"><h2>STATUS</h2>
+      <div class="stat">Eggs banked: <span id="eggs">0</span>/3</div>
+      <div class="stat">Pheromone: <span id="pher">0</span></div>
+      <div class="stat" id="rstat"></div>
+    </div>
+    <div class="panel">
+      <button id="spin" class="main">SPIN</button>
+      <button id="respin" class="main hidden" style="margin-top:6px">RESPIN</button>
+      <button id="swap" class="hidden" style="margin-top:6px">SWAP (pheromone)</button>
+    </div>
+    <div class="panel btnrow">
+      <button id="test" class="test">⚡ TEST</button>
+      <button id="reset">Reset</button>
+    </div>
+  </div>
+</div>
+<div id="msg">Spin to bank critter eggs. 3 eggs → Courtship bonus.</div>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const TIERS=[
+  {n:'Egg',e:'🥚',v:5},
+  {n:'Grub',e:'🐛',v:15},
+  {n:'Crawler',e:'🦗',v:40},
+  {n:'Maw',e:'🦂',v:120},
+  {n:'Brood',e:'🐙',v:350},
+  {n:'COLOSSUS',e:'👹',v:1200}
+];
+// hex layout positions (center + 6 around), as % within container
+const HEXPOS=[
+  {l:35,t:33},   //0 center
+  {l:35,t:0},    //1 top
+  {l:70,t:16.5}, //2 top-right
+  {l:70,t:50},   //3 bottom-right
+  {l:35,t:66},   //4 bottom
+  {l:0,t:50},    //5 bottom-left
+  {l:0,t:16.5}   //6 top-left
+];
+// adjacency on this honeycomb (center adj all; ring adj neighbors)
+const ADJ={0:[1,2,3,4,5,6],1:[0,2,6],2:[0,1,3],3:[0,2,4],4:[0,3,5],5:[0,4,6],6:[0,5,1]};
+
+let credits=1000,bet=10,eggs=0,pher=0;
+let inBonus=false,cells=[],respins=0,swapMode=false,swapFirst=null,maxbet=false;
+
+function render(){
+  $('credv').textContent=credits;
+  $('betv').textContent=bet;
+  $('eggs').textContent=eggs;
+  $('pher').textContent=pher;
+  // ladder
+  $('ladder').innerHTML=TIERS.map(t=>`<div><span>${t.e} ${t.n}</span><span>${t.v}</span></div>`).join('');
+  renderHive();
+}
+function renderHive(){
+  const h=$('hive');h.innerHTML='';
+  HEXPOS.forEach((p,i)=>{
+    const d=document.createElement('div');
+    d.className='hex'+(cells[i]!=null?' occ':'')+(swapFirst===i?' swapsel':'');
+    d.style.left=p.l+'%';d.style.top=p.t+'%';
+    if(cells[i]!=null)d.textContent=TIERS[cells[i]].e;
+    d.dataset.i=i;
+    d.onclick=()=>hexClick(i);
+    h.appendChild(d);
+  });
+}
+function msg(t){$('msg').textContent=t;}
+
+// ---- BASE GAME ----
+const REELSYM=['🍒','🔔','💎','⭐','🥚','💗'];
+function spin(){
+  if(inBonus)return;
+  if(credits<bet){msg('Not enough credits — Reset.');return;}
+  credits-=bet;render();
+  const reels=$('reels');reels.innerHTML='';
+  const res=[];
+  for(let i=0;i<15;i++){const s=REELSYM[Math.floor(Math.random()*REELSYM.length)];res.push(s);}
+  res.forEach(s=>{const d=document.createElement('div');d.className='rc spin';d.textContent=s;reels.appendChild(d);});
+  setTimeout(()=>{
+    [...reels.children].forEach(c=>c.classList.remove('spin'));
+    resolveBase(res);
+  },450);
+}
+function resolveBase(res){
+  let win=0;
+  // simple line pays: 3+ same in a row (3 rows)
+  for(let r=0;r<3;r++){
+    const row=res.slice(r*5,r*5+5);
+    let run=1;
+    for(let c=1;c<5;c++){if(row[c]===row[0])run++;else break;}
+    if(run>=3)win+=bet*run;
+  }
+  const eggCount=res.filter(s=>s==='🥚').length;
+  const hearts=res.filter(s=>s==='💗').length;
+  pher+=hearts;
+  if(win>0){credits+=win;}
+  eggs+=eggCount;
+  let m=`Spin: ${eggCount} eggs, ${hearts} hearts.`+(win>0?` Lines paid ${win}.`:'');
+  if(eggCount>=3||eggs>=3){
+    eggs=0;startBonus(Math.max(1,Math.min(3,eggCount||2)));return;
+  }
+  msg(m+` (eggs ${eggs}/3)`);
+  render();
+}
+
+// ---- BONUS ----
+function startBonus(seedCount){
+  inBonus=true;cells=new Array(7).fill(null);respins=3;
+  $('spin').classList.add('hidden');
+  $('respin').classList.remove('hidden');
+  $('swap').classList.remove('hidden');
+  // seed tier-1 critters into random empty cells
+  const slots=[0,1,2,3,4,5,6];shuffle(slots);
+  for(let i=0;i<seedCount+1;i++)cells[slots[i]]=0;
+  $('rstat').textContent='Respins: '+respins;
+  msg('💞 COURTSHIP! Seed critters dropped. Respin to breed neighbours upward.');
+  render();
+}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}}
+
+function respin(){
+  if(!inBonus)return;
+  if(respins<=0){endBonus();return;}
+  respins--;
+  // fill empties with random low critters (weighted to tier0-1)
+  let landed=0;
+  for(let i=0;i<7;i++){
+    if(cells[i]==null){
+      if(Math.random()<0.62){cells[i]=Math.random()<0.75?0:1;landed++;}
+    }
+  }
+  renderHive();
+  msg(landed+' critter(s) landed. Checking merges...');
+  setTimeout(()=>runMerges(),350);
+}
+function runMerges(){
+  let merged=false;
+  // repeatedly find adjacent same-tier pairs and fuse
+  let pass=true;
+  function doOne(){
+    for(let i=0;i<7;i++){
+      if(cells[i]==null)continue;
+      for(const j of ADJ[i]){
+        if(cells[j]!=null&&cells[j]===cells[i]&&cells[i]<5){
+          // fuse into i, empty j
+          cells[i]=cells[i]+1;cells[j]=null;
+          flashCell(i);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  const chain=()=>{
+    const did=doOne();
+    if(did){
+      merged=true;respins++;renderHive();
+      $('rstat').textContent='Respins: '+respins+'  (merge! +1)';
+      // colossus check
+      if(cells.some(c=>c===5)){renderHive();msg('👹 COLOSSUS BRED!');setTimeout(()=>endBonus(),700);return;}
+      setTimeout(chain,420);
+    } else {
+      finishRespin(merged);
+    }
+  };
+  chain();
+}
+function flashCell(i){
+  const el=$('hive').children[i];if(el)el.classList.add('merge');
+  setTimeout(()=>el&&el.classList.remove('merge'),400);
+}
+function finishRespin(merged){
+  renderHive();
+  $('rstat').textContent='Respins: '+respins;
+  const full=cells.every(c=>c!=null);
+  const canMerge=cells.some((c,i)=>c!=null&&c<5&&ADJ[i].some(j=>cells[j]===c));
+  if(respins<=0||(full&&!canMerge)){
+    msg((merged?'Bred! ':'')+'No more moves — resolving.');
+    setTimeout(()=>endBonus(),500);
+  } else {
+    msg((merged?'Merges chained! ':'')+'Respin again or SWAP. Respins: '+respins);
+  }
+  render();
+}
+
+// swap via pheromone
+function hexClick(i){
+  if(!swapMode)return;
+  if(cells[i]==null){msg('Pick an occupied cell.');return;}
+  if(swapFirst===null){swapFirst=i;renderHive();msg('Pick an ADJACENT critter to swap with.');return;}
+  if(swapFirst===i){swapFirst=null;renderHive();msg('Swap cancelled.');return;}
+  if(!ADJ[swapFirst].includes(i)){msg('Cells must be adjacent.');return;}
+  [cells[swapFirst],cells[i]]=[cells[i],cells[swapFirst]];
+  pher--;swapMode=false;swapFirst=null;$('swap').textContent='SWAP (pheromone)';
+  renderHive();render();
+  msg('Swapped! Checking merges...');
+  setTimeout(()=>runMerges(),300);
+}
+
+function endBonus(){
+  // pay sum of tiers
+  let total=0;cells.forEach(c=>{if(c!=null)total+=TIERS[c].v;});
+  let m='Bonus over. Board paid '+total+'.';
+  if(cells.some(c=>c===5)){
+    total+=TIERS[5].v*2;m='👹 COLOSSUS! Top award! ';
+    if(maxbet){const jp=5000;total+=jp;m+='💥 BLOODLINE JACKPOT +'+jp+'! ';}
+  }
+  total*=Math.max(1,bet/10);
+  total=Math.round(total);
+  credits+=total;
+  inBonus=false;cells=[];swapMode=false;swapFirst=null;
+  $('spin').classList.remove('hidden');
+  $('respin').classList.add('hidden');
+  $('swap').classList.add('hidden');
+  $('rstat').textContent='';
+  msg(m+' Total payout: +'+total+' credits.');
+  render();
+}
+
+$('betdn').onclick=()=>{bet=Math.max(10,bet-10);render();};
+$('betup').onclick=()=>{bet=Math.min(50,bet+10);render();};
+$('maxbet').onchange=e=>{maxbet=e.target.checked;if(maxbet){bet=50;}render();};
+$('spin').onclick=spin;
+$('respin').onclick=respin;
+$('swap').onclick=()=>{
+  if(pher<=0){msg('No pheromone charges. Land 💗 in base game.');return;}
+  swapMode=!swapMode;swapFirst=null;
+  $('swap').textContent=swapMode?'(pick 2 adjacent) cancel':'SWAP (pheromone)';
+  msg(swapMode?'SWAP: click two adjacent critters.':'Swap off.');
+  renderHive();
+};
+$('reset').onclick=()=>{credits=1000;eggs=0;pher=0;if(inBonus){endBonusSilent();}msg('Reset. 1000 credits.');render();};
+function endBonusSilent(){inBonus=false;cells=[];$('spin').classList.remove('hidden');$('respin').classList.add('hidden');$('swap').classList.add('hidden');}
+$('test').onclick=()=>{ if(!inBonus){pher+=2;startBonus(3);} else msg('Already in bonus.'); };
+
+render();
+})();
+</script>
+</body>
+</html>

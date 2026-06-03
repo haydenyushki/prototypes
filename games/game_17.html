@@ -1,0 +1,848 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MUNITIONS</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#26263a; --text:#e8e8f0;
+    --neon:#ff3e6e; --teal:#3ef0c0; --gold:#ffcf4d; --dim:#7a7a92;
+    --line:#33334a; --bad:#ff5b5b;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;
+    display:flex; flex-direction:column; min-height:100%;
+    -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  }
+  /* TOP BAR */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px 16px; background:linear-gradient(180deg,#20202f,#191926);
+    border-bottom:1px solid var(--line); gap:12px; flex-wrap:wrap;
+  }
+  .title{
+    font-weight:800; font-size:clamp(16px,3.4vw,22px); letter-spacing:3px;
+    color:var(--neon); text-shadow:0 0 10px rgba(255,62,110,.55); white-space:nowrap;
+  }
+  .title small{color:var(--dim); font-size:10px; letter-spacing:2px; margin-left:8px; text-shadow:none;}
+  .credits{
+    text-align:right; line-height:1.05; white-space:nowrap;
+  }
+  .credits .lbl{font-size:9px; letter-spacing:2px; color:var(--dim);}
+  .credits .val{font-size:clamp(16px,3.6vw,22px); font-weight:800; color:var(--gold); text-shadow:0 0 8px rgba(255,207,77,.4);}
+
+  /* STAGE PILL */
+  .stagebar{
+    display:flex; gap:8px; padding:8px 16px 0; align-items:center; flex-wrap:wrap;
+  }
+  .pill{
+    font-size:10px; letter-spacing:2px; padding:5px 12px; border-radius:20px;
+    background:var(--panel2); color:var(--dim); border:1px solid var(--line);
+    transition:.25s;
+  }
+  .pill.on{color:#10101a; font-weight:800;}
+  .pill.s1.on{background:var(--neon); border-color:var(--neon); box-shadow:0 0 14px rgba(255,62,110,.5);}
+  .pill.s2.on{background:var(--teal); border-color:var(--teal); box-shadow:0 0 14px rgba(62,240,192,.5);}
+  .arrow{color:var(--dim); font-size:12px;}
+
+  /* PLAY AREA */
+  .stage{
+    flex:1; padding:12px 16px 4px; display:flex; flex-direction:column; gap:12px;
+    max-width:760px; width:100%; margin:0 auto;
+  }
+  .panel{
+    background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    padding:14px; position:relative; overflow:hidden;
+  }
+
+  /* ---- STAGE 1: FORGE ---- */
+  #forgePanel{display:flex; flex-direction:column; gap:12px;}
+  .forge-core{
+    position:relative; border-radius:12px; overflow:hidden;
+    background:radial-gradient(120% 120% at 50% 120%, #3a1d12 0%, #221019 55%, #16121d 100%);
+    border:1px solid #4a2a1d; min-height:200px; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; padding:18px 12px;
+  }
+  .forge-core.busting{animation:shake .12s linear;}
+  @keyframes shake{0%{transform:translate(2px,1px)}50%{transform:translate(-2px,-1px)}100%{transform:translate(0,0)}}
+  .ember{position:absolute; bottom:-8px; width:6px; height:6px; border-radius:50%;
+    background:var(--gold); opacity:0; pointer-events:none;}
+  .mult-big{
+    font-size:clamp(44px,13vw,84px); font-weight:900; line-height:1;
+    color:var(--gold); text-shadow:0 0 22px rgba(255,150,40,.7); position:relative; z-index:2;
+    font-variant-numeric:tabular-nums;
+  }
+  .mult-big.hot{color:#ff8a3e; text-shadow:0 0 30px rgba(255,90,20,.9);}
+  .mult-cap{font-size:11px; letter-spacing:3px; color:#ffcaa0; margin-top:4px; z-index:2;}
+  .ammo-preview{
+    font-size:13px; letter-spacing:1px; color:var(--teal); margin-top:10px; z-index:2;
+    text-shadow:0 0 8px rgba(62,240,192,.4);
+  }
+  .ammo-preview b{font-size:20px; color:var(--teal);}
+  /* bust meter */
+  .bust-wrap{margin-top:2px;}
+  .bust-label{display:flex; justify-content:space-between; font-size:9px; letter-spacing:2px; color:var(--dim); margin-bottom:4px;}
+  .bust-track{height:12px; border-radius:8px; background:#0e0e16; border:1px solid var(--line); overflow:hidden;}
+  .bust-fill{height:100%; width:0%; border-radius:8px; transition:width .12s linear;
+    background:linear-gradient(90deg,#3ef0c0,#ffcf4d 55%,#ff5b5b);}
+  .forge-msg{font-size:12px; color:var(--dim); text-align:center; min-height:16px;}
+
+  /* ---- STAGE 2: TURRET ---- */
+  #burnPanel{display:none; flex-direction:column; gap:12px;}
+  .turret-core{
+    position:relative; border-radius:12px; overflow:hidden; min-height:200px;
+    background:radial-gradient(130% 120% at 50% 0%, #10222b 0%, #122130 50%, #131320 100%);
+    border:1px solid #1d4150; padding:14px 12px; display:flex; flex-direction:column;
+    align-items:center; justify-content:flex-start; gap:8px;
+  }
+  .turret-core.od{background:radial-gradient(130% 120% at 50% 0%, #3a1430 0%, #2a1230 50%, #161024 100%);
+    border-color:var(--neon); animation:odpulse 1.2s ease-in-out infinite;}
+  @keyframes odpulse{0%,100%{box-shadow:inset 0 0 30px rgba(255,62,110,.25)}50%{box-shadow:inset 0 0 55px rgba(255,62,110,.55)}}
+  .gun{
+    font-size:clamp(40px,11vw,64px); line-height:1; filter:drop-shadow(0 0 8px rgba(62,240,192,.4));
+    transition:transform .07s;
+  }
+  .gun.recoil{transform:translateY(6px) rotate(-3deg);}
+  .gun.jammed{filter:drop-shadow(0 0 8px rgba(255,91,91,.7));}
+  .combo-row{display:flex; align-items:baseline; gap:8px;}
+  .combo-x{font-size:clamp(34px,9vw,52px); font-weight:900; color:var(--teal);
+    text-shadow:0 0 18px rgba(62,240,192,.55); font-variant-numeric:tabular-nums;}
+  .combo-lbl{font-size:11px; letter-spacing:3px; color:var(--dim);}
+  .od .combo-x{color:var(--neon); text-shadow:0 0 18px rgba(255,62,110,.6);}
+
+  .stat-grid{
+    display:grid; grid-template-columns:repeat(3,1fr); gap:8px; width:100%;
+  }
+  .stat{
+    background:#0f0f1a; border:1px solid var(--line); border-radius:10px; padding:8px 6px;
+    text-align:center;
+  }
+  .stat .k{font-size:9px; letter-spacing:2px; color:var(--dim);}
+  .stat .v{font-size:clamp(16px,4.5vw,22px); font-weight:800; font-variant-numeric:tabular-nums; margin-top:2px;}
+  .stat.ammo .v{color:var(--gold);}
+  .stat.bank .v{color:var(--teal);}
+  .stat.jam .v{color:var(--bad);}
+
+  /* jam risk light */
+  .jamlight-wrap{display:flex; align-items:center; gap:8px; width:100%;}
+  .jamlight{width:14px; height:14px; border-radius:50%; background:#2a2a3a; border:1px solid var(--line);
+    flex:0 0 auto; transition:.2s;}
+  .jam-track{flex:1; height:8px; border-radius:6px; background:#0e0e16; border:1px solid var(--line); overflow:hidden;}
+  .jam-fill{height:100%; width:0%; border-radius:6px; transition:width .2s;
+    background:linear-gradient(90deg,#3ef0c0,#ffcf4d 50%,#ff5b5b);}
+  .jam-pct{font-size:10px; color:var(--dim); width:46px; text-align:right; font-variant-numeric:tabular-nums;}
+
+  /* casing belt */
+  .belt{display:flex; flex-wrap:wrap; gap:3px; min-height:22px; width:100%; align-content:flex-start;}
+  .casing{font-size:14px; line-height:1; animation:pop .3s ease-out;}
+  @keyframes pop{from{transform:translateY(-10px) scale(.4); opacity:0}to{transform:none; opacity:1}}
+  .floaters{position:absolute; inset:0; pointer-events:none; overflow:hidden;}
+  .float{position:absolute; font-weight:800; font-size:18px; color:var(--gold);
+    text-shadow:0 0 10px rgba(255,207,77,.6); animation:rise 1s ease-out forwards;}
+  @keyframes rise{from{transform:translateY(0); opacity:1}to{transform:translateY(-46px); opacity:0}}
+
+  /* ---- CONTROLS ---- */
+  .controls{display:flex; flex-direction:column; gap:10px;}
+  .bet-row{
+    display:flex; align-items:center; gap:8px; background:var(--panel); border:1px solid var(--line);
+    border-radius:12px; padding:10px 12px; flex-wrap:wrap;
+  }
+  .bet-row .lbl{font-size:10px; letter-spacing:2px; color:var(--dim);}
+  .betbtn{
+    background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px;
+    width:34px; height:34px; font-size:18px; font-weight:800; cursor:pointer; line-height:1;
+  }
+  .betbtn:active{transform:translateY(1px);}
+  .betval{font-size:20px; font-weight:800; color:var(--neon); min-width:64px; text-align:center; font-variant-numeric:tabular-nums;}
+  .bet-meta{font-size:9px; color:var(--dim); margin-left:auto; text-align:right; line-height:1.3;}
+
+  .btn-row{display:flex; gap:10px;}
+  .btn{
+    flex:1; border:none; border-radius:12px; padding:16px 10px; font-size:15px; font-weight:800;
+    letter-spacing:2px; cursor:pointer; color:#10101a; transition:transform .06s, filter .15s, opacity .15s;
+    text-shadow:none;
+  }
+  .btn:active{transform:translateY(2px);}
+  .btn:disabled{opacity:.32; cursor:not-allowed; filter:grayscale(.5);}
+  .btn-primary{background:linear-gradient(180deg,#ff5c84,#ff3e6e); box-shadow:0 4px 0 #b81e48, 0 0 18px rgba(255,62,110,.4);}
+  .btn-cast{background:linear-gradient(180deg,#5cf0d0,#3ef0c0); box-shadow:0 4px 0 #1aa888, 0 0 18px rgba(62,240,192,.35);}
+  .btn-fire{background:linear-gradient(180deg,#ffb04d,#ff8a2e); box-shadow:0 4px 0 #c25e14, 0 0 18px rgba(255,140,40,.4); color:#160d05;}
+  .btn-cash{background:linear-gradient(180deg,#5cf0d0,#3ef0c0); box-shadow:0 4px 0 #1aa888;}
+  .btn:active:not(:disabled){box-shadow:0 1px 0 rgba(0,0,0,.3);}
+
+  .util-row{display:flex; gap:8px;}
+  .ubtn{
+    flex:1; background:var(--panel2); color:var(--dim); border:1px solid var(--line); border-radius:10px;
+    padding:9px 6px; font-size:10px; letter-spacing:1px; font-weight:700; cursor:pointer;
+  }
+  .ubtn:active{transform:translateY(1px);}
+  .ubtn.test{color:var(--gold); border-color:#5a4a1d;}
+  .ubtn.test:hover{background:#2c2616;}
+
+  /* MESSAGE LOG */
+  .logbar{
+    margin:2px auto 0; max-width:760px; width:100%; padding:10px 16px 16px;
+  }
+  .log{
+    background:#0e0e17; border:1px solid var(--line); border-radius:10px; padding:10px 12px;
+    font-size:12px; min-height:38px; display:flex; align-items:center; gap:8px;
+    color:var(--text); line-height:1.3;
+  }
+  .log .dot{width:7px; height:7px; border-radius:50%; background:var(--teal); flex:0 0 auto; box-shadow:0 0 8px var(--teal);}
+  .log.win .dot{background:var(--gold); box-shadow:0 0 8px var(--gold);}
+  .log.bad .dot{background:var(--bad); box-shadow:0 0 8px var(--bad);}
+  .log.od .dot{background:var(--neon); box-shadow:0 0 8px var(--neon);}
+
+  /* GAME OVER */
+  .gameover{
+    position:fixed; inset:0; background:rgba(10,10,18,.88); display:none;
+    align-items:center; justify-content:center; z-index:50; padding:20px;
+  }
+  .gameover.show{display:flex;}
+  .go-card{
+    background:var(--panel); border:1px solid var(--neon); border-radius:16px; padding:26px 24px;
+    text-align:center; max-width:340px; box-shadow:0 0 40px rgba(255,62,110,.3);
+  }
+  .go-card h2{margin:0 0 6px; color:var(--neon); letter-spacing:3px; font-size:22px;}
+  .go-card p{margin:0 0 18px; color:var(--dim); font-size:13px;}
+  .go-card button{
+    background:var(--neon); color:#10101a; border:none; border-radius:10px; padding:14px 28px;
+    font-size:15px; font-weight:800; letter-spacing:2px; cursor:pointer;
+  }
+
+  @media(max-width:420px){
+    .bet-meta{width:100%; text-align:left; margin-left:0;}
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="title">MUNITIONS<small>FORGE &amp; BURN</small></div>
+    <div class="credits">
+      <div class="lbl">CREDITS</div>
+      <div class="val" id="credits">1000</div>
+    </div>
+  </div>
+
+  <div class="stagebar">
+    <span class="pill s1 on" id="pillForge">1 · FORGE</span>
+    <span class="arrow">▶</span>
+    <span class="pill s2" id="pillBurn">2 · BURN</span>
+  </div>
+
+  <div class="stage">
+    <!-- STAGE 1 -->
+    <div class="panel" id="forgePanel">
+      <div class="forge-core" id="forgeCore">
+        <div class="floaters" id="forgeFloat"></div>
+        <div class="mult-big" id="mult">1.00<span style="font-size:.45em">×</span></div>
+        <div class="mult-cap">FORGE MULTIPLIER</div>
+        <div class="ammo-preview">CAST FOR <b id="ammoPrev">3</b> SHELLS</div>
+      </div>
+      <div class="bust-wrap">
+        <div class="bust-label"><span>BUST METER</span><span id="bustTxt">STABLE</span></div>
+        <div class="bust-track"><div class="bust-fill" id="bustFill"></div></div>
+      </div>
+      <div class="forge-msg" id="forgeMsg">Press FORGE to start the climb. CAST to bank the multiplier as ammo.</div>
+    </div>
+
+    <!-- STAGE 2 -->
+    <div class="panel" id="burnPanel">
+      <div class="turret-core" id="turretCore">
+        <div class="floaters" id="burnFloat"></div>
+        <div class="gun" id="gun">🔫</div>
+        <div class="combo-row">
+          <span class="combo-x" id="comboX">×1</span>
+          <span class="combo-lbl">COMBO</span>
+        </div>
+        <div class="stat-grid">
+          <div class="stat ammo"><div class="k">AMMO</div><div class="v" id="ammoV">0</div></div>
+          <div class="stat bank"><div class="k">BANKABLE</div><div class="v" id="bankV">0</div></div>
+          <div class="stat jam"><div class="k">STREAK</div><div class="v" id="streakV">0</div></div>
+        </div>
+        <div class="jamlight-wrap">
+          <span class="jamlight" id="jamLight"></span>
+          <div class="jam-track"><div class="jam-fill" id="jamFill"></div></div>
+          <span class="jam-pct" id="jamPct">0%</span>
+        </div>
+        <div class="belt" id="belt"></div>
+      </div>
+    </div>
+
+    <!-- CONTROLS -->
+    <div class="controls">
+      <div class="bet-row">
+        <span class="lbl">BET</span>
+        <button class="betbtn" id="betDown" aria-label="lower bet">−</button>
+        <span class="betval" id="betVal">10</span>
+        <button class="betbtn" id="betUp" aria-label="raise bet">+</button>
+        <span class="bet-meta" id="betMeta">faster forge · richer shells</span>
+      </div>
+
+      <div class="btn-row" id="forgeBtns">
+        <button class="btn btn-primary" id="forgeBtn">⚒ FORGE</button>
+        <button class="btn btn-cast" id="castBtn" disabled>⬇ CAST</button>
+      </div>
+
+      <div class="btn-row" id="burnBtns" style="display:none;">
+        <button class="btn btn-fire" id="fireBtn">🔥 FIRE</button>
+        <button class="btn btn-cash" id="cashBtn">💰 CASH</button>
+      </div>
+
+      <div class="util-row">
+        <button class="ubtn test" id="testBtn">⚡ TEST FEATURE</button>
+        <button class="ubtn" id="resetBtn">↺ RESET</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="logbar">
+    <div class="log" id="log"><span class="dot"></span><span id="logTxt">Welcome to MUNITIONS. Forge a multiplier, cast it into shells, then fire for combo payouts.</span></div>
+  </div>
+
+  <div class="gameover" id="gameover">
+    <div class="go-card">
+      <h2>OUT OF CREDITS</h2>
+      <p>The armoury's gone dark. Top up the bankroll and get back on the gun.</p>
+      <button id="goReset">RESET TO 1000</button>
+    </div>
+  </div>
+
+<script>
+"use strict";
+(function(){
+  // ---------- safe element getter ----------
+  function $(id){ return document.getElementById(id); }
+
+  // ---------- state ----------
+  var S = {
+    credits: 1000,
+    bet: 10,
+    betSteps: [5,10,25,50,100],
+    phase: "idle",      // idle | forging | burning
+    // forge
+    mult: 1.00,
+    bustChance: 0,
+    forgeTimer: null,
+    // burn
+    ammo: 0,
+    combo: 1,
+    bank: 0,
+    streak: 0,          // consecutive fires without jam (for overdrive)
+    overdrive: false,
+    busy: false,        // lock during animations
+    forceFeature: false // test-feature flag: guarantees a fat mag for instant overdrive
+  };
+
+  var BASE_SHOT = 5;     // base payout per shell (× bet/10 × combo)
+  var OD_TRIGGER = 8;    // shots in a row to trigger overdrive
+  var OD_CAP = 14;       // max shells auto-fired in overdrive chain
+  var MULT_CAP = 25;     // forge hard ceiling
+
+  // ---------- helpers ----------
+  function fmt(n){ return Math.round(n).toLocaleString("en-US"); }
+  function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+  function betScale(){ return S.bet/10; }            // shell value scaler
+  function rnd(){ return Math.random(); }
+
+  function setLog(msg, kind){
+    var log = $("log");
+    log.className = "log" + (kind ? " "+kind : "");
+    $("logTxt").textContent = msg;
+  }
+
+  function setCredits(v){
+    S.credits = Math.max(0, Math.round(v));
+    $("credits").textContent = fmt(S.credits);
+  }
+
+  // shells that the current forge mult would yield
+  function ammoFromMult(m){
+    // mult 1.0 -> ~3 shells floor; scales with mult and bet
+    var base = 2 + (m - 1) * 3;          // 1.0x->2, 3x->8, 6x->17
+    var shells = Math.floor(base * (0.7 + 0.3*betScale()));
+    return clamp(shells, 1, 40);
+  }
+
+  function updateBetUI(){
+    $("betVal").textContent = S.bet;
+    $("ammoPrev").textContent = ammoFromMult(S.mult);
+  }
+
+  // =========================================================
+  // PHASE / SCREEN SWITCHING
+  // =========================================================
+  function showForge(){
+    $("forgePanel").style.display = "flex";
+    $("burnPanel").style.display = "none";
+    $("forgeBtns").style.display = "flex";
+    $("burnBtns").style.display = "none";
+    $("pillForge").classList.add("on");
+    $("pillBurn").classList.remove("on");
+  }
+  function showBurn(){
+    $("forgePanel").style.display = "none";
+    $("burnPanel").style.display = "flex";
+    $("forgeBtns").style.display = "none";
+    $("burnBtns").style.display = "flex";
+    $("pillForge").classList.remove("on");
+    $("pillBurn").classList.add("on");
+  }
+
+  // =========================================================
+  // STAGE 1 — THE FORGE (crash climb)
+  // =========================================================
+  function startForge(){
+    if(S.phase !== "idle") return;
+    if(S.credits < S.bet){ outOfCredits(); return; }
+    setCredits(S.credits - S.bet);
+    S.phase = "forging";
+    S.mult = 1.00;
+    S.bustChance = 0;
+    $("forgeBtn").disabled = true;
+    $("castBtn").disabled = false;
+    $("betDown").disabled = true; $("betUp").disabled = true;
+    $("forgeCore").classList.remove("busting");
+    setLog("Forge lit. CAST before it blows!", null);
+    $("forgeMsg").textContent = "Climbing… cast to lock the multiplier into shells.";
+
+    tickForge();
+  }
+
+  function tickForge(){
+    if(S.phase !== "forging") return;
+
+    // climb: faster with bet, gentle acceleration with current mult
+    var speed = (0.05 + 0.012*betScale()) * (1 + S.mult*0.05);
+    S.mult = +(S.mult + speed).toFixed(2);
+
+    // bust chance grows with mult; higher bet = bustier
+    S.bustChance = clamp((S.mult-1) * (0.018 + 0.004*betScale()), 0, 0.5);
+
+    renderForge();
+
+    // hard ceiling: auto-cast at cap so it can't run forever
+    if(S.mult >= MULT_CAP){
+      setLog("Forge maxed at "+MULT_CAP+"×! Auto-casting.", "win");
+      doCast(true);
+      return;
+    }
+
+    // bust roll (skip if test-feature wants a guaranteed fat mag — but only up to a point)
+    var bustRoll = rnd();
+    var allowBust = !(S.forceFeature && S.mult < 7);
+    if(allowBust && bustRoll < S.bustChance){
+      forgeBust();
+      return;
+    }
+
+    S.forgeTimer = setTimeout(tickForge, 110);
+  }
+
+  function renderForge(){
+    var el = $("mult");
+    el.firstChild.nodeValue = S.mult.toFixed(2);
+    if(S.mult > 5){ el.classList.add("hot"); } else { el.classList.remove("hot"); }
+    $("ammoPrev").textContent = ammoFromMult(S.mult);
+
+    var pct = clamp(S.bustChance/0.5*100, 0, 100);
+    $("bustFill").style.width = pct + "%";
+    var t = pct < 25 ? "STABLE" : pct < 55 ? "HEATING" : pct < 80 ? "VOLATILE" : "CRITICAL";
+    $("bustTxt").textContent = t;
+
+    if(rnd() < 0.4) spawnEmber();
+  }
+
+  function spawnEmber(){
+    var f = $("forgeFloat");
+    var e = document.createElement("div");
+    e.className = "ember";
+    e.style.left = (15 + rnd()*70) + "%";
+    f.appendChild(e);
+    var dur = 600 + rnd()*500;
+    e.animate(
+      [{transform:"translateY(0)",opacity:0.9},{transform:"translateY(-140px)",opacity:0}],
+      {duration:dur, easing:"ease-out"}
+    );
+    setTimeout(function(){ if(e.parentNode) e.parentNode.removeChild(e); }, dur+40);
+  }
+
+  function forgeBust(){
+    clearTimeout(S.forgeTimer);
+    S.phase = "idle";
+    var core = $("forgeCore");
+    core.classList.add("busting");
+    setTimeout(function(){ core.classList.remove("busting"); }, 400);
+
+    // consolation clip
+    var clip = 2 + Math.floor(betScale());
+    setLog("💥 FORGE BLEW! Salvaged a "+clip+"-shell consolation clip.", "bad");
+    $("forgeMsg").textContent = "It burst at "+S.mult.toFixed(2)+"×. Burning the scrap clip…";
+    $("mult").firstChild.nodeValue = "💥";
+
+    setTimeout(function(){
+      enterBurn(clip);
+      $("mult").firstChild.nodeValue = "1.00";
+      $("mult").classList.remove("hot");
+      $("bustFill").style.width = "0%";
+      $("bustTxt").textContent = "STABLE";
+    }, 700);
+  }
+
+  function doCast(isAuto){
+    if(S.phase !== "forging") return;
+    clearTimeout(S.forgeTimer);
+    S.phase = "idle";
+    var shells = ammoFromMult(S.mult);
+    if(!isAuto) setLog("⬇ CAST at "+S.mult.toFixed(2)+"× → "+shells+" shells loaded.", "win");
+    $("forgeMsg").textContent = "Mag cast. Locking and loading the turret…";
+
+    // brief flash on the mult
+    var el = $("mult");
+    el.animate([{transform:"scale(1)"},{transform:"scale(1.25)"},{transform:"scale(1)"}],{duration:300});
+
+    setTimeout(function(){
+      enterBurn(shells);
+      el.firstChild.nodeValue = "1.00";
+      el.classList.remove("hot");
+      $("bustFill").style.width = "0%";
+      $("bustTxt").textContent = "STABLE";
+    }, 350);
+  }
+
+  // =========================================================
+  // STAGE 2 — THE BURN (fire / combo / jam)
+  // =========================================================
+  function enterBurn(shells){
+    S.phase = "burning";
+    S.ammo = shells;
+    S.combo = 1;
+    S.bank = 0;
+    S.streak = 0;
+    S.overdrive = false;
+    S.busy = false;
+    $("forgeBtn").disabled = false;
+    $("castBtn").disabled = true;
+    $("betDown").disabled = false; $("betUp").disabled = false;
+    $("belt").innerHTML = "";
+    $("turretCore").classList.remove("od");
+    $("gun").textContent = "🔫";
+    $("gun").className = "gun";
+    showBurn();
+    renderBurn();
+    setLog("🎯 "+shells+" shells in the mag. FIRE to build combo, CASH to bank. 8-streak = OVERDRIVE.", null);
+  }
+
+  function jamChanceFor(combo){
+    // climbs with combo; harmless at start, scary by combo 7-8
+    // combo1->4%, combo3->14%, combo5->26%, combo7->40%
+    return clamp(0.02 + (combo-1)*0.055, 0, 0.6);
+  }
+
+  function renderBurn(){
+    $("ammoV").textContent = S.ammo;
+    $("bankV").textContent = fmt(S.bank);
+    $("streakV").textContent = S.streak;
+    $("comboX").textContent = "×" + S.combo;
+
+    var jc = jamChanceFor(S.combo);
+    var pct = clamp(jc/0.6*100, 0, 100);
+    $("jamFill").style.width = pct + "%";
+    $("jamPct").textContent = Math.round(jc*100) + "%";
+    var light = $("jamLight");
+    if(S.overdrive){
+      light.style.background = "var(--neon)";
+      light.style.boxShadow = "0 0 12px var(--neon)";
+    } else {
+      var col = pct < 30 ? "#3ef0c0" : pct < 60 ? "#ffcf4d" : "#ff5b5b";
+      light.style.background = col;
+      light.style.boxShadow = pct > 45 ? "0 0 12px "+col : "none";
+    }
+
+    $("fireBtn").disabled = (S.ammo <= 0) || S.busy || S.overdrive;
+    $("cashBtn").disabled = S.busy || S.overdrive || (S.bank<=0 && S.ammo<=0);
+  }
+
+  function shotValue(){
+    return Math.round(BASE_SHOT * betScale() * S.combo);
+  }
+
+  function addCasing(jammed){
+    var belt = $("belt");
+    var c = document.createElement("span");
+    c.className = "casing";
+    c.textContent = jammed ? "🔧" : "🟡";
+    belt.appendChild(c);
+    // cap belt length visually
+    if(belt.children.length > 60) belt.removeChild(belt.firstChild);
+  }
+
+  function floatWin(txt, kind){
+    var f = $("burnFloat");
+    var el = document.createElement("div");
+    el.className = "float";
+    el.textContent = txt;
+    if(kind==="jam"){ el.style.color = "var(--bad)"; el.style.textShadow="0 0 10px rgba(255,91,91,.6)"; }
+    if(kind==="od"){ el.style.color = "var(--neon)"; el.style.textShadow="0 0 10px rgba(255,62,110,.7)"; }
+    el.style.left = (35 + rnd()*30) + "%";
+    el.style.top = "44%";
+    f.appendChild(el);
+    setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); }, 1000);
+  }
+
+  function recoil(jammed){
+    var g = $("gun");
+    g.classList.add("recoil");
+    if(jammed) g.classList.add("jammed");
+    setTimeout(function(){ g.classList.remove("recoil"); }, 90);
+    if(jammed) setTimeout(function(){ g.classList.remove("jammed"); }, 450);
+  }
+
+  function fire(){
+    if(S.phase !== "burning" || S.busy || S.overdrive) return;
+    if(S.ammo <= 0){ return; }
+
+    S.ammo--;
+    var val = shotValue();
+    var jc = jamChanceFor(S.combo);
+    var jammed = rnd() < jc;
+
+    // test-feature: suppress jams so the 8-streak overdrive lands fast
+    if(S.forceFeature && S.streak < OD_TRIGGER) jammed = false;
+
+    recoil(jammed);
+
+    if(jammed){
+      addCasing(true);
+      floatWin("JAM!", "jam");
+      $("gun").textContent = "💢";
+      setTimeout(function(){ $("gun").textContent = "🔫"; }, 300);
+      S.combo = 1;
+      S.streak = 0;
+      setLog("🔧 JAMMED — combo reset to ×1. Pot of "+fmt(S.bank)+" is safe.", "bad");
+    } else {
+      S.bank += val;
+      addCasing(false);
+      floatWin("+"+fmt(val));
+      S.combo++;
+      S.streak++;
+      setLog("🔥 Hit ×"+(S.combo-1)+" for +"+fmt(val)+". Pot "+fmt(S.bank)+". ("+S.ammo+" shells left)", "win");
+    }
+
+    renderBurn();
+
+    // OVERDRIVE trigger
+    if(S.streak >= OD_TRIGGER && S.ammo > 0){
+      startOverdrive();
+      return;
+    }
+
+    // out of ammo -> auto cash
+    if(S.ammo <= 0){
+      setTimeout(function(){ autoCashOut("Mag empty"); }, 350);
+    }
+  }
+
+  // =========================================================
+  // SIGNATURE FEATURE — OVERDRIVE
+  // =========================================================
+  function startOverdrive(){
+    S.overdrive = true;
+    S.busy = true;
+    var core = $("turretCore");
+    core.classList.add("od");
+    $("gun").textContent = "🔥";
+    setLog("⚡⚡ OVERDRIVE! Combo locked at ×"+S.combo+" — dumping the mag, NO jams!", "od");
+    renderBurn();
+
+    var toFire = Math.min(S.ammo, OD_CAP);
+    var lockedCombo = S.combo;
+    var i = 0;
+
+    function chain(){
+      if(i >= toFire || S.ammo <= 0 || S.phase !== "burning"){
+        endOverdrive(toFire, lockedCombo);
+        return;
+      }
+      S.ammo--;
+      i++;
+      var val = Math.round(BASE_SHOT * betScale() * S.combo);
+      S.bank += val;
+      S.combo++; // combo keeps ramping through the chain — the celebratory dump
+      addCasing(false);
+      floatWin("+"+fmt(val), "od");
+      recoil(false);
+      renderBurn();
+      setLog("⚡ OVERDRIVE chain ×"+(S.combo-1)+" +"+fmt(val)+"  →  pot "+fmt(S.bank), "od");
+      setTimeout(chain, 130);
+    }
+    setTimeout(chain, 350);
+  }
+
+  function endOverdrive(fired, lockedCombo){
+    S.overdrive = false;
+    S.busy = false;
+    $("turretCore").classList.remove("od");
+    $("gun").textContent = "🔫";
+    setLog("⚡ OVERDRIVE done — "+fired+" shells dumped. Pot now "+fmt(S.bank)+". CASH or keep firing.", "od");
+    S.streak = 0; // reset streak after the dump
+    renderBurn();
+    if(S.ammo <= 0){
+      setTimeout(function(){ autoCashOut("Overdrive emptied the mag"); }, 500);
+    }
+  }
+
+  // =========================================================
+  // CASH OUT
+  // =========================================================
+  function cashOut(){
+    if(S.phase !== "burning" || S.busy || S.overdrive) return;
+    bankAndReturn(S.ammo > 0 ? (S.ammo+" shells left in the mag") : "Mag empty");
+  }
+  function autoCashOut(reason){
+    if(S.phase !== "burning") return;
+    bankAndReturn(reason);
+  }
+  function bankAndReturn(reason){
+    var won = S.bank;
+    var leftover = S.ammo;
+    setCredits(S.credits + won);
+    S.phase = "idle";
+    S.busy = false;
+
+    var kind = won > 0 ? "win" : null;
+    var msg = "🎟 Ticket: +"+fmt(won)+" banked";
+    if(leftover > 0) msg += "  ·  "+leftover+" unfired shell"+(leftover>1?"s":"")+" wasted ("+reason+")";
+    else msg += "  ·  "+reason;
+    setLog(msg, kind);
+
+    // flash unfired shells on the belt
+    if(leftover > 0){
+      var belt = $("belt");
+      for(var k=0;k<leftover;k++){
+        var c = document.createElement("span");
+        c.className = "casing";
+        c.textContent = "▪";
+        c.style.color = "var(--dim)";
+        c.style.animation = "pop .3s ease-out";
+        belt.appendChild(c);
+      }
+    }
+
+    setTimeout(function(){
+      showForge();
+      $("forgeMsg").textContent = won>0
+        ? "Banked "+fmt(won)+". Forge another mag when ready."
+        : "Nothing banked. Forge again.";
+      if(S.credits < S.bet) outOfCredits();
+    }, 900);
+  }
+
+  // =========================================================
+  // OUT OF CREDITS / RESET
+  // =========================================================
+  function outOfCredits(){
+    if(S.credits >= Math.min.apply(null,S.betSteps)) return;
+    $("gameover").classList.add("show");
+  }
+  function fullReset(){
+    clearTimeout(S.forgeTimer);
+    S.phase = "idle"; S.busy=false; S.overdrive=false;
+    S.mult=1.00; S.bustChance=0; S.ammo=0; S.combo=1; S.bank=0; S.streak=0;
+    S.forceFeature=false;
+    setCredits(1000);
+    $("gameover").classList.remove("show");
+    $("mult").firstChild.nodeValue="1.00";
+    $("mult").classList.remove("hot");
+    $("bustFill").style.width="0%"; $("bustTxt").textContent="STABLE";
+    $("forgeBtn").disabled=false; $("castBtn").disabled=true;
+    $("betDown").disabled=false; $("betUp").disabled=false;
+    $("belt").innerHTML="";
+    $("forgeMsg").textContent="Reset. Press FORGE to start the climb.";
+    updateBetUI();
+    showForge();
+    setLog("↺ Reset to 1000 credits. Back on the gun.", null);
+  }
+
+  // =========================================================
+  // TEST FEATURE — force a guaranteed Overdrive run
+  // =========================================================
+  function testFeature(){
+    // restore any forging state cleanly
+    clearTimeout(S.forgeTimer);
+    if(S.credits < S.bet){ setCredits(S.bet); } // make sure a round is affordable
+    // hand a generous mag straight into the burn, jams suppressed until overdrive
+    S.forceFeature = true;
+    S.phase = "idle";
+    S.busy=false; S.overdrive=false;
+    showForge();
+    setLog("⚡ TEST FEATURE: forging a fat mag and driving it straight to OVERDRIVE…", "od");
+    // give a big mag (16) and jump to burn; forceFeature makes fire() jam-proof to streak 8
+    setCredits(S.credits - S.bet);
+    enterBurn(16);
+    // auto-fire toward overdrive so the designer just watches it pop
+    var auto = setInterval(function(){
+      if(S.phase !== "burning" || S.overdrive || S.busy){ clearInterval(auto); return; }
+      if(S.ammo <= 0){ clearInterval(auto); return; }
+      if(S.streak >= OD_TRIGGER){ clearInterval(auto); return; }
+      fire();
+    }, 200);
+  }
+
+  // =========================================================
+  // BET CONTROLS
+  // =========================================================
+  function changeBet(dir){
+    if(S.phase === "forging") return;
+    var i = S.betSteps.indexOf(S.bet);
+    if(i < 0) i = 1;
+    i = clamp(i + dir, 0, S.betSteps.length-1);
+    S.bet = S.betSteps[i];
+    updateBetUI();
+    setLog("Bet set to "+S.bet+". Higher bet = faster, bustier forge and richer shells.", null);
+  }
+
+  // =========================================================
+  // WIRE UP (guarded)
+  // =========================================================
+  function bind(id, ev, fn){
+    var el = $(id);
+    if(el) el.addEventListener(ev, function(e){
+      try{ fn(e); }catch(err){ setLog("⚠ Hiccup handled — try again. ("+err.message+")","bad"); }
+    });
+  }
+
+  bind("forgeBtn","click",function(){ startForge(); });
+  bind("castBtn","click",function(){ doCast(false); });
+  bind("fireBtn","click",function(){ fire(); });
+  bind("cashBtn","click",function(){ cashOut(); });
+  bind("betUp","click",function(){ changeBet(1); });
+  bind("betDown","click",function(){ changeBet(-1); });
+  bind("testBtn","click",function(){ testFeature(); });
+  bind("resetBtn","click",function(){ fullReset(); });
+  bind("goReset","click",function(){ fullReset(); });
+
+  // keyboard: space = main action
+  document.addEventListener("keydown", function(e){
+    if(e.code === "Space"){
+      e.preventDefault();
+      try{
+        if(S.phase === "forging"){ doCast(false); }
+        else if(S.phase === "burning" && !S.busy && !S.overdrive){ fire(); }
+        else if(S.phase === "idle"){ startForge(); }
+      }catch(err){}
+    }
+  });
+
+  // init
+  updateBetUI();
+  showForge();
+  renderBurn();
+})();
+</script>
+</body>
+</html>

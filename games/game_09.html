@@ -1,0 +1,1176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>SOLITAIRE SIPHON</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#272736; --text:#e8e8f0;
+    --neon:#ff3e6e; --teal:#3ef0c0; --gold:#ffcf4d; --dim:#8a8aa0;
+    --pipe:#3ef0c0; --pipe-live:#ffcf4d; --danger:#ff3e6e;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; height:100%; }
+  body{
+    background:
+      radial-gradient(1200px 500px at 50% -10%, #1b2233 0%, transparent 60%),
+      radial-gradient(900px 600px at 120% 120%, #211826 0%, transparent 55%),
+      var(--bg);
+    color:var(--text);
+    font-family: ui-monospace, "Segoe UI", system-ui, sans-serif;
+    display:flex; flex-direction:column; align-items:center;
+    min-height:100%;
+    overflow-x:hidden;
+  }
+  .wrap{ width:100%; max-width:860px; padding:10px 12px 28px; display:flex; flex-direction:column; gap:10px; }
+
+  /* Top bar */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    background:linear-gradient(180deg,#23233a,#191926);
+    border:1px solid #34344e; border-radius:12px; padding:10px 14px;
+    box-shadow:0 0 0 1px #0008 inset, 0 6px 18px #0006;
+  }
+  .title{ font-weight:800; letter-spacing:1px; font-size:clamp(15px,3.4vw,22px);
+    color:var(--text); display:flex; align-items:center; gap:9px; }
+  .title .badge{ font-size:10px; color:#0b0b12; background:var(--teal);
+    padding:2px 7px; border-radius:99px; letter-spacing:1px; font-weight:800; }
+  .title .dot{ filter:drop-shadow(0 0 6px var(--neon)); }
+  .credits{ text-align:right; line-height:1.1; }
+  .credits .lab{ font-size:10px; color:var(--dim); letter-spacing:2px; }
+  .credits .val{ font-size:clamp(17px,4.2vw,26px); font-weight:800; color:var(--gold);
+    text-shadow:0 0 10px #ffcf4d55; }
+
+  /* generic panel */
+  .panel{ background:var(--panel); border:1px solid #303048; border-radius:12px;
+    box-shadow:0 6px 18px #0005; }
+
+  .stage{ position:relative; padding:12px; min-height:240px; }
+
+  /* ---------- BASE SLOT ---------- */
+  #baseView{ display:flex; flex-direction:column; gap:10px; }
+  .reels{
+    display:grid; grid-template-columns:repeat(5,1fr); gap:7px;
+    background:#12121c; border:1px solid #2c2c44; border-radius:10px; padding:8px;
+  }
+  .reel{ display:grid; grid-template-rows:repeat(3,1fr); gap:7px; }
+  .cellS{
+    aspect-ratio:1/1; border-radius:9px;
+    background:linear-gradient(180deg,#23233a,#1a1a2a);
+    border:1px solid #34344e;
+    display:flex; align-items:center; justify-content:center;
+    font-size:clamp(20px,6vw,34px);
+    position:relative; overflow:hidden;
+    transition:transform .05s;
+  }
+  .cellS.win{ box-shadow:0 0 0 2px var(--gold) inset, 0 0 14px #ffcf4d66; }
+  .cellS.scat{ box-shadow:0 0 0 2px var(--teal) inset, 0 0 16px #3ef0c088; }
+  .cellS.spin{ animation:blur .28s linear infinite; }
+  @keyframes blur{ 0%{filter:blur(0)} 50%{filter:blur(2px)} 100%{filter:blur(0)} }
+  .baseInfo{ display:flex; gap:10px; flex-wrap:wrap; justify-content:space-between;
+    font-size:12px; color:var(--dim); }
+  .baseInfo b{ color:var(--teal); }
+  .scatTrack{ display:flex; gap:6px; align-items:center; font-size:12px; }
+  .scatPip{ width:14px; height:14px; border-radius:50%; background:#2a2a40;
+    border:1px solid #3a3a58; }
+  .scatPip.on{ background:var(--teal); box-shadow:0 0 8px var(--teal); border-color:var(--teal); }
+
+  /* ---------- BONUS MANIFOLD ---------- */
+  #bonusView{ display:none; flex-direction:column; gap:10px; }
+  .bonusTop{ display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+  .bonusTitle{ font-weight:800; letter-spacing:1px; color:var(--teal);
+    text-shadow:0 0 10px #3ef0c044; font-size:clamp(13px,3.2vw,17px); }
+  .flowBox{ text-align:right; }
+  .flowBox .lab{ font-size:10px; color:var(--dim); letter-spacing:2px; }
+  .flowBox .val{ font-size:clamp(16px,4vw,24px); font-weight:800; color:var(--gold); }
+  .flowBox .val.dead{ color:var(--dim); text-shadow:none; }
+
+  .manifoldRow{ display:flex; gap:12px; align-items:stretch; flex-wrap:wrap; }
+  .manifoldWrap{ flex:1 1 280px; display:flex; justify-content:center; }
+  .manifold{
+    --n:4;
+    display:grid; grid-template-columns:repeat(var(--n),1fr);
+    gap:6px; background:#10101a; border:1px solid #2c2c44; border-radius:12px;
+    padding:8px; width:100%; max-width:380px; aspect-ratio:1/1;
+  }
+  .mcell{
+    position:relative; border-radius:8px; background:#1a1a2a;
+    border:1px solid #2e2e46; overflow:hidden; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    transition:box-shadow .12s, background .12s, transform .08s;
+  }
+  .mcell.placeable:hover{ background:#23233a; }
+  .mcell.armed{ box-shadow:0 0 0 2px var(--neon) inset, 0 0 14px #ff3e6e66; cursor:pointer; }
+  .mcell.armed:hover{ background:#2a2233; }
+  .mcell canvas{ width:100%; height:100%; display:block; }
+  .mcell .tag{
+    position:absolute; top:2px; left:3px; font-size:9px; font-weight:800;
+    letter-spacing:1px; padding:1px 4px; border-radius:5px; pointer-events:none;
+  }
+  .mcell .tag.in{ background:var(--teal); color:#06120e; }
+  .mcell .tag.out{ background:var(--gold); color:#1a1405; }
+  .mcell.placed{ cursor:default; }
+  .mcell.pop{ animation:pop .25s ease; }
+  @keyframes pop{ 0%{transform:scale(.55)} 70%{transform:scale(1.08)} 100%{transform:scale(1)} }
+
+  /* right column: pressure + flow */
+  .sideCol{ flex:0 0 86px; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .gaugeLab{ font-size:10px; color:var(--dim); letter-spacing:1px; }
+  .gauge{
+    position:relative; width:42px; flex:1 1 auto; min-height:170px;
+    background:#10101a; border:1px solid #2c2c44; border-radius:10px; overflow:hidden;
+  }
+  .gauge .fill{
+    position:absolute; left:0; right:0; bottom:0; height:0%;
+    background:linear-gradient(0deg,#3ef0c0,#ffcf4d 55%,#ff3e6e 100%);
+    transition:height .35s cubic-bezier(.2,.7,.3,1);
+  }
+  .gauge .rupture{
+    position:absolute; left:0; right:0; top:6%; height:0; border-top:2px dashed var(--danger);
+    box-shadow:0 0 8px var(--danger);
+  }
+  .gauge .rlab{ position:absolute; top:1px; left:0; right:0; text-align:center;
+    font-size:8px; color:var(--danger); font-weight:800; letter-spacing:.5px; }
+  .gauge.warn{ animation:gwarn .5s ease-in-out infinite alternate; }
+  @keyframes gwarn{ from{box-shadow:0 0 0 0 #ff3e6e00} to{box-shadow:0 0 0 2px #ff3e6eaa, 0 0 18px #ff3e6e88} }
+  .pctLab{ font-size:11px; font-weight:800; color:var(--text); }
+
+  /* tray */
+  .tray{
+    display:flex; gap:8px; align-items:center; padding:8px;
+    background:#16162400; flex-wrap:wrap;
+  }
+  .trayLab{ font-size:10px; color:var(--dim); letter-spacing:2px; align-self:center; }
+  .trayItems{ display:flex; gap:8px; flex-wrap:wrap; flex:1 1 auto; }
+  .piece{
+    width:54px; height:54px; border-radius:9px; background:#1c1c2c;
+    border:1px solid #34344e; cursor:pointer; position:relative;
+    transition:transform .08s, box-shadow .12s, background .12s;
+  }
+  .piece:hover{ background:#23233a; transform:translateY(-1px); }
+  .piece.sel{ box-shadow:0 0 0 2px var(--neon) inset, 0 0 14px #ff3e6e77; background:#251c28; }
+  .piece canvas{ width:100%; height:100%; display:block; }
+  .piece .pv{ position:absolute; bottom:1px; right:3px; font-size:9px; color:var(--teal); font-weight:800; }
+  .trayEmpty{ font-size:12px; color:var(--dim); padding:6px; }
+
+  /* ---------- CONTROLS ---------- */
+  .msg{
+    background:#101019; border:1px solid #2c2c44; border-radius:10px;
+    padding:9px 12px; font-size:13px; min-height:38px; display:flex; align-items:center;
+    color:var(--text); letter-spacing:.2px;
+  }
+  .msg .k{ color:var(--gold); font-weight:800; }
+  .msg .t{ color:var(--teal); font-weight:800; }
+  .msg .r{ color:var(--neon); font-weight:800; }
+
+  .controls{ display:flex; gap:10px; flex-wrap:wrap; align-items:stretch; }
+  .betbox{
+    display:flex; align-items:center; gap:6px; background:var(--panel);
+    border:1px solid #303048; border-radius:12px; padding:6px 8px;
+  }
+  .betbox .lab{ font-size:10px; color:var(--dim); letter-spacing:1px; }
+  .betbox .bv{ font-size:18px; font-weight:800; color:var(--text); min-width:46px; text-align:center; }
+  .btn{
+    border:none; border-radius:11px; cursor:pointer; font-family:inherit;
+    font-weight:800; letter-spacing:.6px; color:#0b0b12;
+    padding:0 14px; min-height:46px; font-size:14px;
+    transition:transform .06s, filter .15s, box-shadow .15s;
+    user-select:none;
+  }
+  .btn:active{ transform:translateY(2px); }
+  .btn:disabled{ filter:grayscale(.7) brightness(.6); cursor:not-allowed; }
+  .btn.small{ min-height:40px; font-size:12px; padding:0 11px; }
+  .btn.main{ flex:1 1 150px; min-height:52px; font-size:17px;
+    background:linear-gradient(180deg,#ff6f93,#ff3e6e); color:#fff;
+    box-shadow:0 6px 0 #b22149, 0 8px 18px #ff3e6e44; }
+  .btn.main:active{ box-shadow:0 2px 0 #b22149, 0 4px 10px #ff3e6e44; }
+  .btn.go{ background:linear-gradient(180deg,#6ffadf,#3ef0c0); box-shadow:0 5px 0 #1c9c84; }
+  .btn.go:active{ box-shadow:0 2px 0 #1c9c84; }
+  .btn.gold{ background:linear-gradient(180deg,#ffe08a,#ffcf4d); box-shadow:0 5px 0 #b88a18; }
+  .btn.gold:active{ box-shadow:0 2px 0 #b88a18; }
+  .btn.ghost{ background:#2a2a40; color:var(--text); box-shadow:0 4px 0 #161624; }
+  .btn.ghost:active{ box-shadow:0 1px 0 #161624; }
+  .btn.danger{ background:linear-gradient(180deg,#ff7a9b,#ff3e6e); color:#fff; box-shadow:0 4px 0 #a31e44; }
+  .btnRow{ display:flex; gap:8px; flex-wrap:wrap; width:100%; }
+  .spacer{ flex:1 1 auto; }
+
+  .util{ display:flex; gap:8px; flex-wrap:wrap; }
+
+  /* overlay (rupture / win / gameover) */
+  .overlay{
+    position:fixed; inset:0; background:#0b0b12dd; display:none;
+    align-items:center; justify-content:center; padding:20px; z-index:50;
+    backdrop-filter:blur(2px);
+  }
+  .overlay.show{ display:flex; }
+  .card{
+    background:linear-gradient(180deg,#23233a,#191926);
+    border:1px solid #3a3a58; border-radius:16px; padding:22px 22px 18px;
+    max-width:420px; width:100%; text-align:center; box-shadow:0 20px 60px #000a;
+    animation:rise .25s ease;
+  }
+  @keyframes rise{ from{transform:translateY(14px); opacity:0} to{transform:translateY(0); opacity:1} }
+  .card h2{ margin:0 0 6px; font-size:24px; letter-spacing:1px; }
+  .card h2.rup{ color:var(--neon); text-shadow:0 0 16px #ff3e6e88; }
+  .card h2.jack{ color:var(--gold); text-shadow:0 0 20px #ffcf4daa; }
+  .card .sub{ color:var(--dim); font-size:13px; margin-bottom:12px; }
+  .card .amt{ font-size:34px; font-weight:900; color:var(--gold); margin:6px 0 14px;
+    text-shadow:0 0 18px #ffcf4d77; }
+  .card .amt small{ font-size:14px; color:var(--dim); display:block; font-weight:600; letter-spacing:1px; }
+
+  .legend{ display:flex; gap:14px; flex-wrap:wrap; font-size:11px; color:var(--dim); padding:2px 2px 0; }
+  .legend span{ display:inline-flex; align-items:center; gap:5px; }
+  .swatch{ width:11px; height:11px; border-radius:3px; display:inline-block; }
+
+  /* floating credit gain */
+  .fly{ position:fixed; pointer-events:none; font-weight:900; color:var(--gold);
+    text-shadow:0 0 10px #000; z-index:60; animation:fly 1s ease forwards; }
+  @keyframes fly{ from{transform:translateY(0); opacity:1} to{transform:translateY(-46px); opacity:0} }
+
+  @media (max-width:520px){
+    .sideCol{ flex:0 0 70px; }
+    .gauge{ min-height:150px; }
+    .piece{ width:48px; height:48px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="title"><span class="dot">🛢️</span> SOLITAIRE SIPHON <span class="badge">VICE</span></div>
+    <div class="credits"><div class="lab">CREDITS</div><div class="val" id="credits">1000</div></div>
+  </div>
+
+  <div class="panel stage">
+    <!-- BASE SLOT -->
+    <div id="baseView">
+      <div class="reels" id="reels"></div>
+      <div class="baseInfo">
+        <div>Line pays: <b>VALVE</b> ×3+ across · collector symbol</div>
+        <div class="scatTrack">PUMP scatters
+          <span class="scatPip" id="sp0"></span>
+          <span class="scatPip" id="sp1"></span>
+          <span class="scatPip" id="sp2"></span>
+          → SIPHON
+        </div>
+      </div>
+      <div class="legend">
+        <span><b style="color:var(--teal)">🔧 VALVE</b> = collector</span>
+        <span><b style="color:var(--neon)">⛽ PUMP</b> ×3 = bonus</span>
+        <span>💎 ☢️ 🪙 🐚 🫧 = line symbols</span>
+      </div>
+    </div>
+
+    <!-- BONUS MANIFOLD -->
+    <div id="bonusView">
+      <div class="bonusTop">
+        <div class="bonusTitle">⚓ SIPHON — route the manifold</div>
+        <div class="flowBox">
+          <div class="lab">BANKED FLOW</div>
+          <div class="val dead" id="flowVal">—</div>
+        </div>
+      </div>
+
+      <div class="manifoldRow">
+        <div class="manifoldWrap">
+          <div class="manifold" id="manifold"></div>
+        </div>
+        <div class="sideCol">
+          <div class="gaugeLab">PRESSURE</div>
+          <div class="gauge" id="gauge">
+            <div class="rlab">RUPTURE</div>
+            <div class="rupture" id="ruptureLine"></div>
+            <div class="fill" id="gaugeFill"></div>
+          </div>
+          <div class="pctLab" id="pctLab">0%</div>
+        </div>
+      </div>
+
+      <div class="tray panel">
+        <div class="trayLab">TRAY</div>
+        <div class="trayItems" id="trayItems"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="msg" id="msg">Set your bet and press <span class="r">SPIN</span>. Land 3 <span class="t">PUMP</span> to siphon the reactor.</div>
+
+  <!-- CONTROLS -->
+  <div class="controls" id="baseControls">
+    <div class="betbox">
+      <div class="lab">BET</div>
+      <button class="btn ghost small" id="betDown">−</button>
+      <div class="bv" id="betVal">5</div>
+      <button class="btn ghost small" id="betUp">+</button>
+    </div>
+    <button class="btn main" id="spinBtn">⛏️ SPIN</button>
+    <button class="btn gold small" id="testBtn">⚡ TEST FEATURE</button>
+    <button class="btn ghost small" id="resetBtn">↺ Reset</button>
+  </div>
+
+  <div class="controls" id="bonusControls" style="display:none">
+    <div class="btnRow">
+      <button class="btn ghost small" id="rotateBtn">🔄 ROTATE</button>
+      <button class="btn go" id="pumpBtn" style="flex:1 1 120px;min-height:52px;font-size:16px">⬇️ PUMP (place)</button>
+      <button class="btn gold" id="cashBtn">💰 CASH</button>
+    </div>
+    <div class="util">
+      <button class="btn danger small" id="maxPressBtn">🔥 nudge pressure (test)</button>
+      <button class="btn ghost small" id="resetBtn2">↺ Reset</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- OVERLAY -->
+<div class="overlay" id="overlay">
+  <div class="card" id="overlayCard"></div>
+</div>
+
+<script>
+"use strict";
+(function(){
+
+/* =========================================================
+   SOLITAIRE SIPHON
+   Base: 5x3 line slot, VALVE collector, 3 PUMP scatters -> SIPHON.
+   Bonus: 4x4 manifold pipe-routing hold & win.
+   Pipe openings encoded as bitmask: N=1,E=2,S=4,W=8.
+   A cell connects to a neighbour only if BOTH have the
+   matching opening across the shared edge.
+   FLOW counts only along the contiguous pipe traced from the
+   INLET; once it reaches the OUTLET the path is LIVE and banks.
+   ========================================================= */
+
+  // ---- safe element getter ----
+  function $(id){ return document.getElementById(id); }
+
+  // ---- state ----
+  var S = {
+    credits: 1000,
+    bet: 5,
+    betSteps: [1,2,5,10,25,50],
+    inBonus: false,
+    busy: false,
+    // bonus state
+    grid: null,        // 16 cells: {mask, open:[bool x4], vbase, placed, inPath, live}
+    selected: -1,      // tray index armed
+    tray: [],          // array of {mask, vbase}
+    pressure: 0,       // 0..100
+    rupture: 92,       // % at which it blows
+    bank: 0,           // banked flow (credits) in this round
+    pathLive: false,
+    forcedJackpot:false
+  };
+
+  var N = 4;                 // grid dim
+  var IN_IDX = 0;            // top-left
+  var OUT_IDX = N*N-1;       // bottom-right (15)
+  var DIRS = [ {dx:0,dy:-1,bit:1,opp:4}, {dx:1,dy:0,bit:2,opp:8}, {dx:0,dy:1,bit:4,opp:1}, {dx:-1,dy:0,bit:8,opp:2} ];
+
+  // ---------- BASE SLOT SETUP ----------
+  var SYMBOLS = [
+    {e:"💎", w:14, pay:{3:8,4:25,5:80}},
+    {e:"☢️", w:16, pay:{3:6,4:18,5:55}},
+    {e:"🪙", w:20, pay:{3:4,4:10,5:30}},
+    {e:"🐚", w:22, pay:{3:3,4:8,5:20}},
+    {e:"🫧", w:24, pay:{3:2,4:6,5:14}},
+    {e:"🔧", w:14, pay:{3:5,4:15,5:50}, valve:true}, // collector / VALVE
+  ];
+  var PUMP = {e:"⛽", scatter:true};
+  // 3 paylines through a 5x3 grid (row indices per reel)
+  var LINES = [ [1,1,1,1,1], [0,0,0,0,0], [2,2,2,2,2] ];
+
+  var reelCells = []; // [reel][row] DOM
+
+  function buildReels(){
+    var reels = $("reels");
+    reels.innerHTML = "";
+    reelCells = [];
+    for(var r=0;r<5;r++){
+      var rd = document.createElement("div");
+      rd.className="reel";
+      reelCells[r]=[];
+      for(var row=0;row<3;row++){
+        var c=document.createElement("div");
+        c.className="cellS";
+        c.textContent = randSymGlyph();
+        rd.appendChild(c);
+        reelCells[r][row]=c;
+      }
+      reels.appendChild(rd);
+    }
+  }
+
+  // weighted random base symbol (PUMP appears with modest weight; boosted for testing)
+  function randSymGlyph(){
+    // for static decoration only
+    return SYMBOLS[(Math.random()*SYMBOLS.length)|0].e;
+  }
+
+  function weightedSymbol(pumpChance){
+    if(Math.random() < pumpChance) return PUMP;
+    var total=0,i;
+    for(i=0;i<SYMBOLS.length;i++) total+=SYMBOLS[i].w;
+    var r=Math.random()*total;
+    for(i=0;i<SYMBOLS.length;i++){ r-=SYMBOLS[i].w; if(r<=0) return SYMBOLS[i]; }
+    return SYMBOLS[SYMBOLS.length-1];
+  }
+
+  // ---------- UI helpers ----------
+  function fmt(n){ return Math.round(n).toLocaleString("en-US"); }
+  function setCredits(v){ S.credits=Math.max(0,Math.round(v)); $("credits").textContent=fmt(S.credits); }
+  function msg(html){ $("msg").innerHTML=html; }
+
+  function flyCredit(amount, anchor){
+    try{
+      var el=document.createElement("div");
+      el.className="fly"; el.textContent="+"+fmt(amount);
+      var rect=(anchor||$("credits")).getBoundingClientRect();
+      el.style.left=(rect.left+rect.width/2-18)+"px";
+      el.style.top=(rect.top-6)+"px";
+      el.style.fontSize="20px";
+      document.body.appendChild(el);
+      setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); },1000);
+    }catch(e){}
+  }
+
+  // ---------- PIPE DRAWING ----------
+  // mask: bits set for each open side. Draw arms from center to open edges.
+  function drawPipe(canvas, mask, color, glow){
+    try{
+      var dpr=Math.min(window.devicePixelRatio||1, 2);
+      var w=canvas.clientWidth||50, h=canvas.clientHeight||50;
+      if(w<2||h<2){ w=50; h=50; }
+      canvas.width=w*dpr; canvas.height=h*dpr;
+      var ctx=canvas.getContext("2d");
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      ctx.clearRect(0,0,w,h);
+      var cx=w/2, cy=h/2;
+      var arm=Math.min(w,h)*0.5;
+      var thick=Math.max(6, Math.min(w,h)*0.26);
+      ctx.lineCap="round";
+      ctx.lineJoin="round";
+      if(glow){ ctx.shadowColor=color; ctx.shadowBlur=10; }
+      ctx.strokeStyle=color;
+      ctx.lineWidth=thick;
+      var ends=[];
+      if(mask&1) ends.push([cx,cy-arm]);
+      if(mask&2) ends.push([cx+arm,cy]);
+      if(mask&4) ends.push([cx,cy+arm]);
+      if(mask&8) ends.push([cx-arm,cy]);
+      if(ends.length===0){
+        ctx.fillStyle=color; ctx.beginPath(); ctx.arc(cx,cy,thick*0.5,0,7); ctx.fill();
+      }
+      for(var i=0;i<ends.length;i++){
+        ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(ends[i][0],ends[i][1]); ctx.stroke();
+      }
+      // center hub
+      ctx.shadowBlur=0;
+      ctx.fillStyle=color;
+      ctx.beginPath(); ctx.arc(cx,cy,thick*0.42,0,7); ctx.fill();
+      // inner highlight for live
+      if(glow){
+        ctx.strokeStyle="#fff6";
+        ctx.lineWidth=Math.max(2,thick*0.28);
+        for(var j=0;j<ends.length;j++){
+          ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(ends[j][0],ends[j][1]); ctx.stroke();
+        }
+      }
+    }catch(e){}
+  }
+
+  // ---------- PIPE SHAPE FACTORY ----------
+  // Base shapes by side-bits, value scaled by curviness.
+  // straight (2 ends, value 2), elbow (2 ends turning, value 3), T (3 ends, value 4)
+  function rotMask(mask, times){
+    // rotate clockwise: N->E->S->W => bit shift with wrap in 4-bit
+    times=((times%4)+4)%4;
+    var m=mask;
+    for(var t=0;t<times;t++){
+      m = ((m<<1)|((m&8)>>3)) & 15;
+    }
+    return m;
+  }
+  function makeTrayPiece(){
+    var kinds=[
+      {base:5,  vbase:2}, // straight N-S (1|4)
+      {base:10, vbase:2}, // straight E-W (2|8) - equivalent under rotation but adds variety
+      {base:3,  vbase:3}, // elbow N-E (1|2)
+      {base:6,  vbase:3}, // elbow E-S (2|4)
+      {base:12, vbase:3}, // elbow S-W (4|8)
+      {base:9,  vbase:3}, // elbow W-N (8|1)
+      {base:7,  vbase:4}, // T (N|E|S)
+      {base:14, vbase:4}, // T (E|S|W)
+      {base:11, vbase:4}, // T (N|E|W)
+      {base:13, vbase:4}, // T (N|S|W)
+    ];
+    var k=kinds[(Math.random()*kinds.length)|0];
+    return { mask:k.base, vbase:k.vbase };
+  }
+
+  // ---------- BASE SPIN ----------
+  function setBetUI(){ $("betVal").textContent=S.bet; }
+  function changeBet(dir){
+    if(S.inBonus||S.busy) return;
+    var i=S.betSteps.indexOf(S.bet);
+    if(i<0) i=2;
+    i=Math.max(0,Math.min(S.betSteps.length-1, i+dir));
+    S.bet=S.betSteps[i];
+    setBetUI();
+  }
+
+  function spin(forceTrigger){
+    if(S.busy||S.inBonus) return;
+    if(S.credits < S.bet){ msg('Not enough credits. Press <span class="r">↺ Reset</span>.'); return; }
+    S.busy=true;
+    setControlsEnabled(false);
+    setCredits(S.credits - S.bet);
+    msg("Pumping the reactor…");
+    // reset scatter pips
+    for(var i=0;i<3;i++) $("sp"+i).className="scatPip";
+
+    // decide outcome grid
+    var pumpChance = forceTrigger ? 1 : 0.12; // boosted base scatter rate for testing
+    var grid=[]; // [reel][row]
+    var r,row;
+    for(r=0;r<5;r++){ grid[r]=[]; for(row=0;row<3;row++){ grid[r][row]=weightedSymbol(pumpChance); } }
+
+    // Count pumps; if forcing, guarantee >=3 in distinct reels
+    var pumpCells=[];
+    for(r=0;r<5;r++) for(row=0;row<3;row++) if(grid[r][row].scatter) pumpCells.push([r,row]);
+
+    if(forceTrigger){
+      // ensure at least 3 pumps spread on distinct reels
+      // clear extra random, then plant exactly 3 on reels 0,2,4
+      for(r=0;r<5;r++) for(row=0;row<3;row++) if(grid[r][row].scatter) grid[r][row]=weightedSymbol(0);
+      var plant=[[0,1],[2,1],[4,1]];
+      for(var p=0;p<plant.length;p++) grid[plant[p][0]][plant[p][1]]=PUMP;
+    } else {
+      // limit accidental >3? keep as-is; 3+ triggers
+    }
+
+    // animate spin with staggered stops
+    for(r=0;r<5;r++) for(row=0;row<3;row++){ reelCells[r][row].className="cellS spin"; reelCells[r][row].textContent=randSymGlyph(); }
+
+    var spinTick = setInterval(function(){
+      for(var rr=0;rr<5;rr++) for(var cc=0;cc<3;cc++){
+        if(reelCells[rr][cc].className.indexOf("spin")>=0) reelCells[rr][cc].textContent=randSymGlyph();
+      }
+    }, 70);
+
+    var stops=0;
+    function stopReel(rIdx){
+      for(var cc=0;cc<3;cc++){
+        var cell=reelCells[rIdx][cc];
+        cell.className="cellS";
+        cell.textContent=grid[rIdx][cc].e;
+        if(grid[rIdx][cc].scatter) cell.classList.add("scat");
+      }
+      stops++;
+      if(stops>=5){
+        clearInterval(spinTick);
+        finishSpin(grid);
+      }
+    }
+    for(r=0;r<5;r++){ (function(rIdx){ setTimeout(function(){ stopReel(rIdx); }, 380 + rIdx*230); })(r); }
+  }
+
+  function finishSpin(grid){
+    // count pumps and light pips
+    var pumps=0, r, row;
+    var pumpList=[];
+    for(r=0;r<5;r++) for(row=0;row<3;row++) if(grid[r][row].scatter){ pumps++; pumpList.push([r,row]); }
+    for(var i=0;i<3;i++){ if(i<pumps) $("sp"+i).className="scatPip on"; }
+
+    // line wins (VALVE and others)
+    var totalWin=0, winCells=[], valveHits=0;
+    for(var L=0;L<LINES.length;L++){
+      var line=LINES[L];
+      var first=grid[0][line[0]];
+      if(first.scatter){ continue; }
+      var sym=first;
+      var count=1;
+      for(var rr=1;rr<5;rr++){
+        if(grid[rr][line[rr]]===sym || grid[rr][line[rr]].e===sym.e){ count++; } else break;
+      }
+      if(count>=3 && sym.pay && sym.pay[count]){
+        var win = sym.pay[count] * (S.bet/5);
+        totalWin += win;
+        for(var k=0;k<count;k++) winCells.push([k,line[k]]);
+        if(sym.valve) valveHits++;
+      }
+    }
+
+    // apply line win
+    if(totalWin>0){
+      totalWin=Math.round(totalWin);
+      setCredits(S.credits + totalWin);
+      flyCredit(totalWin);
+      for(var w=0;w<winCells.length;w++){ reelCells[winCells[w][0]][winCells[w][1]].classList.add("win"); }
+    }
+
+    if(pumps>=3){
+      // highlight pumps
+      for(var pp=0;pp<pumpList.length;pp++) reelCells[pumpList[pp][0]][pumpList[pp][1]].classList.add("scat");
+      var pre = totalWin>0 ? ("Line win <span class='k'>+"+fmt(totalWin)+"</span>. ") : "";
+      msg(pre+'<span class="t">⛽⛽⛽ PUMP!</span> The manifold floods open…');
+      setTimeout(startBonus, 850);
+    } else {
+      if(totalWin>0){
+        msg("Line win <span class='k'>+"+fmt(totalWin)+"</span>"+(valveHits?" (VALVE collector).":"")+" Spin again.");
+      } else {
+        msg('No line. '+(pumps>0?("<span class='t'>"+pumps+" PUMP</span> — need 3 to siphon. "):"")+'Press <span class="r">SPIN</span>.');
+      }
+      S.busy=false;
+      setControlsEnabled(true);
+    }
+  }
+
+  // ---------- BONUS ----------
+  function startBonus(forcedJackpot){
+    S.inBonus=true; S.busy=false;
+    S.forcedJackpot = !!forcedJackpot;
+    S.pressure=0; S.bank=0; S.pathLive=false; S.selected=-1;
+    // build empty grid
+    S.grid=[];
+    for(var i=0;i<N*N;i++){
+      S.grid.push({ mask:0, placed:false, inPath:false, live:false, vbase:0, fixed:false });
+    }
+    // inlet: opening toward interior; top-left inlet needs an exit. Inlet feeds from "outside" — give it S+E so it can start either way.
+    // We treat inlet as already-piped with mask = E|S (so the path can leave it).
+    S.grid[IN_IDX]={ mask:(2|4), placed:true, inPath:true, live:true, vbase:1, fixed:true, isInlet:true };
+    // outlet: accepts from N|W
+    S.grid[OUT_IDX]={ mask:(1|8), placed:false, inPath:false, live:false, vbase:2, fixed:true, isOutlet:true };
+
+    // seed tray with 3 shapes; if forcedJackpot we'll seed solver pieces as we go
+    S.tray=[ makeTrayPiece(), makeTrayPiece(), makeTrayPiece() ];
+
+    // switch views
+    $("baseView").style.display="none";
+    $("bonusView").style.display="flex";
+    $("baseControls").style.display="none";
+    $("bonusControls").style.display="flex";
+    // rupture line position
+    $("ruptureLine").style.top=(100-S.rupture)+"%";
+
+    buildManifold();
+    renderTray();
+    recomputePath(); // light inlet
+    updateGauge();
+    updateFlow();
+    msg('<span class="t">SIPHON OPEN.</span> Tap a TRAY pipe, ROTATE, then tap a cell. Reach the <span class="k">OUTLET</span> to bank FLOW.');
+    setControlsEnabled(true);
+
+    if(forcedJackpot){
+      msg('<span class="k">TEST JACKPOT RUN:</span> tray will feed you a board-spanning snake. Keep placing to fill all 16 cells.');
+    }
+  }
+
+  var mcells=[];
+  function buildManifold(){
+    var man=$("manifold");
+    man.innerHTML="";
+    mcells=[];
+    for(var i=0;i<N*N;i++){
+      (function(idx){
+        var c=document.createElement("div");
+        c.className="mcell";
+        var cv=document.createElement("canvas");
+        c.appendChild(cv);
+        var cell=S.grid[idx];
+        if(cell.isInlet){ var t=document.createElement("div"); t.className="tag in"; t.textContent="IN"; c.appendChild(t); }
+        if(cell.isOutlet){ var t2=document.createElement("div"); t2.className="tag out"; t2.textContent="OUT"; c.appendChild(t2); }
+        c.addEventListener("click", function(){ onCellClick(idx); });
+        man.appendChild(c);
+        mcells[idx]={ el:c, cv:cv };
+      })(i);
+    }
+    renderManifold();
+  }
+
+  function renderManifold(){
+    for(var i=0;i<N*N;i++){
+      var cell=S.grid[i], dom=mcells[i];
+      if(!dom) continue;
+      dom.el.classList.remove("placeable","armed");
+      // draw
+      if(cell.placed || cell.fixed){
+        var col;
+        if(cell.live) col= cell.isInlet ? "#3ef0c0" : "#ffcf4d";
+        else if(cell.inPath) col="#ffcf4d";
+        else col="#56567a"; // placed but not connected
+        if(cell.isOutlet && !cell.live) col="#7a6a3a"; // dim gold outlet ghost
+        drawPipe(dom.cv, cell.mask, col, cell.live);
+      } else {
+        // empty cell
+        var ctx;
+        try{
+          var dpr=Math.min(window.devicePixelRatio||1,2);
+          var w=dom.cv.clientWidth||50,h=dom.cv.clientHeight||50;
+          dom.cv.width=w*dpr; dom.cv.height=h*dpr;
+          ctx=dom.cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,w,h);
+          // faint cross hint
+          ctx.strokeStyle="#ffffff10"; ctx.lineWidth=1;
+          ctx.beginPath(); ctx.moveTo(w/2,h*0.3); ctx.lineTo(w/2,h*0.7); ctx.moveTo(w*0.3,h/2); ctx.lineTo(w*0.7,h/2); ctx.stroke();
+        }catch(e){}
+        // is it a legal placement target (adjacent to current path frontier)? we still allow any empty, highlight valid extends
+        if(S.selected>=0){
+          dom.el.classList.add("placeable");
+          if(isArmTarget(i)) dom.el.classList.add("armed");
+        }
+      }
+    }
+  }
+
+  // a cell is an "arm target" if empty and orthogonally adjacent to at least one in-path cell (visual hint)
+  function isArmTarget(idx){
+    var x=idx%N, y=(idx/N)|0;
+    for(var d=0;d<4;d++){
+      var nx=x+DIRS[d].dx, ny=y+DIRS[d].dy;
+      if(nx<0||ny<0||nx>=N||ny>=N) continue;
+      var nIdx=ny*N+nx;
+      if(S.grid[nIdx].inPath) return true;
+    }
+    return false;
+  }
+
+  function renderTray(){
+    var box=$("trayItems");
+    box.innerHTML="";
+    if(S.tray.length===0){
+      var em=document.createElement("div"); em.className="trayEmpty"; em.textContent="(tray refilling…)";
+      box.appendChild(em); return;
+    }
+    for(var i=0;i<S.tray.length;i++){
+      (function(idx){
+        var p=S.tray[idx];
+        var d=document.createElement("div");
+        d.className="piece"+(S.selected===idx?" sel":"");
+        var cv=document.createElement("canvas");
+        d.appendChild(cv);
+        var pv=document.createElement("div"); pv.className="pv"; pv.textContent="×"+p.vbase; d.appendChild(pv);
+        d.addEventListener("click", function(){ selectPiece(idx); });
+        box.appendChild(d);
+        // draw after attach
+        setTimeout(function(){ drawPipe(cv, p.mask, S.selected===idx?"#ff3e6e":"#3ef0c0", S.selected===idx); },0);
+      })(i);
+    }
+  }
+
+  function selectPiece(idx){
+    if(!S.inBonus) return;
+    S.selected = (S.selected===idx)? -1 : idx;
+    renderTray();
+    renderManifold();
+    if(S.selected>=0) msg('Piece armed. Press <span class="ghost">ROTATE</span> to turn it, then tap a manifold cell to lock it.');
+  }
+
+  function rotateSelected(){
+    if(S.selected<0){ msg("Tap a TRAY piece first, then ROTATE."); return; }
+    var p=S.tray[S.selected];
+    p.mask=rotMask(p.mask,1);
+    renderTray();
+  }
+
+  function onCellClick(idx){
+    if(!S.inBonus) return;
+    var cell=S.grid[idx];
+    if(cell.placed||cell.fixed){
+      if(cell.isOutlet) msg("That's the OUTLET — route a pipe into it from the North or West.");
+      return;
+    }
+    if(S.selected<0){ msg('Pick a pipe from the <span class="t">TRAY</span> first.'); return; }
+    placePiece(idx);
+  }
+
+  // place currently selected tray piece into empty cell idx
+  function placePiece(idx){
+    if(S.busy) return;
+    var piece=S.tray[S.selected];
+    // record path length before
+    var beforeLen = countPath().len;
+    // lock it
+    S.grid[idx]={ mask:piece.mask, placed:true, inPath:false, live:false, vbase:piece.vbase, fixed:false };
+    // remove from tray
+    S.tray.splice(S.selected,1);
+    S.selected=-1;
+
+    // pop animation
+    if(mcells[idx]){ mcells[idx].el.classList.add("pop"); setTimeout(function(){ if(mcells[idx]) mcells[idx].el.classList.remove("pop"); },260); }
+
+    // recompute connectivity
+    var res = recomputePath();
+    var afterLen = res.len;
+    var extended = afterLen > beforeLen;
+
+    // pressure: base rise + surcharge if not extended
+    var base = 9;
+    var surcharge = extended ? 0 : 11;
+    S.pressure = Math.min(100, S.pressure + base + surcharge);
+
+    // refill tray with 1-3 new shapes (keep total reasonable, cap at 3 visible)
+    var add = 1 + ((Math.random()*3)|0); // 1..3
+    if(S.forcedJackpot){
+      // feed pieces that help complete the snake: just give plenty
+      add = 3;
+    }
+    for(var a=0; a<add && S.tray.length<4; a++) S.tray.push(makeTrayPiece());
+    if(S.tray.length===0) S.tray.push(makeTrayPiece());
+
+    renderManifold();
+    renderTray();
+    updateGauge();
+    updateFlow();
+
+    // feedback
+    var cellsLit = res.cells;
+    if(res.reachedOut){
+      if(!S.pathLive){
+        S.pathLive=true;
+        msg('<span class="k">PIPE LIVE!</span> Inlet→Outlet connected. FLOW is banking — extend it longer for more.');
+      } else if(extended){
+        msg('Flow extended. <span class="t">'+cellsLit+'/16</span> cells live · BANK <span class="k">'+fmt(S.bank)+'</span>.');
+      } else {
+        msg('Dead-end — pressure spiked! No new flow. <span class="t">'+cellsLit+'/16</span> live.');
+      }
+    } else {
+      if(extended){
+        msg('Pipe extended to <span class="t">'+cellsLit+'</span> cells from the inlet. Push toward the <span class="k">OUTLET</span>.');
+      } else {
+        msg('Dead-end / loop — <span class="r">pressure surge!</span> Route a piece that grows the inlet pipe.');
+      }
+    }
+
+    // full coverage check (all 16 placed AND live path covers all)
+    var allLive=true, allPlaced=true;
+    for(var i=0;i<N*N;i++){ if(!S.grid[i].placed && !S.grid[i].fixed) allPlaced=false; if(!S.grid[i].live) allLive=false; }
+    if(res.reachedOut && allLive){
+      // snake the whole board
+      setTimeout(function(){ endRound("jackpot"); }, 500);
+      return;
+    }
+
+    // rupture?
+    if(S.pressure >= S.rupture){
+      setTimeout(function(){ endRound("rupture"); }, 450);
+    }
+  }
+
+  // BFS/flood from inlet following matched openings; mark inPath + live.
+  function recomputePath(){
+    var i;
+    for(i=0;i<N*N;i++){ S.grid[i].inPath=false; S.grid[i].live=false; }
+    // flood from inlet
+    var stack=[IN_IDX];
+    var seen={}; seen[IN_IDX]=true;
+    S.grid[IN_IDX].inPath=true;
+    var reachedOut=false;
+    while(stack.length){
+      var cur=stack.pop();
+      var x=cur%N, y=(cur/N)|0;
+      var cMask=S.grid[cur].mask;
+      for(var d=0; d<4; d++){
+        if(!(cMask & DIRS[d].bit)) continue; // current cell not open this way
+        var nx=x+DIRS[d].dx, ny=y+DIRS[d].dy;
+        if(nx<0||ny<0||nx>=N||ny>=N) continue;
+        var nIdx=ny*N+nx;
+        var nCell=S.grid[nIdx];
+        if(!(nCell.placed||nCell.fixed)) continue;     // empty
+        if(!(nCell.mask & DIRS[d].opp)) continue;       // neighbour not open back
+        if(seen[nIdx]) continue;
+        seen[nIdx]=true;
+        nCell.inPath=true;
+        stack.push(nIdx);
+        if(nIdx===OUT_IDX) reachedOut=true;
+      }
+    }
+    if(seen[OUT_IDX]) reachedOut=true;
+
+    // If outlet reached, the path is live. Compute FLOW from the actual
+    // connected component (sum of vbase) x length bonus.
+    var len=0, sumV=0, litCells=0;
+    if(reachedOut){
+      for(i=0;i<N*N;i++){
+        if(S.grid[i].inPath){
+          S.grid[i].live=true;
+          litCells++;
+          sumV += S.grid[i].vbase;
+          len++;
+        }
+      }
+      // FLOW: sum of valve values * length bonus, scaled by bet
+      var lengthBonus = 1 + (litCells-2)*0.35;   // longer = curvier payoff
+      if(lengthBonus<1) lengthBonus=1;
+      var flow = Math.round(sumV * lengthBonus * (S.bet/5) * 4);
+      S.bank = Math.max(S.bank, flow); // banked grows, never shrinks
+    } else {
+      // not live; count path length for "extended" detection
+      for(i=0;i<N*N;i++){ if(S.grid[i].inPath){ len++; } }
+    }
+    return { reachedOut:reachedOut, len:len, cells: (reachedOut? litCells : len) };
+  }
+
+  // just length of current inlet-connected pipe (placed cells), regardless of outlet
+  function countPath(){
+    var i;
+    var visited={};
+    var stack=[IN_IDX]; visited[IN_IDX]=true;
+    var len=1;
+    while(stack.length){
+      var cur=stack.pop();
+      var x=cur%N,y=(cur/N)|0, cMask=S.grid[cur].mask;
+      for(var d=0;d<4;d++){
+        if(!(cMask&DIRS[d].bit)) continue;
+        var nx=x+DIRS[d].dx, ny=y+DIRS[d].dy;
+        if(nx<0||ny<0||nx>=N||ny>=N) continue;
+        var nIdx=ny*N+nx, nCell=S.grid[nIdx];
+        if(!(nCell.placed||nCell.fixed)) continue;
+        if(!(nCell.mask&DIRS[d].opp)) continue;
+        if(visited[nIdx]) continue;
+        visited[nIdx]=true; len++; stack.push(nIdx);
+      }
+    }
+    return { len:len };
+  }
+
+  function updateGauge(){
+    var pct=Math.max(0,Math.min(100,S.pressure));
+    $("gaugeFill").style.height=pct+"%";
+    $("pctLab").textContent=Math.round(pct)+"%";
+    var g=$("gauge");
+    if(pct >= S.rupture-14) g.classList.add("warn"); else g.classList.remove("warn");
+  }
+  function updateFlow(){
+    var fv=$("flowVal");
+    if(S.pathLive && S.bank>0){
+      fv.textContent=fmt(S.bank);
+      fv.classList.remove("dead");
+    } else {
+      fv.textContent="—";
+      fv.classList.add("dead");
+    }
+  }
+
+  function endRound(kind){
+    if(!S.inBonus) return;
+    S.inBonus=false;
+    var payout = S.bank;
+    var isJackpot = (kind==="jackpot");
+    var jackpotBonus=0;
+
+    if(isJackpot){
+      // top multiplier; DEEP-CORE jackpot at max bet
+      var topMult = 50;
+      payout = Math.max(payout, Math.round(20 * (S.bet/5) * 4));
+      payout = Math.round(payout * 1.5); // snake bonus
+      if(S.bet === S.betSteps[S.betSteps.length-1]){
+        jackpotBonus = 5000; // DEEP-CORE jackpot at max bet
+      } else {
+        jackpotBonus = Math.round(1000 * (S.bet/5));
+      }
+      payout += jackpotBonus;
+    }
+
+    if(payout>0){ setCredits(S.credits + payout); }
+
+    showOverlay(kind, payout, jackpotBonus);
+  }
+
+  function cashOut(){
+    if(!S.inBonus) return;
+    if(!S.pathLive){
+      msg("Nothing banked yet — connect the inlet to the outlet first, or keep routing.");
+      return;
+    }
+    endRound("cash");
+  }
+
+  function showOverlay(kind, payout, jackpotBonus){
+    var card=$("overlayCard");
+    var html="";
+    if(kind==="jackpot"){
+      html += '<h2 class="jack">☢️ DEEP-CORE SNAKE ☢️</h2>';
+      html += '<div class="sub">All 16 cells piped before rupture. "Always wanted to see what was at the bottom."</div>';
+      html += '<div class="amt">+'+fmt(payout)+' <small>'+(jackpotBonus>=5000?'DEEP-CORE JACKPOT':'TOP MULTIPLIER + bonus')+'</small></div>';
+    } else if(kind==="rupture"){
+      html += '<h2 class="rup">💥 RUPTURE 💥</h2>';
+      html += '<div class="sub">The manifold blew. You keep the live-pipe bank.</div>';
+      html += '<div class="amt">+'+fmt(payout)+' <small>BANKED FLOW</small></div>';
+    } else { // cash
+      html += '<h2 style="color:var(--teal)">⚓ SURFACED ⚓</h2>';
+      html += '<div class="sub">Cashed out safely with your siphon haul.</div>';
+      html += '<div class="amt">+'+fmt(payout)+' <small>BANKED FLOW</small></div>';
+    }
+    html += '<button class="btn go" id="ovCont" style="width:100%;min-height:48px">▸ BACK TO REELS</button>';
+    card.innerHTML=html;
+    if(payout>0) flyCredit(payout);
+    $("overlay").classList.add("show");
+    $("ovCont").addEventListener("click", closeOverlayToBase);
+  }
+
+  function closeOverlayToBase(){
+    $("overlay").classList.remove("show");
+    // back to base view
+    $("bonusView").style.display="none";
+    $("baseView").style.display="flex";
+    $("bonusControls").style.display="none";
+    $("baseControls").style.display="flex";
+    S.inBonus=false; S.busy=false;
+    // clear win highlights
+    for(var r=0;r<5;r++) for(var row=0;row<3;row++) reelCells[r][row].className="cellS";
+    for(var i=0;i<3;i++) $("sp"+i).className="scatPip";
+    msg('Back at the reels. Press <span class="r">SPIN</span> — or <span class="k">⚡ TEST FEATURE</span> to siphon again.');
+    setControlsEnabled(true);
+    checkBroke();
+  }
+
+  // ---------- TEST / RESET ----------
+  function nudgePressure(){
+    if(!S.inBonus) return;
+    S.pressure=Math.min(100, S.pressure + 22);
+    updateGauge();
+    if(S.pressure>=S.rupture){ endRound("rupture"); }
+    else msg('Pressure nudged to <span class="r">'+Math.round(S.pressure)+'%</span> (test).');
+  }
+
+  function doReset(){
+    // restore everything
+    $("overlay").classList.remove("show");
+    S.credits=1000; setCredits(1000);
+    S.bet=5; setBetUI();
+    S.inBonus=false; S.busy=false; S.selected=-1; S.pathLive=false; S.bank=0; S.pressure=0;
+    $("bonusView").style.display="none";
+    $("baseView").style.display="flex";
+    $("bonusControls").style.display="none";
+    $("baseControls").style.display="flex";
+    for(var r=0;r<5;r++) for(var row=0;row<3;row++){ reelCells[r][row].className="cellS"; reelCells[r][row].textContent=randSymGlyph(); }
+    for(var i=0;i<3;i++) $("sp"+i).className="scatPip";
+    msg('Reset. 1000 credits. Press <span class="r">SPIN</span> to dive.');
+    setControlsEnabled(true);
+  }
+
+  function checkBroke(){
+    if(S.credits < S.betSteps[0] && !S.inBonus){
+      msg('Out of credits. Press <span class="r">↺ Reset</span> to refill to 1000.');
+    }
+  }
+
+  function setControlsEnabled(on){
+    var ids=["spinBtn","betUp","betDown","testBtn"];
+    for(var i=0;i<ids.length;i++){ var e=$(ids[i]); if(e) e.disabled = !on; }
+  }
+
+  // ---------- WIRE UP ----------
+  function bind(){
+    $("spinBtn").addEventListener("click", function(){ spin(false); });
+    $("betUp").addEventListener("click", function(){ changeBet(1); });
+    $("betDown").addEventListener("click", function(){ changeBet(-1); });
+    $("testBtn").addEventListener("click", function(){
+      // force the feature: if not enough credits, refill first
+      if(S.inBonus) return;
+      if(S.credits < S.bet){ setCredits(1000); }
+      spin(true);
+    });
+    $("resetBtn").addEventListener("click", doReset);
+    $("resetBtn2").addEventListener("click", doReset);
+
+    $("rotateBtn").addEventListener("click", rotateSelected);
+    $("pumpBtn").addEventListener("click", function(){
+      // PUMP main action: if a piece is armed AND a cell highlighted we still need target tap.
+      // Make PUMP place into the FIRST valid armed target if a piece is selected, for one-button play.
+      if(S.selected<0){ msg('Arm a <span class="t">TRAY</span> piece first, then tap a cell — or press PUMP to auto-place into a connecting cell.'); return; }
+      autoPlace();
+    });
+    $("cashBtn").addEventListener("click", cashOut);
+    $("maxPressBtn").addEventListener("click", nudgePressure);
+
+    // redraw on resize
+    var rT;
+    window.addEventListener("resize", function(){
+      clearTimeout(rT);
+      rT=setTimeout(function(){ if(S.inBonus){ renderManifold(); renderTray(); } },150);
+    });
+  }
+
+  // PUMP auto-place: drop selected piece into a valid extending cell (best effort),
+  // trying rotations so it actually connects; falls back to any armed target.
+  function autoPlace(){
+    if(S.selected<0) return;
+    var piece=S.tray[S.selected];
+    // gather empty cells adjacent to path frontier
+    var targets=[];
+    for(var i=0;i<N*N;i++){
+      var cell=S.grid[i];
+      if(cell.placed||cell.fixed) continue;
+      if(isArmTarget(i)) targets.push(i);
+    }
+    if(targets.length===0){
+      // no frontier: any empty cell
+      for(var j=0;j<N*N;j++){ if(!(S.grid[j].placed||S.grid[j].fixed)) targets.push(j); }
+    }
+    if(targets.length===0){ msg("Manifold full."); return; }
+
+    // try to find rotation+cell that EXTENDS the path; prefer toward outlet
+    var baseMask=piece.mask;
+    var best=null;
+    for(var t=0;t<targets.length;t++){
+      var idx=targets[t];
+      for(var rot=0;rot<4;rot++){
+        var m=rotMask(baseMask,rot);
+        if(connectsToPath(idx,m)){
+          // score: closeness to outlet
+          var x=idx%N,y=(idx/N)|0;
+          var dist=(N-1-x)+(N-1-y);
+          if(!best || dist<best.dist){ best={idx:idx, rot:rot, dist:dist}; }
+        }
+      }
+    }
+    if(best){
+      piece.mask=rotMask(baseMask,best.rot);
+      placePiece(best.idx);
+    } else {
+      // can't connect; just drop into nearest-to-outlet frontier as a (penalized) placement
+      var pick=targets[0], bd=99;
+      for(var p=0;p<targets.length;p++){ var xx=targets[p]%N, yy=(targets[p]/N)|0; var dd=(N-1-xx)+(N-1-yy); if(dd<bd){bd=dd; pick=targets[p];} }
+      placePiece(pick);
+    }
+  }
+
+  // would placing mask at idx connect it to the current inlet path?
+  function connectsToPath(idx, mask){
+    var x=idx%N,y=(idx/N)|0;
+    for(var d=0;d<4;d++){
+      if(!(mask&DIRS[d].bit)) continue;
+      var nx=x+DIRS[d].dx, ny=y+DIRS[d].dy;
+      if(nx<0||ny<0||nx>=N||ny>=N) continue;
+      var nIdx=ny*N+nx, nCell=S.grid[nIdx];
+      if(!(nCell.placed||nCell.fixed)) continue;
+      if(!(nCell.mask&DIRS[d].opp)) continue;
+      if(nCell.inPath) return true;
+    }
+    return false;
+  }
+
+  // ---------- BOOT ----------
+  function boot(){
+    try{
+      buildReels();
+      setBetUI();
+      setCredits(S.credits);
+      bind();
+    }catch(e){
+      // last-resort: never blank screen
+      try{ $("msg").textContent="Init error: "+(e&&e.message?e.message:e)+" — press Reset."; }catch(_){}
+    }
+  }
+
+  if(document.readyState==="loading"){ document.addEventListener("DOMContentLoaded", boot); }
+  else boot();
+
+})();
+</script>
+</body>
+</html>

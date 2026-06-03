@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Loom</title>
+<style>
+  html,body{margin:0;height:100%}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #topbar{display:flex;justify-content:space-between;align-items:center;background:#1e1e2e;padding:10px 16px;border-bottom:2px solid #ff3e6e}
+  #title{color:#ff3e6e;font-weight:bold;font-size:18px;letter-spacing:1px}
+  #credits{color:#ffcf4d;font-weight:bold;font-size:16px}
+  #play{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px;overflow:auto}
+  #gridwrap{position:relative;background:#1e1e2e;border:1px solid #33334a;border-radius:8px;padding:14px}
+  #grid{position:relative}
+  .cell{position:absolute;width:54px;height:54px;display:flex;align-items:center;justify-content:center;font-size:30px;background:#23233a;border-radius:6px;box-shadow:inset 0 0 0 1px #33334a;transition:box-shadow .15s,background .15s}
+  .cell.lit{box-shadow:inset 0 0 0 2px #ffcf4d, 0 0 10px #ffcf4d}
+  .cell.embroider{background:#3a2a14;box-shadow:inset 0 0 0 2px #ffcf4d,0 0 14px #ffcf4d}
+  .peg{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#44445e;cursor:pointer;z-index:5;transition:transform .1s,background .1s}
+  .peg:hover{background:#3ef0c0;transform:scale(1.4)}
+  .peg.active{background:#ff3e6e;transform:scale(1.3)}
+  svg{position:absolute;left:0;top:0;pointer-events:none;z-index:4}
+  #meter{display:flex;gap:16px;align-items:center;flex-wrap:wrap;justify-content:center}
+  .badge{background:#23233a;border-radius:6px;padding:6px 12px;font-size:13px}
+  .badge b{color:#3ef0c0}
+  #controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  button{background:#2a2a40;color:#e8e8f0;border:1px solid #44445e;border-radius:6px;padding:9px 14px;font-family:inherit;font-size:13px;cursor:pointer;transition:.12s}
+  button:hover{border-color:#ff3e6e;color:#fff}
+  button.primary{background:#ff3e6e;border-color:#ff3e6e;color:#fff;font-weight:bold}
+  button.accent{background:#3ef0c0;border-color:#3ef0c0;color:#14141f;font-weight:bold}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  #msg{min-height:20px;font-size:14px;color:#3ef0c0;text-align:center;padding:0 10px}
+  .storm{animation:flash .4s ease}
+  @keyframes flash{0%{filter:brightness(2.2)}100%{filter:none}}
+</style>
+</head>
+<body>
+<div id="topbar"><div id="title">🧵 THE LOOM</div><div id="credits">CREDITS: <span id="cred">1000</span></div></div>
+<div id="play">
+  <div id="meter">
+    <div class="badge">BET <b id="bet">10</b></div>
+    <div class="badge">THREAD <b id="thread">8</b>/<span id="budget">8</span></div>
+    <div class="badge">SPOOL <b id="spool">0</b></div>
+  </div>
+  <div id="gridwrap"><div id="grid"></div></div>
+  <div id="controls">
+    <button class="primary" id="spin">SPIN</button>
+    <button id="clear">Clear Threads</button>
+    <button id="betdn">Bet -</button>
+    <button id="betup">Bet +</button>
+    <button class="accent" id="test">⚡ TEST FEATURE</button>
+    <button id="reset">Reset</button>
+  </div>
+  <div id="msg">Tap peg to peg to weave your own paylines, then SPIN.</div>
+</div>
+<script>
+(function(){
+  const COLS=5, ROWS=4, CW=64, CH=64, PAD=5;
+  const SYMS=["🔴","🟢","🔵","🟡","🟣"];
+  const grid=document.getElementById('grid');
+  let credits=1000, bet=10, budget=8, spool=0;
+  let board=[]; // [row][col] symbol
+  let threads=[]; // array of paths; each path = array of {r,c} pegs (peg coords, 0..COLS,0..ROWS)
+  let curPath=null;
+  let busy=false;
+  const $=id=>document.getElementById(id);
+
+  function pegX(c){return PAD+c*CW;}
+  function pegY(r){return PAD+r*CH;}
+  function cellX(c){return PAD+c*CW;}
+  function cellY(r){return PAD+r*CH;}
+
+  // build static DOM
+  let svg;
+  function build(){
+    grid.style.width=(PAD*2+COLS*CW)+'px';
+    grid.style.height=(PAD*2+ROWS*CH)+'px';
+    grid.innerHTML='';
+    svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('width',PAD*2+COLS*CW);
+    svg.setAttribute('height',PAD*2+ROWS*CH);
+    grid.appendChild(svg);
+    // cells
+    for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+      const d=document.createElement('div');
+      d.className='cell';d.id='cell-'+r+'-'+c;
+      d.style.left=(cellX(c)+5)+'px';d.style.top=(cellY(r)+5)+'px';
+      grid.appendChild(d);
+    }
+    // pegs at corners: (COLS+1) x (ROWS+1)
+    for(let r=0;r<=ROWS;r++)for(let c=0;c<=COLS;c++){
+      const p=document.createElement('div');
+      p.className='peg';p.id='peg-'+r+'-'+c;
+      p.style.left=pegX(c)+'px';p.style.top=pegY(r)+'px';
+      p.addEventListener('click',()=>tapPeg(r,c));
+      grid.appendChild(p);
+    }
+  }
+
+  function usedThread(){let t=0;for(const p of threads)t+=p.length-1;if(curPath)t+=Math.max(0,curPath.length-1);return t;}
+  function adjacent(a,b){const dr=Math.abs(a.r-b.r),dc=Math.abs(a.c-b.c);return (dr<=1&&dc<=1)&&!(dr===0&&dc===0);}
+
+  function tapPeg(r,c){
+    if(busy)return;
+    const peg={r,c};
+    if(!curPath){
+      curPath=[peg];
+      $('peg-'+r+'-'+c).classList.add('active');
+      drawThreads();return;
+    }
+    const last=curPath[curPath.length-1];
+    if(last.r===r&&last.c===c){ // finish line
+      commitPath();return;
+    }
+    if(!adjacent(last,peg)){msg('Pegs must be neighbours (straight or diagonal).');return;}
+    if(usedThread()>=budget){msg('Out of thread budget. SPIN or Clear.');return;}
+    curPath.push(peg);
+    $('peg-'+r+'-'+c).classList.add('active');
+    drawThreads();
+    updateMeter();
+  }
+  function commitPath(){
+    if(curPath&&curPath.length>=2){threads.push(curPath);}
+    if(curPath)curPath.forEach(p=>$('peg-'+p.r+'-'+p.c).classList.remove('active'));
+    curPath=null;drawThreads();updateMeter();
+    msg('Line woven. Tap a peg to start another, or SPIN.');
+  }
+
+  // The cells a thread passes through: a segment from peg(a) to peg(b) crosses one cell (the shared cell between the two pegs).
+  function segCell(a,b){
+    // cell whose corners include both pegs: min row/col of the two pegs gives top-left cell corner.
+    const r=Math.min(a.r,b.r), c=Math.min(a.c,b.c);
+    // for diagonal/orthogonal adjacency the spanned cell:
+    if(a.r===b.r){ // horizontal: shared edge cell -> row r is ambiguous; pick cell row min(a.r) but clamp
+      const cc=Math.min(a.c,b.c);
+      let rr=a.r; if(rr>=ROWS)rr=ROWS-1; return {r:rr,c:cc};
+    }
+    if(a.c===b.c){
+      const rr=Math.min(a.r,b.r); let cc=a.c; if(cc>=COLS)cc=COLS-1; return {r:rr,c:cc};
+    }
+    // diagonal
+    return {r:Math.min(a.r,b.r),c:Math.min(a.c,b.c)};
+  }
+  // ordered list of cells along a path
+  function pathCells(path){
+    const cells=[];
+    for(let i=0;i<path.length-1;i++){
+      const cell=segCell(path[i],path[i+1]);
+      if(cell.r<0)cell.r=0;if(cell.r>=ROWS)cell.r=ROWS-1;
+      if(cell.c<0)cell.c=0;if(cell.c>=COLS)cell.c=COLS-1;
+      if(cells.length===0||cells[cells.length-1].r!==cell.r||cells[cells.length-1].c!==cell.c)cells.push(cell);
+    }
+    return cells;
+  }
+
+  function drawThreads(){
+    while(svg.firstChild)svg.removeChild(svg.firstChild);
+    const draw=(path,color)=>{
+      for(let i=0;i<path.length-1;i++){
+        const a=path[i],b=path[i+1];
+        const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+        line.setAttribute('x1',pegX(a.c));line.setAttribute('y1',pegY(a.r));
+        line.setAttribute('x2',pegX(b.c));line.setAttribute('y2',pegY(b.r));
+        line.setAttribute('stroke',color);line.setAttribute('stroke-width','3');
+        line.setAttribute('stroke-linecap','round');
+        svg.appendChild(line);
+      }
+    };
+    threads.forEach(p=>draw(p,'#3ef0c0'));
+    if(curPath)draw(curPath,'#ff3e6e');
+  }
+
+  function clearLit(){document.querySelectorAll('.cell').forEach(c=>c.classList.remove('lit','embroider'));}
+
+  function updateMeter(){
+    $('thread').textContent=(budget-usedThread());
+    $('budget').textContent=budget;
+    $('spool').textContent=spool;
+    $('bet').textContent=bet;
+    $('cred').textContent=credits;
+  }
+  function msg(t){$('msg').textContent=t;}
+
+  function rollBoard(){
+    board=[];
+    for(let r=0;r<ROWS;r++){board.push([]);for(let c=0;c<COLS;c++)board[r].push(SYMS[Math.floor(Math.random()*SYMS.length)]);}
+    for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)$('cell-'+r+'-'+c).textContent=board[r][c];
+  }
+  function setSym(r,c,s){board[r][c]=s;$('cell-'+r+'-'+c).textContent=s;}
+
+  // scan one thread's cells for runs of 3+ identical; returns {pay, litCells, fullMatch}
+  function scoreThread(path){
+    const cells=pathCells(path);
+    if(cells.length<3)return {pay:0,lit:[],full:false,cells};
+    let best=0,bestRun=[];
+    let i=0;
+    let allSame=true;
+    for(let k=1;k<cells.length;k++)if(board[cells[k].r][cells[k].c]!==board[cells[0].r][cells[0].c])allSame=false;
+    while(i<cells.length){
+      let j=i;const sym=board[cells[i].r][cells[i].c];
+      while(j+1<cells.length&&board[cells[j+1].r][cells[j+1].c]===sym)j++;
+      const len=j-i+1;
+      if(len>=3&&len>best){best=len;bestRun=cells.slice(i,j+1);}
+      i=j+1;
+    }
+    let pay=0;
+    if(best>=3)pay=bet*(best-2)*(best-2); // 3->1x,4->4x,5->9x ...
+    const full=(cells.length>=3&&allSame);
+    return {pay,lit:bestRun,full,cells};
+  }
+
+  function spin(){
+    if(busy)return;
+    if(curPath)commitPath();
+    if(threads.length===0){msg('Weave at least one line (3+ cells) first.');return;}
+    if(credits<bet){msg('Not enough credits.');return;}
+    credits-=bet;busy=true;clearLit();updateMeter();
+    rollBoard();
+    grid.classList.remove('storm');void grid.offsetWidth;
+    let total=0, winningThreads=0, anyFull=false;
+    threads.forEach(p=>{
+      const r=scoreThread(p);
+      if(r.pay>0){
+        total+=r.pay;winningThreads++;
+        r.lit.forEach(cl=>$('cell-'+cl.r+'-'+cl.c).classList.add('lit'));
+      }
+      if(r.full)anyFull=true;
+    });
+    credits+=total;
+    if(winningThreads>0){spool+=winningThreads;if(spool>=3){spool-=3;budget=Math.min(20,budget+1);}}
+    updateMeter();
+    if(anyFull){msg('★ FULL MATCH — the cloth is finished! WEAVE-STORM!');busy=false;setTimeout(weaveStorm,500);return;}
+    if(total>0)msg('Wove '+winningThreads+' line(s) → +'+total+' credits.');
+    else msg('No matches along your threads. Reweave and try again.');
+    busy=false;
+    if(credits<bet&&credits<=0)showBroke();
+  }
+
+  function showBroke(){if(credits<=0){msg('Out of credits — press Reset.');}}
+
+  // WEAVE-STORM: respin reels free, matched cells lock (embroider). Each fully embroidered thread multiplies next.
+  function weaveStorm(){
+    busy=true;grid.classList.add('storm');
+    let respins=4, mult=1, stormTotal=0;
+    const locked={}; // "r-c" -> true
+    msg('WEAVE-STORM! Free respins — matching cells embroider in place.');
+    const step=()=>{
+      // respin only non-locked cells
+      for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+        if(!locked[r+'-'+c])setSym(r,c,SYMS[Math.floor(Math.random()*SYMS.length)]);
+      }
+      // re-score threads, lock matched lit cells, embroider
+      let embroideredThisStep=0;
+      threads.forEach(p=>{
+        const r=scoreThread(p);
+        if(r.pay>0){
+          r.lit.forEach(cl=>{locked[cl.r+'-'+cl.c]=true;$('cell-'+cl.r+'-'+cl.c).classList.add('embroider');});
+          stormTotal+=r.pay*mult;
+        }
+      });
+      // count fully embroidered threads
+      let fullyEmb=0;
+      threads.forEach(p=>{
+        const cells=pathCells(p);
+        if(cells.length>=3 && cells.every(cl=>locked[cl.r+'-'+cl.c]))fullyEmb++;
+      });
+      if(fullyEmb>0)mult=1+fullyEmb;
+      respins--;
+      if(respins>0){setTimeout(step,650);}
+      else{
+        credits+=stormTotal;
+        let allFull=threads.length>0 && threads.every(p=>{const cells=pathCells(p);return cells.length>=3&&cells.every(cl=>locked[cl.r+'-'+cl.c]);});
+        if(allFull){const jp=bet*100;credits+=jp;msg('★★ TAPESTRY JACKPOT! Every thread embroidered → +'+(stormTotal+jp)+'!');}
+        else msg('Weave-Storm paid +'+stormTotal+' credits.');
+        updateMeter();busy=false;
+        if(credits<=0)showBroke();
+      }
+    };
+    setTimeout(step,400);
+  }
+
+  // TEST FEATURE: force a guaranteed full-match thread then storm
+  function test(){
+    if(busy)return;
+    // create a straight horizontal thread along row 1 (cells (1,0..4)) -> pegs along row corner 1
+    threads=[];curPath=null;
+    threads.push([{r:1,c:0},{r:1,c:1},{r:1,c:2},{r:1,c:3},{r:1,c:4},{r:1,c:5}]);
+    drawThreads();updateMeter();
+    if(credits<bet){credits=Math.max(credits,bet);}
+    credits-=bet;clearLit();
+    rollBoard();
+    const s=SYMS[0];
+    for(let c=0;c<COLS;c++)setSym(1,c,s); // force full match on that row
+    updateMeter();
+    msg('⚡ Forcing a full-match thread → WEAVE-STORM');
+    weaveStorm();
+  }
+
+  function clearThreads(){if(busy)return;threads=[];curPath=null;document.querySelectorAll('.peg').forEach(p=>p.classList.remove('active'));drawThreads();updateMeter();msg('Threads cleared. Weave a new pattern.');}
+  function reset(){credits=1000;budget=8;spool=0;clearThreads();clearLit();rollBoard();updateMeter();msg('Reset. Weave your paylines and SPIN.');}
+
+  $('spin').onclick=spin;
+  $('clear').onclick=clearThreads;
+  $('test').onclick=test;
+  $('reset').onclick=reset;
+  $('betup').onclick=()=>{if(busy)return;bet=Math.min(100,bet+10);updateMeter();};
+  $('betdn').onclick=()=>{if(busy)return;bet=Math.max(10,bet-10);updateMeter();};
+
+  build();rollBoard();updateMeter();
+})();
+</script>
+</body>
+</html>

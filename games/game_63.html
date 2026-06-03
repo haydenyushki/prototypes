@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Smeltworks</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e;flex:0 0 auto}
+  #top h1{margin:0;font-size:18px;color:#3ef0c0;letter-spacing:1px}
+  #cred{font-size:16px;color:#ffcf4d}
+  #main{flex:1;display:flex;overflow:hidden;gap:10px;padding:10px}
+  #left{flex:1.3;display:flex;flex-direction:column;gap:8px;min-width:0}
+  #reels{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;flex:1}
+  .rc{background:#0d0d16;border:1px solid #2a2a3e;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:min(7vw,34px);transition:transform .1s}
+  .rc.win{background:#3a2a00;box-shadow:0 0 8px #ffcf4d}
+  .rc.spinning{animation:blur .1s linear infinite}
+  @keyframes blur{50%{opacity:.5}}
+  #poursinfo{font-size:13px;color:#ffcf4d;min-height:20px}
+  #crucibles{flex:.9;display:flex;gap:10px;min-width:160px}
+  .cru{flex:1;display:flex;flex-direction:column;align-items:center;cursor:pointer;background:#1e1e2e;border:2px solid #2a2a3e;border-radius:8px;padding:6px;transition:border .2s}
+  .cru:hover{border-color:#3ef0c0}
+  .cru.frozen{opacity:.5;cursor:not-allowed;border-color:#5a5a6e}
+  .cru.cast{animation:castflash .6s}
+  @keyframes castflash{0%,100%{box-shadow:none}50%{box-shadow:0 0 24px #ffcf4d;border-color:#ffcf4d}}
+  .cru h3{margin:2px 0;font-size:13px}
+  .mould{font-size:22px}
+  .bar{width:100%;flex:1;background:#0d0d16;border-radius:4px;position:relative;overflow:hidden;min-height:120px;display:flex;flex-direction:column-reverse}
+  .fill{width:100%;transition:height .25s}
+  .copper .fill{background:linear-gradient(0deg,#b87333,#e89f5c)}
+  .silver .fill{background:linear-gradient(0deg,#9a9ab0,#d8d8e8)}
+  .gold .fill{background:linear-gradient(0deg,#c9991a,#ffcf4d)}
+  .copper{color:#e89f5c}.silver{color:#d8d8e8}.gold{color:#ffcf4d}
+  .seglabel{font-size:11px;color:#9a9ab0}
+  #controls{display:flex;gap:8px;padding:8px 14px;background:#1e1e2e;border-top:2px solid #ff3e6e;flex:0 0 auto;flex-wrap:wrap;align-items:center}
+  button{background:#2a2a3e;color:#e8e8f0;border:1px solid #ff3e6e;border-radius:5px;padding:7px 12px;font-family:inherit;font-size:13px;cursor:pointer}
+  button:hover:not(:disabled){background:#ff3e6e;color:#14141f}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button.accent{border-color:#3ef0c0}
+  button.gold{border-color:#ffcf4d}
+  #msg{flex:1;min-width:160px;color:#3ef0c0;font-size:13px}
+  .small{font-size:11px;color:#9a9ab0}
+  #ledger{font-size:11px;color:#9a9ab0}
+  select{background:#0d0d16;color:#e8e8f0;border:1px solid #3ef0c0;border-radius:4px;padding:4px;font-family:inherit}
+  .ingot-drop{position:absolute;left:50%;transform:translateX(-50%);top:0;font-size:20px;animation:drop 1s ease-in forwards;z-index:9}
+  @keyframes drop{from{top:-10px;opacity:1}to{top:60px;opacity:0}}
+</style>
+</head>
+<body>
+<div id="top">
+  <h1>🔥 THE SMELTWORKS</h1>
+  <div id="cred">CREDITS <b id="credv">1000</b></div>
+</div>
+<div id="main">
+  <div id="left">
+    <div id="reels"></div>
+    <div id="poursinfo">Spin to mint pours. Tap a crucible to pour.</div>
+    <div id="ledger">Ingots cast this session: Copper 0 • Silver 0 • Gold 0</div>
+  </div>
+  <div id="crucibles">
+    <div class="cru copper" data-i="0">
+      <div class="mould">🟫</div><h3>COPPER</h3>
+      <div class="bar"><div class="fill" style="height:0%"></div></div>
+      <div class="seglabel"><span class="lvl">0</span>/10</div>
+    </div>
+    <div class="cru silver" data-i="1">
+      <div class="mould">⬜</div><h3>SILVER</h3>
+      <div class="bar"><div class="fill" style="height:0%"></div></div>
+      <div class="seglabel"><span class="lvl">0</span>/20</div>
+    </div>
+    <div class="cru gold" data-i="2">
+      <div class="mould">🟨</div><h3>GOLD</h3>
+      <div class="bar"><div class="fill" style="height:0%"></div></div>
+      <div class="seglabel"><span class="lvl">0</span>/40</div>
+    </div>
+  </div>
+</div>
+<div id="controls">
+  <button class="accent" id="spin">SPIN (bet 10)</button>
+  <label class="small">Auto-route:
+    <select id="route"><option value="-1">manual</option><option value="0">Copper</option><option value="1">Silver</option><option value="2">Gold</option><option value="3">AUTO split</option></select>
+  </label>
+  <button class="gold" id="test">⚡ TEST FEATURE</button>
+  <button id="reset">Reset</button>
+  <div id="msg">Three meters, you choose which to feed. A meter pays only when it casts.</div>
+</div>
+<script>
+(function(){
+  "use strict";
+  var SYMS=["🔩","⚙️","🔧","🪛","🔗","🧲"];
+  var SLAG="☢️", BELLOWS="🌬️";
+  var bet=10;
+  var credits=1000;
+  var CAP=[10,20,40];
+  var INGOT_PAY=[60,180,800]; // copper, silver, gold
+  var level=[0,0,0];
+  var cast=[0,0,0];
+  var pendingPours=0, frozen=-1;
+  var grid=[]; // 5x3
+
+  function $(id){return document.getElementById(id);}
+  function rint(n){return Math.floor(Math.random()*n);}
+  function msg(t){$("msg").textContent=t;}
+
+  function buildReels(){
+    var r=$("reels");r.innerHTML="";grid=[];
+    for(var i=0;i<15;i++){
+      var d=document.createElement("div");d.className="rc";
+      d.textContent=SYMS[rint(SYMS.length)];
+      r.appendChild(d);grid.push(d);
+    }
+  }
+
+  function renderCru(){
+    var crus=document.querySelectorAll(".cru");
+    for(var i=0;i<3;i++){
+      var pct=Math.min(100, level[i]/CAP[i]*100);
+      crus[i].querySelector(".fill").style.height=pct+"%";
+      crus[i].querySelector(".lvl").textContent=level[i];
+      crus[i].classList.toggle("frozen", frozen===i);
+    }
+    $("ledger").textContent="Ingots cast this session: Copper "+cast[0]+" • Silver "+cast[1]+" • Gold "+cast[2];
+  }
+  function updTop(){$("credv").textContent=credits;}
+
+  function spin(){
+    if(credits<bet){msg("Not enough credits.");return;}
+    credits-=bet;updTop();
+    frozen=-1;
+    // animate
+    grid.forEach(function(c){c.classList.add("spinning");c.classList.remove("win");});
+    var ticks=0;
+    var iv=setInterval(function(){
+      grid.forEach(function(c){c.textContent=SYMS[rint(SYMS.length)];});
+      ticks++;
+      if(ticks>8){clearInterval(iv);settle();}
+    },60);
+  }
+
+  function settle(){
+    grid.forEach(function(c){c.classList.remove("spinning");});
+    // assign symbols with rare slag/bellows
+    var hasBellows=Math.random()<0.22;
+    var hasSlag=Math.random()<0.20;
+    for(var i=0;i<15;i++){grid[i].textContent=SYMS[rint(SYMS.length)];}
+    if(hasBellows){grid[rint(15)].textContent=BELLOWS;}
+    if(hasSlag){grid[rint(15)].textContent=SLAG;}
+    // count wins: any symbol appearing >=3 times across grid = win
+    var counts={};
+    grid.forEach(function(c){var s=c.textContent;counts[s]=(counts[s]||0)+1;});
+    var oreWin=0, pours=0, winSyms=[];
+    Object.keys(counts).forEach(function(s){
+      if(s===SLAG||s===BELLOWS)return;
+      if(counts[s]>=3){
+        var c=counts[s];
+        oreWin+=c*bet*2;
+        pours+=c>=5?c+rint(4):(c>=4?2+rint(2):1+rint(2));
+        winSyms.push(s);
+      }
+    });
+    // highlight wins
+    grid.forEach(function(c){if(winSyms.indexOf(c.textContent)>=0)c.classList.add("win");});
+    // bellows doubles pours
+    var doubled=false;
+    if(grid.some(function(c){return c.textContent===BELLOWS;}) && pours>0){pours*=2;doubled=true;}
+    // slag freezes a crucible
+    if(grid.some(function(c){return c.textContent===SLAG;})){frozen=rint(3);}
+    credits+=oreWin;
+    pendingPours=pours;
+    var t="";
+    if(oreWin>0)t="Win +"+oreWin+" ore • minted "+pours+" pours"+(doubled?" (BELLOWS ×2!)":"");
+    else t="No line win — "+pours+" pours minted.";
+    if(frozen>=0)t+=" • ☢️ SLAG froze "+["COPPER","SILVER","GOLD"][frozen]+"!";
+    if(pours===0){t+=" (no pours this spin)";}
+    msg(t);
+    renderCru();updTop();
+    // auto route?
+    var route=parseInt($("route").value,10);
+    if(route===3 && pendingPours>0){autoSplit();}
+    else if(route>=0 && route<=2 && pendingPours>0){
+      if(frozen===route){msg(t+" — route frozen, tap another crucible.");}
+      else pourInto(route);
+    } else if(pendingPours>0){
+      $("poursinfo").textContent="▶ "+pendingPours+" pours ready — tap a crucible to feed it.";
+    } else {
+      $("poursinfo").textContent="No pours to route. Spin again.";
+    }
+  }
+
+  function autoSplit(){
+    var each=Math.floor(pendingPours/3), rem=pendingPours-each*3;
+    var amt=[each,each,each];
+    for(var k=0;k<rem;k++)amt[k]++;
+    for(var i=0;i<3;i++){if(frozen===i)continue;addPours(i,amt[i]);}
+    pendingPours=0;
+    $("poursinfo").textContent="AUTO split poured.";
+    renderCru();updTop();
+  }
+
+  function pourInto(i){
+    if(pendingPours<=0){msg("No pours to pour. Spin first.");return;}
+    if(frozen===i){msg("That crucible is FROZEN this spin — route elsewhere.");return;}
+    addPours(i,pendingPours);
+    pendingPours=0;
+    $("poursinfo").textContent="Poured into "+["Copper","Silver","Gold"][i]+".";
+    renderCru();updTop();
+  }
+
+  function addPours(i,amt){
+    level[i]+=amt;
+    while(level[i]>=CAP[i]){
+      level[i]-=CAP[i]; // carry-over
+      doCast(i);
+    }
+  }
+
+  function doCast(i){
+    cast[i]++;
+    var pay=INGOT_PAY[i];
+    credits+=pay;
+    var cru=document.querySelectorAll(".cru")[i];
+    cru.classList.remove("cast");void cru.offsetWidth;cru.classList.add("cast");
+    var drop=document.createElement("div");drop.className="ingot-drop";
+    drop.textContent=["🟫","⬜","🟨"][i]+pay;
+    cru.querySelector(".bar").appendChild(drop);
+    setTimeout(function(){if(drop.parentNode)drop.parentNode.removeChild(drop);},1000);
+    var nm=["COPPER","SILVER","GOLD"][i];
+    msg("⚒️ "+nm+" INGOT CAST! +"+pay+(i===2?"  — the signature GOLD bar!":""));
+  }
+
+  document.querySelectorAll(".cru").forEach(function(el){
+    el.onclick=function(){pourInto(parseInt(el.dataset.i,10));};
+  });
+  $("spin").onclick=spin;
+  $("test").onclick=function(){
+    // force a BELLOWS-fed near-full Gold to tip over + a Silver cast
+    level[2]=CAP[2]-1; level[1]=CAP[1]-2;
+    renderCru();
+    msg("⚡ BELLOWS surge! Topping off a 39/40 Gold and a near-full Silver...");
+    // simulate doubled pours feeding both
+    addPours(2,2); // tips gold over (carryover)
+    addPours(1,3); // tips silver
+    renderCru();updTop();
+  };
+  $("reset").onclick=function(){
+    credits=1000;level=[0,0,0];cast=[0,0,0];pendingPours=0;frozen=-1;
+    buildReels();renderCru();updTop();msg("Reset. Fresh crucibles.");
+    $("poursinfo").textContent="Spin to mint pours.";
+  };
+
+  buildReels();renderCru();updTop();
+})();
+</script>
+</body>
+</html>

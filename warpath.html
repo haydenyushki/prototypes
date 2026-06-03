@@ -1,0 +1,1337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WARPATH</title>
+<style>
+  :root{
+    --bg:#0e0e16; --panel:#181826; --panel2:#21212f; --panel3:#2a2a3c;
+    --line:#33334a;
+    /* ownership colours — high contrast */
+    --amber:#ffae3b; --amber2:#ffcf6a; --amberDk:#7a4a12;
+    --violet:#b65cff; --violet2:#d28bff; --violetDk:#3a1560;
+    --neu:#3a3a46; --neuEdge:#4a4a58;
+    --gold:#ffd24d;
+    --text:#f0f0f8; --dim:#9a9ab2;
+    --ridge:#5a7d8a; --bastion:#caa24a; --defile:#7a5fae;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0; background:var(--bg); color:var(--text);
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace; overflow-x:hidden;}
+  body{min-height:100vh; display:flex; flex-direction:column; align-items:center;}
+  #app{width:100%; max-width:1180px; padding:8px 12px 44px; position:relative;}
+
+  /* ===== TOP BAR ===== */
+  #topbar{display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:9px 14px; background:linear-gradient(90deg,#241a0f,#181826 55%,#1c1030);
+    border:1px solid #3a2a16; border-radius:12px;}
+  #titlewrap{display:flex; align-items:center; gap:10px; min-width:0;}
+  .title{font-weight:800; font-size:clamp(17px,3.4vw,27px); letter-spacing:3px;
+    background:linear-gradient(90deg,var(--amber2),var(--amber) 45%,var(--violet));
+    -webkit-background-clip:text; background-clip:text; color:transparent; white-space:nowrap;}
+  .title small{display:block; font-size:9.5px; letter-spacing:2px; color:var(--dim);
+    -webkit-text-fill-color:var(--dim); margin-top:1px;}
+  .topbtns{display:flex; gap:6px;}
+  .topbtn{flex:0 0 auto; font-size:12px; padding:7px 10px; background:var(--panel2);
+    border:1px solid #4a3a66; color:var(--violet2); letter-spacing:1px; border-radius:9px;}
+  .topbtn:hover{box-shadow:0 0 10px rgba(182,92,255,.4); border-color:var(--violet);}
+  #credwrap{text-align:right; line-height:1.05;}
+  #credlabel{font-size:9.5px; color:var(--dim); letter-spacing:2px;}
+  #credits{font-size:clamp(20px,4vw,30px); font-weight:800; color:var(--gold);
+    text-shadow:0 0 12px rgba(255,210,77,.55);}
+  #credits.flash{animation:credflash .5s ease;}
+  @keyframes credflash{0%{transform:scale(1)}40%{transform:scale(1.28); color:#fff}100%{transform:scale(1)}}
+
+  /* ===== MESSAGE LOG ===== */
+  #log{margin:8px 0; padding:11px 15px; min-height:22px; font-size:15px; line-height:1.45;
+    background:var(--panel); border:1px solid var(--line); border-radius:9px;
+    color:var(--text); letter-spacing:.2px; transition:color .2s;}
+  #log b{color:var(--gold);}
+  #log .win{color:var(--amber2);} #log .lose{color:var(--violet2);}
+
+  /* ===== LAYOUT — three balanced zones that fill the app width ===== */
+  #main{display:flex; gap:10px; align-items:flex-start;}
+  @media(max-width:900px){#main{flex-direction:column; align-items:stretch;}}
+
+  /* ===== HUD COLUMN (multiplier + ground) ===== */
+  #hudcol{width:210px; flex:0 0 210px; display:flex; flex-direction:column; gap:9px;}
+  @media(max-width:900px){#hudcol{width:100%; flex:0 0 auto; order:2;}}
+
+  /* ===== SIDE COLUMN (orders + bets + reference) ===== */
+  #sidecol{width:262px; flex:0 0 262px; display:flex; flex-direction:column; gap:10px;}
+  #sidecol>*{margin-top:0;}            /* even spacing comes from the column gap */
+  @media(max-width:900px){#sidecol{width:100%; flex:0 0 auto; order:3;}}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:11px;}
+  .cardlbl{font-size:11px; color:var(--dim); letter-spacing:1.8px; margin-bottom:7px; text-align:center;}
+
+  /* multiplier readout */
+  #multbox{text-align:center; position:relative;}
+  #multbig{font-size:48px; font-weight:800; color:var(--gold); line-height:1;
+    text-shadow:0 0 16px rgba(255,210,77,.5);}
+  #multbig.jack{color:var(--amber2); animation:jackpulse 1s infinite;}
+  @keyframes jackpulse{0%,100%{text-shadow:0 0 16px rgba(255,210,77,.5)}50%{text-shadow:0 0 34px rgba(255,210,77,1)}}
+  #multstate{font-size:12px; margin-top:4px; letter-spacing:1px; font-weight:700;}
+  #multstate.below{color:var(--violet2);} #multstate.above{color:var(--amber2);}
+  /* vertical multiplier ladder */
+  #ladder{position:relative; height:150px; margin:8px 4px 2px; border-left:2px solid var(--line);}
+  .lmark{position:absolute; left:0; right:0; height:1px; display:flex; align-items:center;}
+  .lmark .ltick{width:7px; height:2px; background:var(--dim);}
+  .lmark .llbl{font-size:9px; color:var(--dim); margin-left:5px; white-space:nowrap;}
+  .lmark.be{ } .lmark.be .ltick{background:var(--gold); width:11px; height:2px;}
+  .lmark.be .llbl{color:var(--gold); font-weight:700;}
+  .lmark.jk .ltick{background:var(--amber2); width:11px;}
+  .lmark.jk .llbl{color:var(--amber2); font-weight:700;}
+  #lmarker{position:absolute; left:-6px; width:10px; height:10px; border-radius:50%;
+    background:var(--amber); box-shadow:0 0 10px var(--amber); transition:bottom .5s cubic-bezier(.3,.9,.3,1); transform:translateY(50%);}
+
+  /* ground-held 3-segment bar */
+  #groundbar{display:flex; height:32px; border-radius:7px; overflow:hidden; border:1px solid var(--line);}
+  #segYou{background:linear-gradient(180deg,var(--amber2),var(--amber)); color:#241400;}
+  #segNeu{background:var(--neu); color:var(--text);}
+  #segHouse{background:linear-gradient(180deg,var(--violet2),var(--violet)); color:#190630;}
+  #groundbar>div{display:flex; align-items:center; justify-content:center; font-size:14px;
+    font-weight:800; transition:flex-basis .5s cubic-bezier(.3,.9,.3,1); min-width:0; overflow:hidden;}
+  #groundlegend{display:flex; justify-content:space-between; margin-top:6px; font-size:10.5px;}
+  #groundlegend span{display:flex; align-items:center; gap:3px;}
+  .swatch{width:9px; height:9px; border-radius:2px; display:inline-block;}
+  .sw-you{background:var(--amber);} .sw-neu{background:var(--neu);} .sw-house{background:var(--violet);}
+  #bemark{font-size:11px; color:var(--gold); text-align:center; margin-top:6px;}
+
+  /* ===== BOARD (center zone — the widest, flexible) ===== */
+  #boardcol{flex:1 1 auto; min-width:0; display:flex; flex-direction:column;}
+  @media(max-width:900px){#boardcol{order:1;}}
+  #boardwrap{position:relative; background:radial-gradient(120% 90% at 50% 0%, #1c1430 0%, #12121c 55%, #0c0c14 100%);
+    border:1px solid var(--line); border-radius:12px; padding:10px; overflow:hidden;}
+  #boardwrap::before{content:""; position:absolute; inset:0; pointer-events:none; opacity:.5;
+    background:repeating-linear-gradient(115deg, rgba(255,255,255,.012) 0 2px, transparent 2px 7px);}
+  #board{position:relative; margin:0 auto;}
+  /* FRONT LINE */
+  #frontline{position:absolute; top:4px; bottom:4px; width:3px; pointer-events:none; z-index:3;
+    background:linear-gradient(180deg, rgba(255,174,59,.0), rgba(255,174,59,.9) 20%, rgba(182,92,255,.9) 80%, rgba(182,92,255,0));
+    box-shadow:0 0 14px 2px rgba(255,174,59,.55), 0 0 22px 4px rgba(182,92,255,.4);
+    border-radius:2px; transition:left .55s cubic-bezier(.3,.9,.3,1); display:none;}
+
+  .hex{position:absolute; width:var(--hw); height:var(--hh);
+    clip-path:polygon(25% 4%,75% 4%,99% 50%,75% 96%,25% 96%,1% 50%);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    cursor:default; transition:filter .2s, transform .15s; user-select:none;}
+  /* terrain tint base layer */
+  .hex .face{position:absolute; inset:0; clip-path:inherit; z-index:0;}
+  .hex .edge{position:absolute; inset:0; clip-path:inherit; z-index:1; pointer-events:none;
+    box-shadow:inset 0 0 0 2px rgba(0,0,0,.35);}
+  .hex .ic{font-size:calc(var(--hw)*.50); line-height:1; z-index:2;
+    filter:drop-shadow(0 1px 2px #000); margin-top:calc(var(--hw)*-.02);}
+  /* STRENGTH NUMBER — big, bold, high-contrast badge bottom-right of the tile */
+  .hex .str{position:absolute; z-index:5; right:9%; bottom:6%;
+    min-width:calc(var(--hw)*.42); height:calc(var(--hw)*.42); padding:0 calc(var(--hw)*.04);
+    display:flex; align-items:center; justify-content:center;
+    font-size:calc(var(--hw)*.40); font-weight:900; line-height:1;
+    color:#fff; border-radius:calc(var(--hw)*.10);
+    background:rgba(8,8,14,.82); border:2px solid rgba(255,255,255,.85);
+    box-shadow:0 1px 4px rgba(0,0,0,.7), 0 0 6px rgba(0,0,0,.5);
+    text-shadow:0 0 3px #000, 0 1px 2px #000;}
+  .hex.you .str{border-color:#ffe6b0;}
+  .hex.house .str{border-color:#e8c4ff;}
+  .hex .terr{position:absolute; z-index:3; left:6%; top:4%;
+    font-size:calc(var(--hw)*.26); filter:drop-shadow(0 1px 1px #000);}
+  .hex .terrname{position:absolute; z-index:3; bottom:3%; left:0; right:0; text-align:center;
+    font-size:calc(var(--hw)*.13); letter-spacing:.5px; color:rgba(255,255,255,.7);
+    text-shadow:0 1px 2px #000;}
+
+  /* OWNERSHIP faces */
+  .hex.neutral .face{background:linear-gradient(165deg,#42424f,#2a2a34);}
+  .hex.neutral .ic{opacity:.45;}
+  .hex.you .face{background:linear-gradient(165deg,var(--amber),#a85f10 70%,#7a4410);}
+  .hex.you .edge{box-shadow:inset 0 0 0 2px #ffd98a, inset 0 0 12px rgba(0,0,0,.4), 0 0 9px rgba(255,174,59,.5);}
+  .hex.house .face{background:linear-gradient(165deg,var(--violet),#6a1ba0 70%,#46106e);}
+  .hex.house .edge{box-shadow:inset 0 0 0 2px #d9a0ff, inset 0 0 12px rgba(0,0,0,.4), 0 0 9px rgba(182,92,255,.5);}
+  .hex.house{animation:swarmpulse 2.6s ease-in-out infinite;}
+  @keyframes swarmpulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.13)}}
+
+  /* terrain tint overlays (subtle, on top of ownership) */
+  .hex.t-high .face{background-image:linear-gradient(165deg, rgba(90,125,138,.55), rgba(90,125,138,0)), var(--owngrad);}
+  /* we instead use a thin terrain band so ownership stays dominant */
+  .hex .tband{position:absolute; top:0; left:0; right:0; height:5px; z-index:2; opacity:.95;}
+  .hex.t-high  .tband{background:var(--ridge);}
+  .hex.t-obj   .tband{background:var(--bastion);}
+  .hex.t-choke .tband{background:var(--defile);}
+
+  /* flips */
+  .hex.flipwin .face{animation:flashwin .65s ease;}
+  .hex.fliplose .face{animation:flashlose .65s ease;}
+  @keyframes flashwin{0%{filter:brightness(3) saturate(1.5)}100%{filter:brightness(1)}}
+  @keyframes flashlose{0%{filter:brightness(3) saturate(1.8)}100%{filter:brightness(1)}}
+  .hex.flipwin{animation:popwin .5s ease;}
+  .hex.fliplose{animation:poplose .5s ease;}
+  @keyframes popwin{0%{transform:scale(.7) rotate(-7deg)}55%{transform:scale(1.14)}100%{transform:scale(1)}}
+  @keyframes poplose{0%{transform:scale(.78)}100%{transform:scale(1)}}
+  /* contested pulse */
+  .hex.contest{z-index:7;}
+  .hex.contest .edge{animation:contestpulse .5s ease-in-out infinite alternate;}
+  @keyframes contestpulse{from{box-shadow:inset 0 0 0 3px var(--gold), 0 0 10px rgba(255,210,77,.5)}
+    to{box-shadow:inset 0 0 0 3px #fff, 0 0 22px rgba(255,210,77,.95)}}
+  /* selection / targets */
+  .hex.sel .edge{box-shadow:inset 0 0 0 3px var(--amber2), 0 0 14px rgba(255,174,59,.8)!important;}
+  .hex.tgtgood{cursor:pointer;}
+  .hex.tgtgood .edge{box-shadow:inset 0 0 0 3px rgba(255,210,77,.9), 0 0 10px rgba(255,210,77,.5)!important;}
+  .hex.tgtgood:hover{filter:brightness(1.35); transform:scale(1.06); z-index:8;}
+  .hex.tgtbad{cursor:pointer;}
+  .hex.tgtbad .edge{box-shadow:inset 0 0 0 3px rgba(210,139,255,.95), 0 0 10px rgba(182,92,255,.5)!important;}
+  .hex.tgtbad:hover{filter:brightness(1.35); transform:scale(1.06); z-index:8;}
+  .hex.dugin .edge{box-shadow:inset 0 0 0 3px var(--gold), 0 0 12px rgba(255,210,77,.6)!important;}
+  .hex.dugin::after{content:"🛡"; position:absolute; z-index:4; right:4%; top:30%; font-size:calc(var(--hw)*.22);}
+  .hex.smoked::after{content:"💨"; position:absolute; z-index:4; right:4%; top:30%; font-size:calc(var(--hw)*.24); opacity:.9;}
+  .hex.stim .str{color:var(--amber2); text-shadow:0 0 8px var(--amber),0 1px 2px #000;}
+
+  /* ===== CONTROLS ===== */
+  #controls{margin-top:10px;}
+  .ctrlgrid{display:grid; grid-template-columns:1.6fr 1fr; gap:8px;}
+  button{font-family:inherit; font-weight:700; cursor:pointer; border-radius:10px;
+    border:1px solid #444; color:var(--text); background:var(--panel2); padding:12px 11px;
+    font-size:14px; letter-spacing:.4px; transition:transform .08s, box-shadow .2s, background .2s;
+    position:relative; overflow:hidden;}
+  button:active{transform:translateY(1px) scale(.99);}
+  button:disabled{opacity:.4; cursor:not-allowed; filter:grayscale(.5);}
+  .btn-primary{background:linear-gradient(120deg,#c8780f,var(--amber));
+    border-color:#ffb84a; color:#221200; font-size:18px; padding:16px;
+    box-shadow:0 0 16px rgba(255,174,59,.4); text-shadow:0 1px 1px rgba(255,255,255,.25);}
+  .btn-primary:hover:not(:disabled){box-shadow:0 0 26px rgba(255,174,59,.75);}
+  .btn-cash{background:linear-gradient(120deg,#b89020,var(--gold)); border-color:var(--gold); color:#221a00; font-size:17px; padding:16px;}
+  .btn-cash:hover:not(:disabled){box-shadow:0 0 22px rgba(255,210,77,.7);}
+  .sub{display:block; font-size:11px; font-weight:600; opacity:.85; margin-top:2px; letter-spacing:.5px;}
+
+  /* ===== ORDERS ===== */
+  #cmdbar{padding:9px; background:var(--panel); border:1px solid var(--line); border-radius:11px;}
+  #cmdhead{display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; flex-wrap:wrap;}
+  #cphud{font-size:14px;} #cphud b{color:var(--gold); font-size:18px;}
+  #ranklbl{font-size:11px; color:var(--amber2); letter-spacing:1px;}
+  #cmdhint{font-size:11.5px; color:var(--dim);}
+  .cmdrow{display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:8px;}
+  .btn-cmd{background:var(--panel2); border-color:#5a4a2a; padding:10px 10px 10px 10px; min-height:58px;
+    text-align:left; font-size:12.5px; line-height:1.25; display:flex; flex-direction:column; gap:3px;}
+  .btn-cmd .cn{font-weight:800; font-size:13px; display:flex; align-items:center; gap:4px;}
+  .btn-cmd .cd{font-size:10.5px; color:var(--dim); font-weight:600;}
+  .btn-cmd:hover:not(:disabled){box-shadow:0 0 12px rgba(255,210,77,.35); border-color:var(--gold);}
+  .btn-cmd.armed{background:linear-gradient(120deg,#4a3a10,#665010); border-color:var(--gold);
+    box-shadow:0 0 14px rgba(255,210,77,.55);}
+  .btn-cmd .cmdcost{position:absolute; top:5px; right:7px; font-size:10px; color:var(--gold); font-weight:800;}
+  .btn-cmd.cmd-locked .cmdcost{color:var(--dim);}
+
+  /* ===== BETS ===== */
+  #betbar{display:flex; flex-wrap:wrap; gap:8px; align-items:stretch;}
+  .betbox{flex:1 1 180px; min-width:180px; background:var(--panel); border:1px solid var(--line);
+    border-radius:11px; padding:10px;}
+  .betbox h4{margin:0 0 7px; font-size:10.5px; letter-spacing:1.5px; color:var(--dim);}
+  .anteopts{display:flex; gap:6px;}
+  .anteopt{flex:1; padding:8px 4px; border-radius:8px; border:1px solid var(--line);
+    background:var(--panel2); text-align:center; cursor:pointer; font-size:10px; transition:.15s; line-height:1.3;}
+  .anteopt .a{display:block; font-size:16px; font-weight:800;}
+  .anteopt.safe.on{border-color:var(--violet); box-shadow:0 0 10px rgba(182,92,255,.4); background:#1e1630;}
+  .anteopt.std.on{border-color:var(--gold); box-shadow:0 0 10px rgba(255,210,77,.4); background:#2a2410;}
+  .anteopt.swing.on{border-color:var(--amber); box-shadow:0 0 12px rgba(255,174,59,.5); background:#2e1c10;}
+  .sidebet{display:flex; align-items:center; justify-content:space-between; gap:8px;}
+  .sidebet button{padding:9px 11px; font-size:12px;}
+  #sidestatus{font-size:11px; color:var(--dim); margin-top:6px;}
+
+  /* ===== PURGE HUD ===== */
+  #purgehud{display:none; margin-top:10px; padding:11px; border-radius:11px;
+    background:linear-gradient(120deg,#2a1a10,#13212a); border:1px solid var(--amber);
+    box-shadow:0 0 22px rgba(255,174,59,.4);}
+  #purgehud.show{display:block; animation:credflash .5s;}
+  #purgehud .ettl{font-size:15px; font-weight:800; color:var(--amber2); letter-spacing:1px; text-align:center; margin-bottom:7px;}
+  #purgehud .eh{display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:5px; gap:8px;}
+  #purgehud .eh b{color:var(--gold); font-size:15px;}
+  #purgehud .esub{font-size:11px; color:var(--dim); text-align:center;}
+
+  /* ===== DEBUG ===== */
+  #debug{margin-top:12px; padding:9px; border:1px dashed #4a3a2a; border-radius:11px; background:rgba(255,210,77,.04);}
+  #debug h4{margin:0 0 7px; font-size:10px; color:var(--gold); letter-spacing:2px;}
+  #debug .dbtns{display:flex; flex-wrap:wrap; gap:7px;}
+  #debug button{font-size:11px; padding:8px 11px; background:#2a2418; border-color:#5a4a2a;}
+  .btn-test{background:linear-gradient(120deg,#7a3a10,var(--amber))!important; color:#fff; border-color:var(--gold)!important;
+    box-shadow:0 0 12px rgba(255,174,59,.5);}
+
+  /* ===== LEGEND ===== */
+  #legend{display:none; margin-top:10px; padding:12px 14px; background:var(--panel); border:1px solid var(--line); border-radius:11px;}
+  #legend.show{display:block;}
+  #legend h4{margin:0 0 8px; font-size:11px; letter-spacing:1.5px; color:var(--amber2);}
+  .legrid{display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:6px 16px;}
+  .legrow{display:flex; align-items:center; gap:8px; font-size:11.5px; padding:2px 0;}
+  .legrow .lic{font-size:17px; width:24px; text-align:center;}
+  .legrow b{color:var(--text);} .legrow span{color:var(--dim);}
+  .legchip{width:22px; height:16px; border-radius:4px; flex:0 0 auto; border:1px solid rgba(255,255,255,.2);}
+
+  .help{font-size:11px; color:var(--dim); margin-top:10px; line-height:1.55; border-top:1px solid var(--line); padding-top:8px;}
+  .help b{color:var(--text);}
+  .pulse{animation:pulseb 1.2s infinite;}
+  @keyframes pulseb{0%,100%{box-shadow:0 0 12px rgba(255,174,59,.45)}50%{box-shadow:0 0 26px rgba(255,174,59,.9)}}
+
+  /* ===== FX ===== */
+  #fx{position:fixed; inset:0; pointer-events:none; z-index:50;}
+  .ember{position:absolute; width:6px; height:6px; border-radius:50%;
+    background:radial-gradient(circle,#ffe08a,var(--amber) 60%,transparent);}
+
+  /* ===== OVERLAY ===== */
+  #overlay{position:fixed; inset:0; z-index:80; display:none; align-items:center; justify-content:center;
+    background:rgba(6,6,10,.86); backdrop-filter:blur(3px); padding:20px;}
+  #overlay.show{display:flex; animation:ovin .35s ease;}
+  @keyframes ovin{from{opacity:0}to{opacity:1}}
+  #ovcard{max-width:460px; width:100%; background:linear-gradient(160deg,#2a1c12,#161420);
+    border:2px solid var(--amber); border-radius:18px; padding:24px; text-align:center;
+    box-shadow:0 0 60px rgba(255,174,59,.5);}
+  #ovcard h2{margin:0 0 6px; font-size:27px; letter-spacing:1px;
+    background:linear-gradient(90deg,var(--gold),var(--amber),var(--amber2)); -webkit-background-clip:text;
+    background-clip:text; color:transparent;}
+  #ovcard p{color:var(--text); font-size:14px; line-height:1.5;}
+  #ovcard .big{font-size:38px; font-weight:800; color:var(--gold); margin:10px 0; text-shadow:0 0 24px rgba(255,210,77,.7);}
+  #ovcard.bust{border-color:var(--violet); background:linear-gradient(160deg,#241432,#140a1c);}
+  #ovcard.bust h2{background:linear-gradient(90deg,var(--violet2),var(--violet)); -webkit-background-clip:text; background-clip:text;}
+  #ovcard button{margin-top:14px; padding:13px 26px; font-size:15px;}
+
+  /* ===== RULES ===== */
+  #rules{position:fixed; inset:0; z-index:90; display:none; align-items:center; justify-content:center;
+    background:rgba(6,6,10,.9); backdrop-filter:blur(3px); padding:18px;}
+  #rules.show{display:flex; animation:ovin .3s ease;}
+  #rulescard{max-width:580px; width:100%; max-height:88vh; overflow-y:auto;
+    background:linear-gradient(160deg,#1c1c2a,#141420); border:2px solid var(--violet);
+    border-radius:16px; padding:20px 22px; box-shadow:0 0 50px rgba(182,92,255,.4);}
+  #rulescard h2{margin:0 0 4px; font-size:22px; letter-spacing:2px;
+    background:linear-gradient(90deg,var(--amber2),var(--violet)); -webkit-background-clip:text; background-clip:text; color:transparent;}
+  #rulescard h3{margin:14px 0 4px; font-size:12px; letter-spacing:1.5px; color:var(--amber2);}
+  #rulescard p,#rulescard li{font-size:12.5px; line-height:1.5; color:var(--text);}
+  #rulescard ul{margin:4px 0 0; padding-left:18px;}
+  #rulescard b{color:var(--gold);} #rulescard .vi{color:var(--violet2);} #rulescard .am{color:var(--amber2);}
+  #rulescard .closebar{display:flex; justify-content:flex-end; margin-top:16px;}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <div id="titlewrap">
+      <div class="title">WARPATH<small>DEAD WORLD FRONT · IRONGUARD vs THE SWARM</small></div>
+      <div class="topbtns">
+        <button id="btnRules" class="topbtn">ⓘ RULES</button>
+        <button id="btnLegend" class="topbtn">🔑 KEY</button>
+      </div>
+    </div>
+    <div id="credwrap">
+      <div id="credlabel">CREDITS</div>
+      <div id="credits">1000</div>
+    </div>
+  </div>
+
+  <div id="log">Dawn over the ash plains. Pick a war ante, then <b>ADVANCE</b> to push the Ironguard line into Swarm-held ground.</div>
+
+  <div id="main">
+    <div id="hudcol">
+      <!-- MULTIPLIER -->
+      <div class="card" id="multbox">
+        <div class="cardlbl">YOUR PAYOUT</div>
+        <div id="multbig">0.0x</div>
+        <div id="multstate" class="below">HOLD MORE GROUND</div>
+        <div id="ladder"></div>
+      </div>
+      <!-- GROUND HELD -->
+      <div class="card">
+        <div class="cardlbl">GROUND HELD</div>
+        <div id="groundbar">
+          <div id="segYou">0</div>
+          <div id="segNeu">0</div>
+          <div id="segHouse">0</div>
+        </div>
+        <div id="groundlegend">
+          <span><i class="swatch sw-you"></i>IRONGUARD</span>
+          <span><i class="swatch sw-neu"></i>OPEN</span>
+          <span><i class="swatch sw-house"></i>SWARM</span>
+        </div>
+        <div id="bemark">break-even at 17 effective hexes</div>
+      </div>
+    </div>
+
+    <div id="boardcol">
+      <div id="boardwrap">
+        <div id="board"></div>
+        <div id="frontline"></div>
+      </div>
+
+      <div id="purgehud">
+        <div class="ettl">🎖️ THE PURGE 🎖️</div>
+        <div class="eh"><span>CHARGES LEFT: <b id="purgerounds">0</b></span><span>PURGE GAINS: <b id="purgepay">0</b></span></div>
+        <div class="esub">The Swarm's synapse snapped — the tide recedes. ADVANCE to scour hexes for instant credits. Clear all 30 for THE RELIC.</div>
+      </div>
+
+      <div id="controls">
+        <div class="ctrlgrid">
+          <button id="btnAdvance" class="btn-primary">⚔️ ADVANCE<span class="sub" id="advsub">stake 50</span></button>
+          <button id="btnCash" class="btn-cash">💰 EXTRACT<span class="sub" id="cashsub">bank 0</span></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="sidecol">
+      <div id="cmdbar">
+        <div id="cmdhead">
+          <div>
+            <span id="cphud">ORDER POINTS: <b id="cpval">0</b></span>
+            <span id="ranklbl"></span>
+          </div>
+          <div id="cmdhint">Bank 1 Order/round · spend one Order per round to bend the odds</div>
+        </div>
+        <div class="cmdrow" id="cmdrow"></div>
+      </div>
+
+      <div id="betbar">
+        <div class="betbox">
+          <h4>WAR ANTE</h4>
+          <div class="anteopts">
+            <div class="anteopt safe" data-bet="safe"><span class="a">25</span>SKIRMISH<br><span style="color:var(--dim)">thin Swarm</span></div>
+            <div class="anteopt std on" data-bet="std"><span class="a">50</span>STANDARD<br><span style="color:var(--dim)">balanced</span></div>
+            <div class="anteopt swing" data-bet="swing"><span class="a">150</span>ALL-OUT<br><span style="color:var(--dim)">brutal · jackpot</span></div>
+          </div>
+        </div>
+        <div class="betbox">
+          <h4>SIDE BET</h4>
+          <div class="sidebet">
+            <span style="font-size:12px;">TRIGGER THE PURGE<br><span style="color:var(--dim);font-size:10px">pays 4× if The Purge fires this war</span></span>
+            <button id="btnSide">STAKE 20</button>
+          </div>
+          <div id="sidestatus">No side bet active.</div>
+        </div>
+      </div>
+
+      <div id="legend">
+        <h4>KEY — COLOURS, UNITS &amp; TERRAIN</h4>
+        <div class="legrid">
+          <div class="legrow"><span class="legchip" style="background:linear-gradient(165deg,var(--amber),#7a4410)"></span><b>IRONGUARD</b> <span>— ground you hold (amber)</span></div>
+          <div class="legrow"><span class="legchip" style="background:linear-gradient(165deg,var(--violet),#46106e)"></span><b>SWARM</b> <span>— the house holds (violet)</span></div>
+          <div class="legrow"><span class="legchip" style="background:var(--neu)"></span><b>OPEN</b> <span>— no man's land (grey)</span></div>
+          <div class="legrow"><span class="lic">🔢</span><b>STRENGTH</b> <span>— big number = how strong the unit is</span></div>
+          <div class="legrow"><span class="lic">🔫</span><b>Trooper</b> <span>— line infantry, mass</span></div>
+          <div class="legrow"><span class="lic">🚜</span><b>Sentinel</b> <span>— walker, advances on a win</span></div>
+          <div class="legrow"><span class="lic">💥</span><b>Earthshaker</b> <span>— artillery, range 2, weak up close</span></div>
+          <div class="legrow"><span class="lic">🎖️</span><b>Warden</b> <span>— officer, +1 to neighbours</span></div>
+          <div class="legrow"><span class="lic">⛰️</span><b>The Ridge</b> <span>— high ground, +1 strength</span></div>
+          <div class="legrow"><span class="lic">🏰</span><b>The Bastion</b> <span>— objective, counts as 2 hexes</span></div>
+          <div class="legrow"><span class="lic">🌉</span><b>The Defile</b> <span>— chokepoint, dampens both pushes</span></div>
+          <div class="legrow"><span class="lic">🛡</span><b>Dug-in</b> <span>— cannot be lost next resolve</span></div>
+        </div>
+      </div>
+
+      <div id="debug">
+        <h4>⚙ DESIGNER TEST PANEL</h4>
+        <div class="dbtns">
+          <button id="btnTestPurge" class="btn-test">⚡ TEST: THE PURGE</button>
+          <button id="btnCP">+3 ORDERS</button>
+          <button id="btnCredits">+1000 CREDITS</button>
+          <button id="btnReset">RESET</button>
+        </div>
+      </div>
+
+      <div class="help">
+        <b>HOW IT WORKS:</b> Each <b>ADVANCE</b> stakes your ante (first push), then throws Ironguard squads and Swarm broods
+        across the front and resolves every contested hex by adjacent strength — probabilistic, never a sure thing. More
+        ground held = a <b>convex</b> multiplier. <b>Break-even is ~57% of the board</b>; below that you cash a loss.
+        Hold <b>22 effective hexes</b> to trigger <b>THE PURGE</b>. <b>OVERRUN</b> if the Swarm floods ~63% of the front.
+        The Swarm pushes back harder the more you hold. Tap <b>ⓘ RULES</b> for the full briefing or <b>🔑 KEY</b> for the legend.
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="fx"></div>
+
+<div id="overlay"><div id="ovcard"><h2 id="ovh">—</h2><div class="big" id="ovbig"></div><p id="ovp"></p><button id="ovbtn" class="btn-primary">CONTINUE</button></div></div>
+
+<div id="rules"><div id="rulescard">
+  <h2>WARPATH — FIELD BRIEFING</h2>
+  <p style="color:var(--dim);font-size:11.5px;margin-top:2px;">A century-long front on a dead alien world. You command the <b class="am">IRONGUARD</b> — dug-in human conscripts holding the line. The House is <span class="vi">THE SWARM</span> — a bio-horde that multiplies and overruns. No relief is coming.</p>
+
+  <h3>🎯 THE GOAL</h3>
+  <p>Hold ground. The more hexes the Ironguard holds, the bigger your <b>multiplier</b> (top-left). It is <b>convex</b> — late hexes are worth far more than early ones. <b>Break-even (1.0×) sits at ~57% of the board (17 effective hexes)</b>; below that you bank less than your ante. Cash out anytime with <b>EXTRACT</b> to bank <b>ante × multiplier</b>.</p>
+
+  <h3>⚔️ ADVANCE &amp; RESOLVE</h3>
+  <p>Each ADVANCE throws fresh squads across the front, then resolves every contested hex by comparing <b>adjacent strength</b>. Battles are <b>probabilistic</b> — more strength means higher odds, never a guarantee. The Swarm breeds <b>harder the more you hold</b> (a strong rubber-band), so brainless advancing settles below break-even and slowly bleeds. Getting and holding above the profit line takes good <b>Order</b> use.</p>
+
+  <h3>📜 ORDERS</h3>
+  <p>You bank <b>1 Order Point</b> each round and may spend <b>one Order per round</b>. Orders change the <b>odds and positioning</b> — never the payout size. Bigger Orders <b>unlock</b> as you are field-promoted by holding more ground.</p>
+
+  <h3>🎖️ THE PURGE &amp; THE RELIC</h3>
+  <p>Hold <b>22 effective hexes</b> — or chain a <span class="vi">CHARGE</span> — and the Swarm's synapse snaps: <b>THE PURGE</b>. The tide recedes and you scour the infestation with free charges that pay <b>instantly per cleared hex</b>. The last hexes resist brutally — scour the whole front (30/30) to recover <b>THE RELIC</b>, a once-in-thousands jackpot.</p>
+
+  <h3>💀 OVERRUN</h3>
+  <p>If the <span class="vi">SWARM</span> floods <b>~63%</b> of the front, the line breaks — you are <b>OVERRUN</b>, the position is lost, and the ante with it. Aggressive deep pushes get OVERRUN often.</p>
+
+  <h3>🪙 ANTES &amp; SIDE BET</h3>
+  <p><b>SKIRMISH 25</b> (thin Swarm) · <b>STANDARD 50</b> · <b>ALL-OUT 150</b> (brutal Swarm, biggest jackpot reach, highest volatility). The side bet <b>TRIGGER THE PURGE</b> stakes 20 and pays <b>4×</b> if The Purge fires that war.</p>
+
+  <div class="closebar"><button id="rulesClose" class="btn-cash">CLOSE BRIEFING</button></div>
+</div></div>
+
+<script>
+"use strict";
+(function(){
+/* ===================== ROBUST WRAPPER ===================== */
+function safe(fn){ return function(){ try{ return fn.apply(this,arguments);}catch(e){ console.error(e); try{ logMsg('⚠ '+(e&&e.message?e.message:'error')); }catch(_){} } }; }
+
+/* ===================== CONSTANTS (mirror of the simulated engine) ===================== */
+var COLS=6, ROWS=5, NHEX=COLS*ROWS;            // 30 hexes
+var HEXW=92, HEXH=100, HGAP=-23, VGAP=-8;
+
+var CFG={
+  ERUPT_THRESHOLD:22,        // effective tiles -> THE PURGE
+  BUST_FRACTION:0.63,        // Swarm holds >= this frac of raw board -> OVERRUN
+  RESOLVE_K:2.0,
+  HOUSE_EDGE_BIAS:0.78,      // your push * this in every battle (the house edge)
+  DEFENDER_HOLD:1.12,        // your held tiles resist flipping
+  YOU_DEPLOY_MIN:1, YOU_DEPLOY_MAX:2, YOU_BOLSTER:1,
+  HOUSE_BASE:1.5, HOUSE_RUBBER:2.7, HOUSE_STR_RUBBER:0.85,
+  HOUSE_BOLSTER_FRAC:0.44, HOUSE_BOLSTER_N:2,
+  MULT_ANCHORS:[[0,0],[10,0],[13,0.55],[15,0.85],[17,1.0],[18,1.45],[19,1.9],[21,2.9],[24,5.0],[27,9.0],[30,22]],
+  ERUPT_SCHEDULE:[2,2,3,3,4,5,6,7,8,9,11,13,15,18,22],
+  ERUPT_ROUNDS_BASE:2, ERUPT_ROUNDS_CAP:4,
+  PURGE_CAP_BASE:0.16, PURGE_CAP_MAX:0.50, PURGE_RESIST:2.6
+};
+var ERUPT_THRESHOLD=CFG.ERUPT_THRESHOLD;
+
+var U={
+  GOLEM:   {id:'GOLEM',   ic:'🔫', name:'Trooper'},
+  KNIGHT:  {id:'KNIGHT',  ic:'🚜', name:'Sentinel'},
+  CATAPULT:{id:'CATAPULT',ic:'💥', name:'Earthshaker'},
+  VANGUARD:{id:'VANGUARD',ic:'🎖️', name:'Warden'}
+};
+var SWARM_IC={GOLEM:'🐛', KNIGHT:'🦗', CATAPULT:'🍄', VANGUARD:'🦂'};
+function houseIcon(type){ return SWARM_IC[type] || '🐛'; }
+var T={NONE:0,HIGH:1,OBJ:2,CHOKE:3};
+var TERR_IC={1:'⛰️',2:'🏰',3:'🌉'};
+var TERR_NAME={1:'RIDGE',2:'BASTION',3:'DEFILE'};
+var TERR_CLASS={1:'t-high',2:'t-obj',3:'t-choke'};
+
+var ANTES={
+  safe:  {amt:25,  houseScale:0.88, houseStr:0.92, label:'SKIRMISH'},
+  std:   {amt:50,  houseScale:1.00, houseStr:1.00, label:'STANDARD'},
+  swing: {amt:150, houseScale:1.28, houseStr:1.22, label:'ALL-OUT'}
+};
+var SIDE_STAKE=20, SIDE_PAYOUT=4;
+
+/* ORDERS — bend ODDS / POSITIONING, never payout magnitude. */
+var CMDS=[
+  {id:'RESERVES',    name:'REINFORCEMENTS', ic:'➕', cost:1, target:'you',
+     desc:'+2 strength to a chosen Ironguard hex.'},
+  {id:'PINCER',      name:'CROSSFIRE',    ic:'↗',  cost:1, target:'you',
+     desc:'Your units count diagonally on the next resolve.'},
+  {id:'BOMBARDMENT', name:'ORBITAL STRIKE', ic:'☄', cost:2, target:'houseLine',
+     desc:'Burn a 2-3 hex line of Swarm back to bare ash.'},
+  {id:'LASTSTAND',   name:'DIG IN',       ic:'🛡', cost:1, target:'you', unlock:13,
+     desc:'Entrench a hex — it cannot be lost next resolve.'},
+  {id:'WINDUP',      name:'COMBAT STIMS', ic:'🔧', cost:2, target:'you', unlock:15,
+     desc:'Overcharge a squad for the next resolve — then it burns out to 1.'},
+  {id:'SMOKE',       name:'FLAK SCREEN',  ic:'💨', cost:2, target:'sector', unlock:16,
+     desc:'A 3-hex sector blocks Swarm spawns next round.'},
+  {id:'SABOTEUR',    name:'FLAMERS',      ic:'🔥', cost:2, target:'house', unlock:18,
+     desc:'Burn a Swarm hex and plant Ironguard there.'},
+  {id:'SCRAPDRIVE',  name:'FALL BACK',    ic:'♻',  cost:0, target:'you', unlock:18,
+     desc:'Cede one of your hexes for +2 Order Points.'},
+  {id:'BREAKTHROUGH',name:'CHARGE',       ic:'⚡', cost:2, target:'you', unlock:20,
+     desc:'Winning units advance an extra hex (can chain THE PURGE).'}
+];
+var RANKS=[[0,'PRIVATE'],[13,'CORPORAL'],[15,'SERGEANT'],[16,'LIEUTENANT'],[18,'CAPTAIN'],[20,'COMMANDER']];
+
+/* ===================== STATE ===================== */
+var G;
+function freshState(){
+  return {
+    credits:1000, ante:'std',
+    inRound:false, settled:true, busy:false,
+    tiles:[], cp:0, armedCmd:null, usedCmdThisRound:false,
+    flankActive:false, blitzActive:false, dugIn:{}, windUp:{}, smoked:{},
+    eruption:false, eruptRounds:0, eruptPay:0, capCount:0,
+    sideBet:false, sideStaked:0,
+    round:0, prevEff:0
+  };
+}
+
+/* ===================== HEX GEOMETRY ===================== */
+function idx(c,r){ return r*COLS+c; }
+function cr(i){ return {c:i%COLS, r:(i/COLS)|0}; }
+function allIdx(){ var a=[]; for(var i=0;i<NHEX;i++)a.push(i); return a; }
+function neighbors(i){
+  var p=cr(i), c=p.c, r=p.r, out=[];
+  var odd=(c&1)===1;
+  var dirs = odd ? [[0,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0]] : [[0,-1],[1,-1],[1,0],[0,1],[-1,0],[-1,-1]];
+  for(var d=0;d<dirs.length;d++){ var nc=c+dirs[d][0], nr=r+dirs[d][1]; if(nc>=0&&nc<COLS&&nr>=0&&nr<ROWS) out.push(idx(nc,nr)); }
+  return out;
+}
+function diagNeighbors(i){
+  var p=cr(i), c=p.c, r=p.r, out=[];
+  var cand=[[-1,-1],[1,-1],[-1,1],[1,1]];
+  for(var d=0;d<cand.length;d++){ var nc=c+cand[d][0], nr=r+cand[d][1]; if(nc>=0&&nc<COLS&&nr>=0&&nr<ROWS) out.push(idx(nc,nr)); }
+  return out;
+}
+function within2(i){
+  var seen={}, frontier=[i], res=[]; seen[i]=true;
+  for(var depth=0; depth<2; depth++){
+    var next=[];
+    for(var f=0; f<frontier.length; f++){ var nb=neighbors(frontier[f]);
+      for(var n=0;n<nb.length;n++){ if(!seen[nb[n]]){ seen[nb[n]]=true; res.push(nb[n]); next.push(nb[n]); } } }
+    frontier=next;
+  }
+  return res;
+}
+function dist(a,b){ var pa=cr(a),pb=cr(b); return Math.abs(pa.c-pb.c)+Math.abs(pa.r-pb.r); }
+
+/* ===================== RNG ===================== */
+function randInt(a,b){ return a+Math.floor(Math.random()*(b-a+1)); }
+function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i];a[i]=a[j];a[j]=t; } return a; }
+
+/* ===================== BOARD SETUP ===================== */
+function makeBoard(){
+  var tiles=[];
+  for(var i=0;i<NHEX;i++) tiles.push({i:i, owner:'neutral', type:null, str:0, terr:T.NONE});
+  var midSlots=[];
+  for(var c=1;c<COLS-1;c++) for(var r=0;r<ROWS;r++) midSlots.push(idx(c,r));
+  shuffle(midSlots);
+  var roleList=[T.OBJ,T.OBJ,T.HIGH,T.HIGH,T.CHOKE];
+  for(var t=0;t<roleList.length && t<midSlots.length;t++) tiles[midSlots[t]].terr=roleList[t];
+  for(var cc=0;cc<COLS;cc++){
+    for(var rr=0;rr<ROWS;rr++){
+      var ix=idx(cc,rr), tl=tiles[ix];
+      if(cc===0){ tl.owner='you'; tl.type=pick([U.GOLEM,U.GOLEM,U.VANGUARD]).id; tl.str=randInt(1,2); }
+      else if(cc===COLS-1){ tl.owner='house'; tl.type=pick([U.GOLEM,U.GOLEM,U.KNIGHT]).id; tl.str=randInt(1,2); }
+    }
+  }
+  return tiles;
+}
+
+/* ===================== STRENGTH MODEL ===================== */
+function tileStrength(t){ if(!t || t.str<=0) return 0; var s=t.str; if(t.terr===T.HIGH) s+=1; return s; }
+function supportFor(side, i, useFlank){
+  var total=0, nb=neighbors(i);
+  if(useFlank) nb=nb.concat(diagNeighbors(i));
+  for(var n=0;n<nb.length;n++){
+    var t=G.tiles[nb[n]];
+    if(t.owner===side && t.str>0){ var s=tileStrength(t); if(t.type===U.CATAPULT.id) s=Math.max(1,s-1); total+=s; }
+  }
+  var r2=within2(i);
+  for(var k=0;k<r2.length;k++){ var ct=G.tiles[r2[k]];
+    if(ct.owner===side && ct.type===U.CATAPULT.id && ct.str>0 && nb.indexOf(r2[k])===-1) total+=tileStrength(ct); }
+  for(var v=0;v<nb.length;v++){ var vt=G.tiles[nb[v]]; if(vt.owner===side && vt.type===U.VANGUARD.id && vt.str>0) total+=1; }
+  return total;
+}
+
+/* ===================== MULTIPLIER ===================== */
+function multiplierFor(n){
+  if(n<=0) return 0;
+  var A=CFG.MULT_ANCHORS;
+  if(n>=30) return A[A.length-1][1];
+  for(var k=0;k<A.length-1;k++){
+    var x0=A[k][0],y0=A[k][1],x1=A[k+1][0],y1=A[k+1][1];
+    if(n>=x0 && n<=x1){ if(x1===x0) return y1; return y0 + ((n-x0)/(x1-x0))*(y1-y0); }
+  }
+  return 0;
+}
+function effectiveYouCount(){ var n=0; for(var i=0;i<G.tiles.length;i++){ var t=G.tiles[i]; if(t.owner==='you') n+=(t.terr===T.OBJ?2:1); } return n; }
+function rawCount(side){ var n=0; for(var i=0;i<G.tiles.length;i++) if(G.tiles[i].owner===side)n++; return n; }
+
+/* ===================== DOM REFS ===================== */
+var $=function(id){return document.getElementById(id);};
+var boardEl, creditsEl, logEl, fxEl, boardScale=1, boardTotalW=620;
+
+/* ===================== RENDER: BOARD ===================== */
+function buildBoardDOM(){
+  boardEl.innerHTML='';
+  var stepX=HEXW+HGAP, stepY=HEXH+VGAP;
+  boardTotalW=(COLS-1)*stepX + HEXW + 18;
+  var totalH=ROWS*stepY + HEXH/2 + 10;
+  boardEl.style.width=boardTotalW+'px';
+  boardEl.style.height=totalH+'px';
+  boardEl.style.setProperty('--hw',HEXW+'px');
+  boardEl.style.setProperty('--hh',HEXH+'px');
+  for(var i=0;i<NHEX;i++){
+    var p=cr(i);
+    var el=document.createElement('div');
+    el.className='hex neutral'; el.id='hex'+i;
+    el.style.left=(p.c*stepX)+'px';
+    el.style.top=(p.r*stepY + ((p.c&1)? stepY/2 : 0))+'px';
+    el.innerHTML='<div class="face"></div><div class="tband"></div><div class="edge"></div>';
+    el.addEventListener('click', (function(ix){ return safe(function(){ onHexClick(ix); }); })(i));
+    boardEl.appendChild(el);
+  }
+  fitBoard();
+  window.addEventListener('resize', safe(fitBoard));
+}
+function fitBoard(){
+  var wrap=boardEl.parentElement; if(!wrap) return;
+  var avail=(wrap.clientWidth||620)-20;
+  if(avail<=0) avail=Math.max(260,(window.innerWidth||620)-60);
+  // Scale the board to FILL the available width — grow on wide windows, shrink in
+  // narrow iframes. Cap the upscale so hexes stay sensible on very wide screens,
+  // and clamp by viewport height so the board doesn't run off-screen vertically.
+  var MAX_SCALE=1.7;
+  var scaleByW=avail/boardTotalW;
+  var boardNativeH=parseFloat(boardEl.style.height)||470;
+  var availH=Math.max(360,(window.innerHeight||800)*0.82);
+  var scaleByH=availH/boardNativeH;
+  boardScale=Math.min(MAX_SCALE, scaleByW, scaleByH);
+  if(!(boardScale>0)) boardScale=1;
+  boardEl.style.transform='scale('+boardScale+')';
+  boardEl.style.transformOrigin='top left';
+  boardEl.style.position='absolute';
+  boardEl.style.left=Math.max(10,(avail-boardTotalW*boardScale)/2+10)+'px';
+  boardEl.style.top='10px';
+  var h=boardNativeH*boardScale;
+  wrap.style.height=(h+20)+'px';
+  updateFrontLine();
+}
+function updateFrontLine(){
+  var fl=$('frontline'); if(!fl) return;
+  var ySum=0,yN=0,hSum=0,hN=0;
+  for(var i=0;i<NHEX;i++){ var t=G.tiles[i]; var c=cr(i).c;
+    if(t.owner==='you'){ ySum+=c; yN++; } else if(t.owner==='house'){ hSum+=c; hN++; } }
+  if(yN===0 || hN===0){ fl.style.display='none'; return; }
+  var boundary=((ySum/yN)+(hSum/hN))/2 + 0.5;
+  var stepX=HEXW+HGAP;
+  var px=(boundary*stepX - HGAP/2)*boardScale + (parseFloat(boardEl.style.left)||10);
+  fl.style.display='block';
+  fl.style.left=px+'px';
+}
+
+function renderTile(i, flipClass){
+  var t=G.tiles[i], el=$('hex'+i); if(!el) return;
+  var cls='hex '+t.owner;
+  if(t.terr!==T.NONE) cls+=' '+TERR_CLASS[t.terr];
+  if(G.dugIn[i]) cls+=' dugin';
+  if(G.smoked[i]) cls+=' smoked';
+  if(G.windUp[i]) cls+=' stim';
+  el.className=cls;
+  var html='<div class="face"></div>';
+  if(t.terr!==T.NONE) html+='<div class="tband"></div>';
+  if(t.terr!==T.NONE) html+='<div class="terr">'+TERR_IC[t.terr]+'</div>';
+  if(t.type && t.str>0){
+    var u=U[t.type];
+    var icon = t.owner==='house' ? houseIcon(t.type) : (u?u.ic:'❔');
+    html+='<div class="ic">'+icon+'</div>';
+    html+='<div class="str">'+t.str+'</div>';
+  } else if(t.owner==='neutral'){
+    html+='<div class="ic">·</div>';
+  }
+  if(t.terr!==T.NONE) html+='<div class="terrname">'+TERR_NAME[t.terr]+'</div>';
+  html+='<div class="edge"></div>';
+  el.innerHTML=html;
+  if(flipClass){ el.classList.add(flipClass); (function(e,fc){ setTimeout(function(){ e.classList.remove(fc); },660); })(el,flipClass); }
+}
+function renderAll(){ for(var i=0;i<NHEX;i++) renderTile(i); renderHUD(); updateFrontLine(); }
+
+/* ===================== RENDER: HUD ===================== */
+function buildLadder(){
+  var wrap=$('ladder'); wrap.innerHTML='';
+  var marks=[[10,'0×'],[13,'0.6×'],[15,'0.9×'],[17,'1.0× even'],[19,'1.9×'],[22,'2.9× PURGE'],[27,'9×'],[30,'RELIC']];
+  for(var m=0;m<marks.length;m++){
+    var d=document.createElement('div'); d.className='lmark';
+    if(marks[m][0]===17) d.className+=' be';
+    if(marks[m][0]===30) d.className+=' jk';
+    d.style.bottom=((marks[m][0]/30)*100)+'%';
+    d.innerHTML='<div class="ltick"></div><div class="llbl">'+marks[m][1]+'</div>';
+    wrap.appendChild(d);
+  }
+  var marker=document.createElement('div'); marker.id='lmarker'; marker.style.bottom='0%';
+  wrap.appendChild(marker);
+}
+function renderHUD(){
+  creditsEl.textContent=Math.round(G.credits);
+  var you=rawCount('you'), neu=rawCount('neutral'), house=rawCount('house');
+  var eff=effectiveYouCount(), mult=multiplierFor(eff);
+  // multiplier readout
+  var mb=$('multbig'); var ms=$('multstate');
+  if(eff>=30){ mb.textContent='RELIC'; mb.className='jack'; ms.textContent='FULL FRONT'; ms.className='above'; }
+  else { mb.textContent=mult.toFixed(mult<10?1:0)+'x'; mb.className='';
+    if(eff>=ERUPT_THRESHOLD){ ms.textContent='PURGE READY'; ms.className='above'; }
+    else if(mult>=1.0){ ms.textContent='IN PROFIT'; ms.className='above'; }
+    else { ms.textContent='BELOW BREAK-EVEN'; ms.className='below'; } }
+  var mk=$('lmarker'); if(mk) mk.style.bottom=Math.min(100,(eff/30)*100)+'%';
+  // ground bar
+  var segY=$('segYou'), segN=$('segNeu'), segH=$('segHouse');
+  segY.style.flexBasis=(you/NHEX*100)+'%'; segY.textContent=you>0?you:'';
+  segN.style.flexBasis=(neu/NHEX*100)+'%'; segN.textContent=neu>0?neu:'';
+  segH.style.flexBasis=(house/NHEX*100)+'%'; segH.textContent=house>0?house:'';
+  // orders
+  $('cpval').textContent=G.cp;
+  $('ranklbl').textContent=' · '+currentRank();
+  refreshCmdButtons();
+  updateActionButtons();
+}
+function currentRank(){ var held=rawCount('you'), name='PRIVATE'; for(var r=0;r<RANKS.length;r++) if(held>=RANKS[r][0]) name=RANKS[r][1]; return name; }
+
+/* ===================== LOG ===================== */
+function logMsg(msg, gold){
+  logEl.innerHTML=msg;
+  logEl.style.color = gold? 'var(--gold)':'var(--text)';
+  logEl.style.textShadow = gold? '0 0 12px rgba(255,210,77,.5)':'none';
+}
+
+/* ===================== ACTION BUTTONS ===================== */
+function updateActionButtons(){
+  var adv=$('btnAdvance'), cash=$('btnCash');
+  var advlbl=adv.querySelector('span:not(.sub)')||adv;
+  if(G.eruption){
+    adv.firstChild.nodeValue='🎖️ PURGE';
+    $('advsub').textContent='scour a hex';
+    adv.disabled=G.busy || G.eruptRounds<=0;
+    cash.disabled=true; $('cashsub').textContent='—';
+    return;
+  }
+  adv.firstChild.nodeValue= G.inRound? '⚔️ ADVANCE' : '⚔️ ADVANCE';
+  $('advsub').textContent= G.inRound? 'push the line' : ('stake '+ANTES[G.ante].amt);
+  adv.disabled = G.busy || (!G.inRound && G.credits<ANTES[G.ante].amt);
+  var eff=effectiveYouCount(), bank=Math.round(ANTES[G.ante].amt*multiplierFor(eff));
+  cash.disabled = G.busy || !G.inRound || !G.settled;
+  $('cashsub').textContent='bank '+bank;
+}
+
+/* ===================== ORDERS BAR ===================== */
+function buildCmdBar(){
+  var row=$('cmdrow'); row.innerHTML='';
+  for(var c=0;c<CMDS.length;c++){
+    var cmd=CMDS[c];
+    var b=document.createElement('button');
+    b.className='btn-cmd'; b.id='cmd_'+cmd.id;
+    b.innerHTML='<span class="cn">'+cmd.ic+' '+cmd.name+'</span><span class="cd">'+cmd.desc+'</span><span class="cmdcost">'+(cmd.cost===0?'FREE':cmd.cost+'OP')+'</span>';
+    b.addEventListener('click', (function(cm){ return safe(function(){ armCommand(cm); }); })(cmd));
+    row.appendChild(b);
+  }
+  refreshCmdButtons();
+}
+function cmdUnlocked(cmd){ if(!cmd.unlock) return true; return rawCount('you')>=cmd.unlock; }
+function refreshCmdButtons(){
+  for(var c=0;c<CMDS.length;c++){
+    var cmd=CMDS[c], b=$('cmd_'+cmd.id); if(!b) continue;
+    var unlocked=cmdUnlocked(cmd);
+    var usable = G.inRound && G.settled && !G.usedCmdThisRound && !G.busy && G.cp>=cmd.cost && unlocked && !G.eruption;
+    b.disabled=!usable;
+    b.classList.toggle('armed', G.armedCmd===cmd.id);
+    b.classList.toggle('cmd-locked', !unlocked);
+    var costEl=b.querySelector('.cmdcost');
+    if(costEl) costEl.textContent = unlocked? (cmd.cost===0?'FREE':cmd.cost+'OP') : ('🔒'+(cmd.unlock||''));
+  }
+}
+
+/* ===================== ORDER ARMING / TARGETING ===================== */
+function armCommand(cmd){
+  if(G.usedCmdThisRound){ logMsg('Only one Order per round.'); return; }
+  if(G.cp<cmd.cost){ logMsg('Need '+cmd.cost+' Order Points for '+cmd.name+'.'); return; }
+  if(!cmdUnlocked(cmd)){ logMsg(cmd.name+' field-promotes once you hold '+cmd.unlock+' hexes.'); return; }
+  if(G.armedCmd===cmd.id){ G.armedCmd=null; clearTargets(); logMsg('Order stood down.'); refreshCmdButtons(); return; }
+  G.armedCmd=cmd.id;
+  refreshCmdButtons();
+  highlightTargets(cmd);
+  var verb='Click a target hex.';
+  if(cmd.target==='house'||cmd.target==='houseLine') verb='Click a SWARM (violet) hex.';
+  else if(cmd.target==='sector') verb='Click a hex to centre the sector.';
+  else if(cmd.target==='you') verb='Click one of YOUR (amber) hexes.';
+  logMsg('<b>'+cmd.name+'</b>: '+cmd.desc+' '+verb);
+}
+function clearTargets(){
+  for(var i=0;i<NHEX;i++){ var el=$('hex'+i); if(el){ el.classList.remove('tgtgood'); el.classList.remove('tgtbad'); el.classList.remove('sel'); } }
+}
+function highlightTargets(cmd){
+  clearTargets();
+  for(var i=0;i<NHEX;i++){
+    var t=G.tiles[i], good=false, bad=false;
+    if(cmd.target==='you') good=(t.owner==='you' && t.str>0);
+    else if(cmd.target==='house'){ bad=(t.owner==='house' && t.str>0); }
+    else if(cmd.target==='houseLine'){ bad=(t.owner==='house'); }
+    else if(cmd.target==='sector'){ good=true; }
+    var el=$('hex'+i); if(!el) continue;
+    if(good) el.classList.add('tgtgood'); else if(bad) el.classList.add('tgtbad');
+  }
+}
+function onHexClick(i){
+  if(!G.armedCmd) return;
+  var cmd=null; for(var c=0;c<CMDS.length;c++) if(CMDS[c].id===G.armedCmd) cmd=CMDS[c];
+  if(!cmd) return;
+  var t=G.tiles[i];
+  if(cmd.target==='you' && (t.owner!=='you'||t.str<=0)){ logMsg('Choose one of YOUR (amber) hexes.'); return; }
+  if((cmd.target==='house'||cmd.target==='houseLine') && t.owner!=='house'){ logMsg('Choose a SWARM (violet) hex.'); return; }
+  applyCommand(cmd, i);
+}
+function applyCommand(cmd, i){
+  G.cp-=cmd.cost; G.usedCmdThisRound=true; G.armedCmd=null; clearTargets();
+  var t=G.tiles[i];
+  switch(cmd.id){
+    case 'RESERVES':
+      t.str=Math.min(4,t.str+2); renderTile(i,'flipwin'); spawnEmbers($('hex'+i),10,'#ffae3b');
+      logMsg('<b>REINFORCEMENTS</b>: that hex is now strength '+t.str+'.'); break;
+    case 'PINCER':
+      G.flankActive=true; flashSel(i); logMsg('<b>CROSSFIRE</b>: your units count diagonally on the next resolve.'); break;
+    case 'BOMBARDMENT':
+      var cleared=artilleryLine(i); shakeBoard();
+      logMsg('<b>ORBITAL STRIKE</b>: '+cleared+' Swarm hex(es) burned back to bare ash.'); break;
+    case 'LASTSTAND':
+      G.dugIn[i]=true; renderTile(i); spawnEmbers($('hex'+i),8,'#ffd24d');
+      logMsg('<b>DIG IN</b>: hex entrenched — it cannot be lost next resolve.'); break;
+    case 'WINDUP':
+      t.str=Math.min(6,t.str*2); G.windUp[i]=true; renderTile(i,'flipwin'); spawnEmbers($('hex'+i),12,'#ffae3b');
+      logMsg('<b>COMBAT STIMS</b>: squad overcharged to strength '+t.str+' for this resolve — then it burns out to 1.'); break;
+    case 'SMOKE':
+      var sm=smokeSector(i); logMsg('<b>FLAK SCREEN</b>: '+sm+' hexes shrouded — the Swarm cannot spawn there next round.'); break;
+    case 'SABOTEUR':
+      saboteur(i); logMsg('<b>FLAMERS</b>: the Swarm hex burns and Ironguard plant the position.'); break;
+    case 'SCRAPDRIVE':
+      t.owner='neutral'; t.type=null; t.str=0; if(G.dugIn[i])delete G.dugIn[i]; if(G.windUp[i])delete G.windUp[i];
+      G.cp+=2; renderTile(i,'fliplose'); spawnEmbers($('hex'+i),10,'#b65cff');
+      logMsg('<b>FALL BACK</b>: position ceded — <b>+2 Order Points</b> (now '+G.cp+').'); break;
+    case 'BREAKTHROUGH':
+      G.blitzActive=true; flashSel(i); logMsg('<b>CHARGE</b>: your winning units advance an extra hex this resolve.'); break;
+  }
+  renderHUD();
+}
+function flashSel(i){ var e=$('hex'+i); if(e){ e.classList.add('sel'); setTimeout(function(){ e.classList.remove('sel'); },900); } }
+function artilleryLine(anchor){
+  var cleared=0, targets=[anchor];
+  var houseNb=neighbors(anchor).filter(function(n){ return G.tiles[n].owner==='house'; });
+  houseNb.sort(function(a,b){ return cr(b).c-cr(a).c; });
+  targets=targets.concat(houseNb.slice(0,2));
+  for(var k=0;k<targets.length;k++){ var t=G.tiles[targets[k]];
+    if(t.owner==='house'){ t.owner='neutral'; t.type=null; t.str=0; renderTile(targets[k],'fliplose'); spawnEmbers($('hex'+targets[k]),12,'#b65cff'); cleared++; } }
+  if(cleared===0){
+    var allHouse=[]; for(var i=0;i<NHEX;i++) if(G.tiles[i].owner==='house') allHouse.push(i);
+    allHouse.sort(function(a,b){ return dist(anchor,a)-dist(anchor,b); });
+    for(var m=0;m<Math.min(2,allHouse.length);m++){ var tt=G.tiles[allHouse[m]]; tt.owner='neutral'; tt.type=null; tt.str=0; renderTile(allHouse[m],'fliplose'); spawnEmbers($('hex'+allHouse[m]),12,'#b65cff'); cleared++; } }
+  return cleared;
+}
+function smokeSector(anchor){
+  var sec=[anchor].concat(neighbors(anchor).slice(0,2)); var n=0;
+  for(var k=0;k<sec.length;k++){ G.smoked[sec[k]]=true; renderTile(sec[k]); spawnEmbers($('hex'+sec[k]),6,'#b65cff'); n++; }
+  return n;
+}
+function saboteur(i){
+  var t=G.tiles[i]; t.owner='you'; t.type=U.GOLEM.id; t.str=2;
+  if(G.smoked[i]) delete G.smoked[i];
+  renderTile(i,'flipwin'); spawnEmbers($('hex'+i),12,'#ffae3b');
+}
+
+/* ===================== CORE: ADVANCE ===================== */
+function advanceClicked(){ if(G.busy) return; onAdvance(); }
+function onAdvance(){
+  if(G.busy) return;
+  if(G.eruption){ eruptionAssault(); return; }
+  if(!G.inRound){
+    var a=ANTES[G.ante];
+    if(G.credits<a.amt){ logMsg('Not enough credits to stake the '+a.label+' ante.'); return; }
+    G.credits-=a.amt; G.inRound=true; G.prevEff=effectiveYouCount(); flashCredits();
+    logMsg('War staked: <b>'+a.amt+'</b> on the '+a.label+'. The front lights up!');
+    renderHUD();
+  }
+  G.busy=true; G.settled=false; updateActionButtons();
+  G.round++; G.cp+=1; G.usedCmdThisRound=false;
+  deploySalvo();
+  renderAll();
+  // highlight contested before resolving
+  var contested=computeContested();
+  highlightContested(contested);
+  setTimeout(safe(function(){ clearContested(); resolveSweep(); }), 480);
+}
+
+function computeContested(){
+  var c=[];
+  for(var i=0;i<NHEX;i++){
+    var t=G.tiles[i];
+    var yourPush=supportFor('you',i,G.flankActive)+(t.owner==='you'?tileStrength(t):0);
+    var housePush=supportFor('house',i,false)+(t.owner==='house'?tileStrength(t):0);
+    if(t.owner==='you' && housePush>0 && !G.dugIn[i]) c.push(i);
+    else if(t.owner==='house' && yourPush>0) c.push(i);
+    else if(t.owner==='neutral' && (yourPush>0||housePush>0)) c.push(i);
+  }
+  return c;
+}
+function highlightContested(list){ for(var k=0;k<list.length;k++){ var el=$('hex'+list[k]); if(el) el.classList.add('contest'); } }
+function clearContested(){ for(var i=0;i<NHEX;i++){ var el=$('hex'+i); if(el) el.classList.remove('contest'); } }
+
+function deploySalvo(){
+  var youCount=rawCount('you'), a=ANTES[G.ante];
+  var holdFrac=youCount/NHEX;
+  var houseWeight=(CFG.HOUSE_BASE + holdFrac*CFG.HOUSE_RUBBER)*a.houseScale;
+  var houseStrChance=holdFrac*CFG.HOUSE_STR_RUBBER*a.houseStr;
+
+  var neutrals=[]; for(var i=0;i<NHEX;i++) if(G.tiles[i].owner==='neutral') neutrals.push(i);
+  var youFrontier=neutrals.filter(function(n){ return neighbors(n).some(function(x){ return G.tiles[x].owner==='you'; }); });
+  shuffle(youFrontier);
+  var youDeploys=randInt(CFG.YOU_DEPLOY_MIN,CFG.YOU_DEPLOY_MAX);
+  for(var y=0; y<youDeploys && youFrontier.length; y++) placeUnit(youFrontier.pop(),'you',randInt(1,2),'flipwin');
+  var yours=[]; for(var i2=0;i2<NHEX;i2++) if(G.tiles[i2].owner==='you' && G.tiles[i2].str<3) yours.push(i2);
+  shuffle(yours);
+  for(var yb=0; yb<Math.min(CFG.YOU_BOLSTER,yours.length); yb++) G.tiles[yours[yb]].str=Math.min(3,G.tiles[yours[yb]].str+1);
+
+  var houseDeploys=Math.max(1,Math.min(8,Math.round((1.2+youCount*0.18)*houseWeight)));
+  var houseFrontier=[];
+  for(var i3=0;i3<NHEX;i3++) if(G.tiles[i3].owner==='neutral' && !G.smoked[i3] && neighbors(i3).some(function(x){ return G.tiles[x].owner==='house'; })) houseFrontier.push(i3);
+  if(houseFrontier.length===0) for(var i4=0;i4<NHEX;i4++) if(G.tiles[i4].owner==='neutral' && !G.smoked[i4]) houseFrontier.push(i4);
+  shuffle(houseFrontier);
+  for(var h=0; h<houseDeploys && houseFrontier.length; h++){
+    var s=randInt(1,2)+(Math.random()<0.30+holdFrac*0.5?1:0)+(Math.random()<houseStrChance?1:0);
+    placeUnit(houseFrontier.pop(),'house',Math.min(3,s),'fliplose');
+  }
+  if(holdFrac>CFG.HOUSE_BOLSTER_FRAC){
+    var houses=[]; for(var i5=0;i5<NHEX;i5++) if(G.tiles[i5].owner==='house' && G.tiles[i5].str<3) houses.push(i5);
+    shuffle(houses);
+    for(var hb=0; hb<Math.min(CFG.HOUSE_BOLSTER_N,houses.length); hb++) G.tiles[houses[hb]].str=Math.min(3,G.tiles[houses[hb]].str+1);
+  }
+  G.smoked={};
+}
+function placeUnit(i, side, str, fc){
+  var t=G.tiles[i]; t.owner=side; t.str=Math.max(1,Math.min(3,str));
+  if(side==='you'){
+    var roll=Math.random();
+    if(t.terr===T.HIGH) t.type=U.CATAPULT.id;
+    else if(roll<0.18) t.type=U.KNIGHT.id;
+    else if(roll<0.30) t.type=U.CATAPULT.id;
+    else if(roll<0.42) t.type=U.VANGUARD.id;
+    else t.type=U.GOLEM.id;
+  } else {
+    var r2=Math.random();
+    t.type = r2<0.25? U.KNIGHT.id : (r2<0.35? U.CATAPULT.id : U.GOLEM.id);
+  }
+  renderTile(i,fc);
+}
+
+function resolveSweep(){
+  var flips=[], useFlank=G.flankActive, k=CFG.RESOLVE_K, bias=CFG.HOUSE_EDGE_BIAS;
+  for(var i=0;i<NHEX;i++){
+    var t=G.tiles[i];
+    var yourPush=supportFor('you',i,useFlank)+(t.owner==='you'?tileStrength(t):0);
+    var housePush=supportFor('house',i,false)+(t.owner==='house'?tileStrength(t):0);
+    if(t.terr===T.CHOKE){ yourPush*=0.8; housePush*=0.8; }
+    yourPush*=bias;
+    if(yourPush<=0 && housePush<=0) continue;
+    var R,C;
+    if(t.owner==='you'){
+      if(housePush<=0) continue;
+      if(G.dugIn[i]) continue;
+      R=yourPush*CFG.DEFENDER_HOLD; C=housePush;
+      if(Math.random() >= Math.pow(R,k)/(Math.pow(R,k)+Math.pow(C,k))) flips.push({i:i,to:'house',from:'you'});
+    } else if(t.owner==='house'){
+      if(yourPush<=0) continue;
+      R=yourPush; C=housePush;
+      if(Math.random() < Math.pow(R,k)/(Math.pow(R,k)+Math.pow(C,k))) flips.push({i:i,to:'you',from:'house',advance:G.blitzActive});
+    } else {
+      R=Math.max(0.01,yourPush); C=Math.max(0.01,housePush);
+      var win=Math.random()<Math.pow(R,k)/(Math.pow(R,k)+Math.pow(C,k));
+      flips.push({i:i,to:win?'you':'house',from:'neutral',advance:win&&G.blitzActive});
+    }
+  }
+  var capByYou=0, lostByYou=0;
+  for(var f=0;f<flips.length;f++){ if(flips[f].to==='you' && flips[f].from!=='you') capByYou++; if(flips[f].to==='house' && flips[f].from==='you') lostByYou++; }
+  G._capByYou=capByYou; G._lostByYou=lostByYou;
+  applyFlips(flips,0,function(){
+    for(var w in G.windUp){ if(G.windUp.hasOwnProperty(w)){ var ti=+w; if(G.tiles[ti] && G.tiles[ti].owner==='you'){ G.tiles[ti].str=1; renderTile(ti); } } }
+    G.windUp={}; G.flankActive=false; G.blitzActive=false; G.dugIn={};
+    afterResolve();
+  });
+}
+function applyFlips(flips,n,done){
+  if(n>=flips.length){ done(); return; }
+  var f=flips[n], t=G.tiles[f.i];
+  if(f.to==='you'){
+    t.owner='you';
+    var capturedByKnight=false, nb=neighbors(f.i);
+    for(var z=0;z<nb.length;z++){ if(G.tiles[nb[z]].owner==='you' && G.tiles[nb[z]].type===U.KNIGHT.id){ capturedByKnight=true; break; } }
+    if(!t.type || f.from!=='you') t.type = capturedByKnight? U.KNIGHT.id : U.GOLEM.id;
+    t.str=(f.advance||capturedByKnight)?2:1;
+    renderTile(f.i,'flipwin'); spawnEmbers($('hex'+f.i),8,'#ffae3b');
+  } else {
+    t.owner='house'; t.type=U.GOLEM.id; t.str=1;
+    renderTile(f.i,'fliplose'); spawnEmbers($('hex'+f.i),8,'#b65cff');
+  }
+  setTimeout(function(){ applyFlips(flips,n+1,done); },65);
+}
+function afterResolve(){
+  G.busy=false; G.settled=true; renderAll();
+  var you=effectiveYouCount(), houseRaw=rawCount('house'), rawY=rawCount('you');
+  var mult=multiplierFor(you);
+  var cap=G._capByYou||0, lost=G._lostByYou||0;
+  var summary='<span class="win">Captured '+cap+'</span>, <span class="lose">lost '+lost+'</span> — you hold <b>'+rawY+'/'+NHEX+'</b> ('+you+' effective) at <b>'+mult.toFixed(mult<10?1:0)+'x</b>.';
+  if(houseRaw >= Math.ceil(NHEX*CFG.BUST_FRACTION)) { logMsg(summary); return doBust(); }
+  if(you>=ERUPT_THRESHOLD && !G.eruption) { logMsg(summary); return triggerEruption(); }
+  if(mult>=1.0) summary+=' Press your luck or <b>EXTRACT</b>.';
+  else summary+=' Below break-even — fight on or fall back.';
+  logMsg(summary);
+  G.prevEff=you;
+  updateActionButtons();
+}
+
+/* ===================== THE PURGE ===================== */
+function triggerEruption(){
+  G.eruption=true;
+  G.eruptRounds=Math.min(CFG.ERUPT_ROUNDS_CAP, CFG.ERUPT_ROUNDS_BASE + Math.floor(G.cp/2));
+  G.eruptPay=0; G.capCount=0;
+  $('purgehud').classList.add('show');
+  $('purgerounds').textContent=G.eruptRounds;
+  $('purgepay').textContent=0;
+  if(G.sideBet){
+    var win=G.sideStaked*SIDE_PAYOUT; G.credits+=win; flashCredits();
+    G.sideBet=false; $('sidestatus').textContent='SIDE BET WON +'+win+'!';
+    $('btnSide').disabled=false; $('btnSide').textContent='STAKE '+SIDE_STAKE;
+  }
+  bigOverlay('🎖️ THE PURGE 🎖️','','The Swarm\'s synapse SNAPS — the broods stop breeding and the tide recedes. You have <b>'+G.eruptRounds+'</b> free charges. Every hex you scour pays instantly. The last hexes resist hard — clear the whole front for <b>THE RELIC</b>.',function(){
+    massEmbers(60); renderHUD();
+    logMsg('🎖️ <b>THE PURGE</b> begins! '+G.eruptRounds+' charges — ADVANCE to scour hexes for instant credits.', true);
+    updateActionButtons();
+  });
+}
+function eruptionAssault(){
+  if(G.eruptRounds<=0){ endEruption(); return; }
+  G.busy=true; updateActionButtons();
+  G.eruptRounds--; $('purgerounds').textContent=G.eruptRounds;
+  var frontier=[];
+  for(var i=0;i<NHEX;i++) if(G.tiles[i].owner!=='you' && neighbors(i).some(function(x){ return G.tiles[x].owner==='you'; })) frontier.push(i);
+  shuffle(frontier);
+  var held=rawCount('you'), heldFrac=held/NHEX;
+  var resist=Math.max(0.05, 1-Math.max(0,heldFrac-0.55)*CFG.PURGE_RESIST);
+  var capList=[];
+  for(var f=0; f<frontier.length; f++){
+    var i2=frontier[f], t=G.tiles[i2];
+    var yourPush=supportFor('you',i2,true)+1;
+    var housePush=(t.owner==='house'?tileStrength(t):0);
+    var p=Math.min(CFG.PURGE_CAP_MAX,Math.max(CFG.PURGE_CAP_BASE, yourPush/(yourPush+housePush*1.2+1.6)));
+    p*=resist;
+    if(held>=NHEX-6) p*=0.16;
+    if(held>=NHEX-3) p*=0.20;
+    if(held>=NHEX-1) p*=0.30;
+    if(Math.random()<p) capList.push(i2);
+  }
+  if(capList.length===0 && frontier.length) capList.push(frontier[0]);
+  captureSequence(capList,0,function(){
+    renderHUD();
+    if(rawCount('you')>=NHEX) return relicCrown();
+    if(G.eruptRounds<=0) return endEruption();
+    G.busy=false;
+    logMsg('🎖️ Charge complete. <b>'+G.eruptRounds+'</b> left. Purge gains: <b>'+G.eruptPay+'</b>.', true);
+    updateActionButtons();
+  });
+}
+function captureSequence(list,n,done){
+  if(n>=list.length){ done(); return; }
+  var i=list[n], t=G.tiles[i];
+  t.owner='you'; t.type=U.KNIGHT.id; t.str=2;
+  var paidIdx=Math.min(CFG.ERUPT_SCHEDULE.length-1, G.capCount);
+  var anteMult=ANTES[G.ante].amt/50;
+  var pay=Math.round(CFG.ERUPT_SCHEDULE[paidIdx]*(t.terr===T.OBJ?2:1)*(0.7+anteMult*0.6));
+  G.eruptPay+=pay; G.credits+=pay; G.capCount++;
+  $('purgepay').textContent=G.eruptPay; flashCredits();
+  renderTile(i,'flipwin'); spawnEmbers($('hex'+i),12,'#ffd24d'); floatPay($('hex'+i),'+'+pay);
+  setTimeout(function(){ captureSequence(list,n+1,done); },130);
+}
+function endEruption(){
+  G.eruption=false; $('purgehud').classList.remove('show');
+  var total=G.eruptPay;
+  bigOverlay('PURGE SPENT','+'+total,'The Swarm rallies and the line reforms. You banked <b>'+total+'</b> credits from The Purge. The war grinds on — a fresh front forms.',function(){
+    G.capCount=0; G.busy=false; G.settled=true;
+    softResetBoard(); renderAll();
+    logMsg('The Purge is over. Credits banked. New front forming — ADVANCE to keep fighting.', true);
+    updateActionButtons();
+  });
+}
+function relicCrown(){
+  G.eruption=false; $('purgehud').classList.remove('show');
+  var jackMult=multiplierFor(30);
+  var jackBase=Math.round(ANTES[G.ante].amt*jackMult);
+  G.credits+=jackBase; flashCredits();
+  massEmbers(120); floodRock();
+  var total=jackBase+G.eruptPay;
+  bigOverlay('🏆 THE RELIC 🏆','+'+total,'FULL FRONT. 30/30. The Ironguard has scoured the Swarm from the world and recovered a priceless xenos artifact. <b>JACKPOT</b> — '+jackBase+' relic + '+G.eruptPay+' purge gains!',function(){
+    G.capCount=0; G.busy=false; G.settled=true; endWar(true);
+  });
+}
+
+/* ===================== CASH OUT ===================== */
+function onCashOut(){
+  if(G.busy || !G.inRound || !G.settled) return;
+  var eff=effectiveYouCount(), mult=multiplierFor(eff), ante=ANTES[G.ante].amt;
+  var payout=Math.round(ante*mult);
+  if(payout>0){
+    G.credits+=payout; flashCredits();
+    bigOverlay('💰 EXTRACTED','+'+payout,'You held <b>'+rawCount('you')+'</b> hexes ('+eff+' effective) at <b>'+mult.toFixed(mult<10?1:0)+'x</b> on a '+ante+' ante. Banked <b>'+payout+'</b> and pulled the line back intact.',function(){ endWar(false); });
+  } else {
+    bigOverlay('LINE COLLAPSED','0','You held too little ground to bank anything — break-even is 17 effective hexes (~57%). The position is lost.',function(){ endWar(false); });
+  }
+}
+function endWar(jackpot){
+  if(G.sideBet){ G.sideBet=false; $('sidestatus').textContent='Side bet missed (-'+G.sideStaked+').'; $('btnSide').disabled=false; $('btnSide').textContent='STAKE '+SIDE_STAKE; }
+  G.inRound=false; G.settled=true; G.cp=0; G.capCount=0; G.round=0; G.dugIn={}; G.windUp={}; G.smoked={}; G.flankActive=false; G.blitzActive=false; G.armedCmd=null;
+  G.tiles=makeBoard(); renderAll();
+  if(G.credits<ANTES.safe.amt) showBroke();
+  else logMsg('War concluded. Pick an ante and <b>ADVANCE</b> to stake a new front.', jackpot);
+}
+
+/* ===================== OVERRUN / BUST ===================== */
+function doBust(){
+  bigOverlayBust('💀 OVERRUN 💀','','The <span style="color:var(--violet2)">SWARM</span> broke the line and flooded the front ('+rawCount('house')+'/'+NHEX+'). The position is lost — and the ante with it.',function(){
+    if(G.sideBet){ G.sideBet=false; $('sidestatus').textContent='Side bet missed (-'+G.sideStaked+').'; $('btnSide').disabled=false; $('btnSide').textContent='STAKE '+SIDE_STAKE; }
+    G.inRound=false; G.settled=true; G.cp=0; G.capCount=0; G.round=0; G.dugIn={}; G.windUp={}; G.smoked={}; G.flankActive=false; G.blitzActive=false; G.armedCmd=null;
+    G.tiles=makeBoard(); renderAll();
+    if(G.credits<ANTES.safe.amt) showBroke();
+    else logMsg('The line broke. Fall back and re-form — stake a new ante and hold the Swarm again.');
+  });
+}
+
+/* ===================== BROKE / RESET ===================== */
+function showBroke(){
+  bigOverlay('OUT OF CREDITS','','The Ironguard war effort is spent. Hit <b>RESET</b> in the test panel to resupply and hold the line again.',function(){
+    logMsg('Out of credits. Use <b>RESET</b> in the test panel to resupply.');
+  });
+  $('btnReset').classList.add('pulse');
+}
+function softResetBoard(){ G.tiles=makeBoard(); G.dugIn={}; G.windUp={}; G.smoked={}; G.flankActive=false; G.blitzActive=false; }
+
+/* ===================== BETS ===================== */
+function setAnte(b){
+  if(G.inRound){ logMsg('Cannot change ante mid-war. Cash out or finish first.'); return; }
+  if(!ANTES[b]) return;
+  G.ante=b;
+  var opts=document.querySelectorAll('.anteopt');
+  for(var o=0;o<opts.length;o++) opts[o].classList.toggle('on', opts[o].getAttribute('data-bet')===b);
+  logMsg('Ante set: <b>'+ANTES[b].label+'</b> ('+ANTES[b].amt+' credits, '+(b==='safe'?'thin Swarm':(b==='swing'?'brutal Swarm + jackpot reach':'balanced'))+').');
+  updateActionButtons();
+}
+function toggleSide(){
+  if(G.sideBet) return;
+  if(G.eruption){ logMsg('Cannot place a side bet during The Purge.'); return; }
+  if(G.inRound){ logMsg('Place the side bet before staking a war.'); return; }
+  if(G.credits<SIDE_STAKE){ logMsg('Not enough for the side bet.'); return; }
+  G.credits-=SIDE_STAKE; G.sideStaked=SIDE_STAKE; G.sideBet=true; flashCredits();
+  $('sidestatus').textContent='TRIGGER THE PURGE staked: '+SIDE_STAKE+' (pays '+(SIDE_STAKE*SIDE_PAYOUT)+').';
+  $('btnSide').disabled=true; $('btnSide').textContent='STAKED';
+  logMsg('Side bet placed: <b>TRIGGER THE PURGE</b> for '+SIDE_STAKE+'.');
+  renderHUD();
+}
+
+/* ===================== TEST / DEBUG ===================== */
+function testPurge(){
+  if(!G.inRound){
+    if(G.credits<ANTES[G.ante].amt) G.credits+=ANTES[G.ante].amt;
+    G.credits-=ANTES[G.ante].amt; G.inRound=true;
+  }
+  G.eruption=false; G.busy=false; G.settled=true; G.armedCmd=null; clearTargets();
+  G.tiles=makeBoard();
+  var order=shuffle(allIdx()), made=0;
+  for(var k=0;k<order.length;k++){
+    var t=G.tiles[order[k]];
+    if(made<20){ t.owner='you'; t.type=pick([U.GOLEM,U.KNIGHT,U.VANGUARD,U.CATAPULT]).id; t.str=randInt(2,3); made++; }
+    else { t.owner=(Math.random()<0.5?'house':'neutral'); if(t.owner==='house'){ t.type=U.GOLEM.id; t.str=randInt(1,2); } else { t.type=null; t.str=0; } }
+  }
+  G.cp=Math.max(G.cp,3); G.prevEff=effectiveYouCount();
+  renderAll();
+  logMsg('⚡ <b>TEST</b>: front seeded at ~20 hexes. One <b>ADVANCE</b> should tip you into THE PURGE.', true);
+}
+function debugCP(){ G.cp+=3; renderHUD(); logMsg('Debug: +3 Order Points (now '+G.cp+').'); }
+function debugCredits(){ G.credits+=1000; flashCredits(); renderHUD(); logMsg('Debug: +1000 credits.'); }
+function fullReset(){
+  G=freshState(); G.tiles=makeBoard();
+  $('btnReset').classList.remove('pulse');
+  $('btnSide').disabled=false; $('btnSide').textContent='STAKE '+SIDE_STAKE;
+  $('sidestatus').textContent='No side bet active.';
+  $('purgehud').classList.remove('show');
+  setAnte('std'); renderAll();
+  logMsg('Reset complete. 1000 credits. The line holds, the Swarm stirs in the dark.');
+}
+
+/* ===================== FX ===================== */
+function spawnEmbers(anchorEl,count,color){
+  if(!anchorEl) return;
+  var rect=anchorEl.getBoundingClientRect();
+  var cx=rect.left+rect.width/2, cy=rect.top+rect.height/2;
+  for(var n=0;n<count;n++){
+    var e=document.createElement('div'); e.className='ember';
+    if(color) e.style.background='radial-gradient(circle,#fff,'+color+' 60%,transparent)';
+    e.style.left=cx+'px'; e.style.top=cy+'px'; fxEl.appendChild(e);
+    var ang=Math.random()*Math.PI*2, spd=20+Math.random()*60;
+    animEmber(e,Math.cos(ang)*spd, Math.sin(ang)*spd-30);
+  }
+}
+function animEmber(e,dx,dy){
+  var start=performance.now(), dur=500+Math.random()*500;
+  function step(now){
+    var p=(now-start)/dur;
+    if(p>=1){ if(e.parentNode)e.parentNode.removeChild(e); return; }
+    e.style.transform='translate('+(dx*p)+'px,'+(dy*p+60*p*p)+'px)';
+    e.style.opacity=(1-p);
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+function massEmbers(count){
+  for(var n=0;n<count;n++){
+    (function(d){ setTimeout(function(){
+      var e=document.createElement('div'); e.className='ember';
+      e.style.left=(Math.random()*window.innerWidth)+'px';
+      e.style.top=(window.innerHeight*0.2)+'px';
+      e.style.width=(4+Math.random()*8)+'px'; e.style.height=e.style.width;
+      fxEl.appendChild(e); animEmber(e,(Math.random()-0.5)*120, 120+Math.random()*180);
+    }, d); })(n*12);
+  }
+}
+function floatPay(anchorEl,text){
+  if(!anchorEl) return;
+  var rect=anchorEl.getBoundingClientRect();
+  var el=document.createElement('div'); el.textContent=text;
+  el.style.cssText='position:fixed;z-index:60;font-weight:800;color:#ffd24d;font-size:17px;text-shadow:0 0 8px rgba(255,174,59,.8);pointer-events:none;left:'+(rect.left+rect.width/2-10)+'px;top:'+rect.top+'px;transition:transform 1s ease,opacity 1s ease;';
+  fxEl.appendChild(el);
+  requestAnimationFrame(function(){ el.style.transform='translateY(-42px)'; el.style.opacity='0'; });
+  setTimeout(function(){ if(el.parentNode)el.parentNode.removeChild(el); },1000);
+}
+function flashCredits(){ creditsEl.classList.remove('flash'); void creditsEl.offsetWidth; creditsEl.classList.add('flash'); }
+function shakeBoard(){
+  var w=$('boardwrap'); var n=0;
+  var iv=setInterval(function(){ w.style.transform='translate('+(Math.random()*8-4)+'px,'+(Math.random()*8-4)+'px)'; if(++n>8){ clearInterval(iv); w.style.transform=''; } },50);
+}
+function floodRock(){ for(var i=0;i<NHEX;i++){ G.tiles[i].owner='you'; G.tiles[i].type=U.KNIGHT.id; G.tiles[i].str=3; renderTile(i,'flipwin'); } }
+
+/* ===================== OVERLAY ===================== */
+function bigOverlay(title,big,body,onClose){
+  var ov=$('overlay'), card=$('ovcard');
+  card.classList.remove('bust');
+  $('ovh').textContent=title;
+  $('ovbig').textContent=big||''; $('ovbig').style.display=big?'block':'none';
+  $('ovp').innerHTML=body;
+  ov.classList.add('show');
+  $('ovbtn').onclick=safe(function(){ ov.classList.remove('show'); if(onClose)onClose(); });
+}
+function bigOverlayBust(title,big,body,onClose){ bigOverlay(title,big,body,onClose); $('ovcard').classList.add('bust'); }
+
+/* ===================== PANELS ===================== */
+function showRules(){ $('rules').classList.add('show'); }
+function hideRules(){ $('rules').classList.remove('show'); }
+function toggleLegend(){ $('legend').classList.toggle('show'); }
+
+/* ===================== INIT ===================== */
+function init(){
+  boardEl=$('board'); creditsEl=$('credits'); logEl=$('log'); fxEl=$('fx');
+  G=freshState(); G.tiles=makeBoard();
+  buildBoardDOM(); buildCmdBar(); buildLadder(); renderAll();
+
+  $('btnAdvance').addEventListener('click', safe(advanceClicked));
+  $('btnCash').addEventListener('click', safe(onCashOut));
+  $('btnSide').addEventListener('click', safe(toggleSide));
+  $('btnTestPurge').addEventListener('click', safe(testPurge));
+  $('btnCP').addEventListener('click', safe(debugCP));
+  $('btnCredits').addEventListener('click', safe(debugCredits));
+  $('btnReset').addEventListener('click', safe(fullReset));
+  $('btnRules').addEventListener('click', safe(showRules));
+  $('btnLegend').addEventListener('click', safe(toggleLegend));
+  $('rulesClose').addEventListener('click', safe(hideRules));
+  $('rules').addEventListener('click', safe(function(e){ if(e.target===$('rules')) hideRules(); }));
+  var opts=document.querySelectorAll('.anteopt');
+  for(var o=0;o<opts.length;o++)
+    opts[o].addEventListener('click', (function(el){ return safe(function(){ setAnte(el.getAttribute('data-bet')); }); })(opts[o]));
+
+  logMsg('Dawn over the ash plains. Choose your ante, bank an <b>Order Point</b> each round, and <b>ADVANCE</b> to push the Ironguard line into Swarm-held ground. Break-even is ~57% of the board.');
+}
+
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', safe(init));
+else safe(init)();
+
+})();
+</script>
+</body>
+</html>

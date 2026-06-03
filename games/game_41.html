@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dead Drop</title>
+<style>
+  html,body{margin:0;height:100%;}
+  *{box-sizing:border-box;}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;
+    display:flex;flex-direction:column;height:100%;overflow:hidden;}
+  #top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;
+    background:#1e1e2e;border-bottom:2px solid #ff3e6e;flex:0 0 auto;}
+  #title{font-weight:bold;font-size:18px;color:#ff3e6e;letter-spacing:1px;}
+  #credits{font-size:16px;color:#ffcf4d;}
+  #wrap{flex:1 1 auto;display:flex;flex-direction:column;padding:8px;gap:8px;overflow:auto;min-height:0;}
+  #grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:#1e1e2e;
+    padding:8px;border-radius:6px;max-width:560px;margin:0 auto;width:100%;}
+  .cell{aspect-ratio:1;background:#26263a;border-radius:4px;display:flex;align-items:center;
+    justify-content:center;font-size:clamp(14px,4.2vw,26px);position:relative;cursor:default;
+    border:2px solid transparent;transition:transform .12s;}
+  .cell.courier{cursor:pointer;border-color:#3ef0c0;}
+  .cell.frozen{border-color:#ffcf4d;background:#3a3520;box-shadow:0 0 8px #ffcf4d;}
+  .cell .pkg{position:absolute;bottom:1px;right:2px;font-size:10px;background:#14141f;
+    border-radius:3px;padding:0 2px;color:#ffcf4d;}
+  .cell.win{box-shadow:0 0 10px #ffcf4d;}
+  #lockers{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;}
+  .locker{width:64px;height:64px;background:#1e1e2e;border:2px dashed #44445c;border-radius:6px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:22px;}
+  .locker.full{border-style:solid;border-color:#ffcf4d;background:#2a2618;}
+  .locker .lv{font-size:10px;color:#ffcf4d;}
+  #meters{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;align-items:center;}
+  .meter{font-size:12px;}
+  .bar{width:140px;height:12px;background:#26263a;border-radius:6px;overflow:hidden;display:inline-block;
+    vertical-align:middle;margin-left:4px;}
+  .bar>div{height:100%;background:linear-gradient(90deg,#3ef0c0,#ffcf4d);width:0;transition:width .2s;}
+  #grabbar>div{background:linear-gradient(90deg,#ff3e6e,#ffcf4d);}
+  #controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;}
+  button{background:#ff3e6e;color:#fff;border:none;padding:10px 16px;border-radius:6px;font-weight:bold;
+    cursor:pointer;font-family:inherit;font-size:13px;}
+  button.sec{background:#26263a;color:#3ef0c0;border:1px solid #3ef0c0;}
+  button.test{background:#ffcf4d;color:#14141f;}
+  button:disabled{opacity:.4;cursor:not-allowed;}
+  #msg{text-align:center;min-height:20px;color:#3ef0c0;font-size:13px;padding:2px;}
+  #overlay{position:fixed;inset:0;background:rgba(10,10,18,.94);display:none;flex-direction:column;
+    align-items:center;justify-content:center;z-index:10;padding:20px;text-align:center;}
+  #overlay h2{color:#ffcf4d;font-size:28px;margin:6px;}
+  #ovbody{font-size:16px;max-width:480px;}
+  #betrow{display:flex;align-items:center;gap:6px;}
+  .bm{background:#26263a;border:1px solid #44445c;color:#e8e8f0;width:28px;height:28px;border-radius:4px;cursor:pointer;}
+</style>
+</head>
+<body>
+<div id="top">
+  <div id="title">DEAD DROP</div>
+  <div id="credits">CREDITS: <span id="cr">1000</span></div>
+</div>
+<div id="wrap">
+  <div id="grid"></div>
+  <div id="meters">
+    <div class="meter">GRABS: <span id="grabs">0</span><span class="bar" id="grabbar"><div></div></span></div>
+    <div class="meter">SHIPMENT<span class="bar" id="shipbar"><div></div></span></div>
+  </div>
+  <div id="lockers"></div>
+  <div id="controls">
+    <div id="betrow">BET <button class="bm" id="betdn">-</button><span id="bet">10</span><button class="bm" id="betup">+</button></div>
+    <button id="spin">SPIN</button>
+    <button class="sec" id="stash">STASH FROZEN</button>
+    <button class="test" id="test">⚡ TEST FEATURE</button>
+    <button class="sec" id="reset">Reset</button>
+  </div>
+  <div id="msg">Tap a glowing courier to spend a GRAB and freeze it. Fill all 4 lockers to fire The Buy.</div>
+</div>
+<div id="overlay"><h2 id="ovh"></h2><div id="ovbody"></div><br><button id="ovclose">COLLECT</button></div>
+<script>
+(function(){
+  var ROWS=4, COLS=5;
+  var credits=1000, bet=10, grabs=2, maxGrabs=4, grabProg=0;
+  var lockers=[null,null,null,null];
+  var cells=[]; // grid model: each cell null or {type:'sym', e:emoji} just visual; couriers tracked separate
+  var couriers=[]; // {r,c,dir:1/-1,size:1/2/3,frozen:bool}
+  var symEmoji=['💊','💉','🔫','💎','🧪','📦'];
+  var pkgEmoji={1:'📦',2:'🧳',3:'🗄️'};
+  var gridEl=document.getElementById('grid');
+  var cellEls=[];
+  function init(){
+    gridEl.innerHTML='';cellEls=[];
+    for(var r=0;r<ROWS;r++){cellEls[r]=[];for(var c=0;c<COLS;c++){
+      var d=document.createElement('div');d.className='cell';d.dataset.r=r;d.dataset.c=c;
+      d.addEventListener('click',cellClick);gridEl.appendChild(d);cellEls[r][c]=d;
+    }}
+  }
+  function rnd(n){return Math.floor(Math.random()*n);}
+  function setMsg(t){document.getElementById('msg').textContent=t;}
+  function refresh(){
+    document.getElementById('cr').textContent=credits;
+    document.getElementById('bet').textContent=bet;
+    document.getElementById('grabs').textContent=grabs;
+    document.querySelector('#grabbar>div').style.width=(grabProg*100)+'%';
+    var filled=lockers.filter(function(x){return x;}).length;
+    document.querySelector('#shipbar>div').style.width=(filled/4*100)+'%';
+    var le=document.getElementById('lockers');le.innerHTML='';
+    for(var i=0;i<4;i++){var d=document.createElement('div');d.className='locker'+(lockers[i]?' full':'');
+      if(lockers[i]){d.innerHTML=pkgEmoji[lockers[i]]+'<span class="lv">x'+lockers[i]+'</span>';}
+      else d.textContent='🔒';le.appendChild(d);}
+    document.getElementById('reset').style.display=credits<=0?'inline-block':'inline-block';
+    document.getElementById('spin').disabled=credits<bet;
+  }
+  function drawGrid(symbols){
+    for(var r=0;r<ROWS;r++)for(var c=0;c<COLS;c++){
+      var el=cellEls[r][c];el.className='cell';el.innerHTML='';
+      el.textContent=symbols[r][c];
+    }
+    couriers.forEach(function(co){
+      var el=cellEls[co.r][co.c];
+      el.classList.add('courier');if(co.frozen)el.classList.add('frozen');
+      el.textContent='🕴️';
+      var p=document.createElement('span');p.className='pkg';p.textContent=pkgEmoji[co.size]+' x'+co.size;
+      el.appendChild(p);
+    });
+  }
+  function cellClick(e){
+    var r=+this.dataset.r,c=+this.dataset.c;
+    var co=couriers.find(function(x){return x.r===r&&x.c===c;});
+    if(!co)return;
+    if(co.frozen){setMsg('That courier is already frozen. Press STASH to bank it.');return;}
+    if(grabs<=0){setMsg('No GRAB charges! They refill from spins.');return;}
+    grabs--;co.frozen=true;
+    cellEls[r][c].classList.add('frozen');
+    setMsg('Froze a courier carrying a size-'+co.size+' package. STASH it to lock it in.');
+    refresh();
+  }
+  var lastSymbols=null;
+  function genSymbols(){
+    var s=[];for(var r=0;r<ROWS;r++){s[r]=[];for(var c=0;c<COLS;c++)s[r][c]=symEmoji[rnd(symEmoji.length)];}
+    return s;
+  }
+  function payLines(s){
+    // simple: any row with >=3 same in a stretch pays
+    var win=0;
+    for(var r=0;r<ROWS;r++){
+      var run=1;
+      for(var c=1;c<COLS;c++){
+        if(s[r][c]===s[r][c-1])run++;else run=1;
+        if(run>=3){win+=bet*(run-2);cellEls[r][c].classList.add('win');cellEls[r][c-1].classList.add('win');cellEls[r][c-2].classList.add('win');}
+      }
+    }
+    return win;
+  }
+  function spin(){
+    if(credits<bet){setMsg('Not enough credits.');return;}
+    credits-=bet;
+    // advance existing un-frozen couriers
+    var escaped=0;
+    couriers.forEach(function(co){
+      if(co.frozen){co.frozen=false;return;} // freeze lasts one step
+      co.c+=co.dir;
+    });
+    // remove escaped
+    var kept=[];
+    couriers.forEach(function(co){
+      if(co.c<0||co.c>=COLS){escaped++;}else kept.push(co);
+    });
+    couriers=kept;
+    // maybe spawn new couriers (often)
+    if(couriers.length<3 && Math.random()<0.85){
+      var fromLeft=Math.random()<0.5;
+      var size=Math.random()<0.45?1:(Math.random()<0.65?2:3);
+      var co={r:rnd(ROWS),c:fromLeft?0:COLS-1,dir:fromLeft?1:-1,size:size,frozen:false};
+      // avoid duplicate cell
+      if(!couriers.some(function(x){return x.r===co.r&&x.c===co.c;}))couriers.push(co);
+    }
+    var s=genSymbols();lastSymbols=s;
+    drawGrid(s);
+    var win=payLines(s);
+    if(win>0){credits+=win;}
+    // grab regen
+    grabProg+=0.34;
+    while(grabProg>=1 && grabs<maxGrabs){grabProg-=1;grabs++;}
+    if(grabs>=maxGrabs)grabProg=0;
+    var note=win>0?('Line win +'+win+'. '):'';
+    if(escaped>0)note+=escaped+' courier'+(escaped>1?'s':'')+' bolted! ';
+    note+='Couriers on board: '+couriers.length+'.';
+    setMsg(note);
+    refresh();
+  }
+  function stash(){
+    var fz=couriers.filter(function(x){return x.frozen;});
+    if(fz.length===0){setMsg('No frozen courier to stash. GRAB one first.');return;}
+    var open=lockers.indexOf(null);
+    if(open<0){setMsg('All lockers full!');return;}
+    var co=fz[0];
+    lockers[open]=co.size;
+    couriers=couriers.filter(function(x){return x!==co;});
+    cellEls[co.r][co.c].className='cell';cellEls[co.r][co.c].textContent=lastSymbols?lastSymbols[co.r][co.c]:'';
+    setMsg('Stashed a size-'+co.size+' package into locker '+(open+1)+'.');
+    refresh();
+    if(lockers.every(function(x){return x;}))theBuy();
+  }
+  function theBuy(){
+    var pkgs=lockers.slice();
+    var allLarge=pkgs.every(function(x){return x===3;});
+    var sum=pkgs.reduce(function(a,b){return a+b;},0);
+    var blackMarket=allLarge||sum>=10;
+    var total=0;var lines=[];
+    pkgs.forEach(function(p,i){
+      var mult;
+      if(blackMarket){mult=p* (3+rnd(8));}
+      else{mult=p*(1+rnd(4));}
+      var pay=mult*bet;
+      total+=pay;
+      lines.push('Locker '+(i+1)+' ('+pkgEmoji[p]+' x'+p+') → x'+mult+' = '+pay);
+    });
+    if(blackMarket){
+      // jackpot tier chance for all-large
+      if(allLarge){var jp=bet*200;total+=jp;lines.push('💰 BLACK MARKET JACKPOT +'+jp);}
+    }
+    credits+=total;
+    lockers=[null,null,null,null];
+    showOverlay(blackMarket?'⚫ BLACK MARKET BUY':'SHIPMENT SOLD',
+      lines.join('<br>')+'<br><br><b style="color:#ffcf4d">TOTAL +'+total+'</b>');
+    refresh();
+  }
+  function showOverlay(h,b){
+    document.getElementById('ovh').textContent=h;
+    document.getElementById('ovbody').innerHTML=b;
+    document.getElementById('overlay').style.display='flex';
+  }
+  document.getElementById('ovclose').onclick=function(){document.getElementById('overlay').style.display='none';};
+  document.getElementById('spin').onclick=spin;
+  document.getElementById('stash').onclick=stash;
+  document.getElementById('test').onclick=function(){
+    // force an all-large shipment for the jackpot path
+    lockers=[3,3,3,3];refresh();setMsg('TEST: forcing The Buy with an all-large stash...');
+    setTimeout(theBuy,300);
+  };
+  document.getElementById('reset').onclick=function(){
+    credits=1000;grabs=2;grabProg=0;lockers=[null,null,null,null];couriers=[];
+    lastSymbols=genSymbols();drawGrid(lastSymbols);setMsg('Reset. Spin to bring couriers on.');refresh();
+  };
+  document.getElementById('betup').onclick=function(){bet=Math.min(100,bet+10);refresh();};
+  document.getElementById('betdn').onclick=function(){bet=Math.max(10,bet-10);refresh();};
+  init();lastSymbols=genSymbols();drawGrid(lastSymbols);refresh();
+})();
+</script>
+</body>
+</html>

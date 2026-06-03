@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bramble Cascade</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #topbar{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+  #title{font-weight:bold;font-size:18px;color:#3ef0c0;letter-spacing:1px}
+  #credits{font-size:16px;color:#ffcf4d}
+  #main{flex:1;display:flex;flex-direction:column;min-height:0;padding:10px;gap:8px}
+  #banked{text-align:center;font-size:15px;color:#ffcf4d}
+  #trellis{flex:1;display:flex;gap:10px;justify-content:center;align-items:flex-end;min-height:0;padding:6px;background:#181824;border-radius:8px}
+  .vine{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;height:100%;position:relative}
+  .stalk{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;position:relative;border-radius:8px;overflow:hidden;background:#10141a}
+  .fill{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(0deg,#1a4a3a,#3ef0c0);transition:height .12s linear;opacity:.55}
+  .vine.dead .fill{background:linear-gradient(0deg,#3a1a1a,#6a2a2a)!important}
+  .mult{position:relative;z-index:2;font-size:clamp(16px,3.5vmin,26px);font-weight:bold;color:#3ef0c0;text-shadow:0 0 8px #000;margin-bottom:8px;transition:.1s}
+  .vine.dead .mult{color:#666;text-decoration:line-through}
+  .vine.clipped .mult{color:#ffcf4d}
+  .vinelabel{font-size:11px;margin-top:4px;color:#aaa}
+  .rate{font-size:10px;color:#3ef0c0}
+  .vine.bloom .fill{background:linear-gradient(0deg,#7a5a10,#ffcf4d)!important}
+  .vine.bloom .mult{color:#ffcf4d;animation:glow .8s infinite}
+  @keyframes glow{50%{text-shadow:0 0 18px #ffcf4d}}
+  .clipbtn{margin-top:4px;width:100%;background:#262636;color:#e8e8f0;border:1px solid #3ef0c0;border-radius:6px;padding:6px;font-family:inherit;font-size:12px;cursor:pointer}
+  .clipbtn:disabled{opacity:.3;border-color:#444;cursor:default}
+  .vine.shake{animation:shake .3s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  #controls{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
+  button{background:#262636;color:#e8e8f0;border:1px solid #3a3a4e;border-radius:6px;padding:9px 14px;font-family:inherit;font-size:13px;cursor:pointer}
+  button:hover:not(:disabled){background:#33334a}
+  button:disabled{opacity:.35;cursor:default}
+  #startbtn{background:#3ef0c0;color:#0a2a23;font-weight:bold;border:none}
+  #testbtn{background:#ff3e6e;color:#fff;font-weight:bold;border:none}
+  #stake{display:flex;align-items:center;gap:4px;font-size:13px}
+  #stakeval{color:#ffcf4d;min-width:30px;text-align:center}
+  #msg{padding:6px 14px;background:#1e1e2e;border-top:1px solid #2a2a3e;font-size:13px;min-height:30px;text-align:center}
+</style>
+</head>
+<body>
+<div id="topbar">
+  <div id="title">🌿 BRAMBLE CASCADE</div>
+  <div id="credits">CREDITS <span id="creditval">1000</span></div>
+</div>
+<div id="main">
+  <div id="banked">BANKED THIS ROUND: <span id="bankval">0</span></div>
+  <div id="trellis"></div>
+  <div id="controls">
+    <div id="stake"><button id="stakedown">-</button>STAKE/VINE<span id="stakeval">10</span><button id="stakeup">+</button></div>
+    <label style="font-size:12px"><input type="checkbox" id="risky">5-vine (swing)</label>
+    <button id="startbtn">PLANT &amp; CLIMB</button>
+    <button id="testbtn">⚡ TEST FEATURE</button>
+    <button id="resetbtn">Reset</button>
+  </div>
+</div>
+<div id="msg">Plant vines. Each climbs from 1.0x. CLIP one to bank it before its hidden snap-point kills it.</div>
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const trellis=$('trellis');
+  let credits=1000, stake=10, vines=[], running=false, banked=0, tickTimer=null, cleanClips=0, bloomActive=false;
+
+  function setMsg(t){$('msg').textContent=t;}
+  function updCredits(){$('creditval').textContent=Math.floor(credits);$('bankval').textContent=Math.floor(banked);}
+
+  function makeVine(i,isBloom){
+    return {i, mult:1.0, alive:true, clipped:false, dead:false, bloom:!!isBloom,
+            snapped:false, snapMult:0, baseRate: 0.04+Math.random()*0.05,
+            // hidden snap probability per tick rises with mult
+            el:null, fillEl:null, multEl:null, btn:null};
+  }
+
+  function renderVines(){
+    trellis.innerHTML='';
+    vines.forEach(v=>{
+      const d=document.createElement('div');d.className='vine';
+      d.innerHTML=`<div class="mult">${v.mult.toFixed(2)}x</div>
+        <div class="stalk"><div class="fill"></div></div>
+        <div class="rate"></div>
+        <div class="vinelabel">${v.bloom?'BLOOM SHOOT':'Vine '+(v.i+1)}</div>
+        <button class="clipbtn">CLIP</button>`;
+      trellis.appendChild(d);
+      v.el=d;v.fillEl=d.querySelector('.fill');v.multEl=d.querySelector('.mult');
+      v.rateEl=d.querySelector('.rate');v.btn=d.querySelector('.clipbtn');
+      v.btn.onclick=()=>clip(v);
+    });
+    paint();
+  }
+
+  function aliveCount(){return vines.filter(v=>v.alive&&!v.clipped&&!v.dead).length;}
+
+  function rate(v){
+    const others=aliveCount()-1;
+    return v.baseRate*v.mult*(1 + 0.55*Math.max(0,others));
+  }
+
+  function paint(){
+    vines.forEach(v=>{
+      v.multEl.textContent=v.mult.toFixed(2)+'x';
+      const h=Math.min(100, (v.mult-1)/14*100);
+      v.fillEl.style.height=h+'%';
+      v.el.classList.toggle('dead',v.dead);
+      v.el.classList.toggle('clipped',v.clipped);
+      v.el.classList.toggle('bloom',v.bloom);
+      const active=v.alive&&!v.clipped&&!v.dead;
+      v.btn.disabled=!active||!running;
+      if(active)v.rateEl.textContent='+'+rate(v).toFixed(2)+'/tick';
+      else if(v.clipped)v.rateEl.textContent='✔ banked';
+      else if(v.dead)v.rateEl.textContent='✖ snapped';
+    });
+    updCredits();
+  }
+
+  function clip(v){
+    if(!v.alive||v.clipped||v.dead||!running)return;
+    v.clipped=true;v.alive=false;
+    const won=v.mult*stake;
+    credits+=won;banked+=won;
+    if(v.bloom){
+      setMsg('🌼 BLOOM SHOOT clipped at '+v.mult.toFixed(2)+'x! +'+Math.round(won));
+      paint();endRound();return;
+    }
+    cleanClips++;
+    setMsg('Clipped Vine '+(v.i+1)+' at '+v.mult.toFixed(2)+'x → +'+Math.round(won));
+    paint();
+    // bloom trigger: 3 clips before any snap
+    if(cleanClips===3 && vines.every(x=>!x.dead) && !bloomActive){
+      setTimeout(sproutBloom,400);
+      return;
+    }
+    checkRoundEnd();
+  }
+
+  function snap(v){
+    v.dead=true;v.alive=false;v.snapMult=v.mult;
+    v.el.classList.add('shake');
+    setMsg('💀 Vine '+(v.i+1)+' SNAPPED at '+v.mult.toFixed(2)+'x — you would have had '+Math.round(v.mult*stake));
+    paint();
+    checkRoundEnd();
+  }
+
+  function sproutBloom(){
+    bloomActive=true;
+    // bonus vine climbs at combined rate of banked vines
+    const combined=vines.filter(v=>v.clipped).reduce((a,v)=>a+v.baseRate,0)*4;
+    const b=makeVine(99,true);
+    b.baseRate=Math.max(0.18,combined);
+    b.bloomSnapUsed=false;
+    vines=[b]; // single ride
+    bloomVine=b;
+    renderVines();
+    setMsg('✨ Three clean clips! A golden BLOOM SHOOT sprouts — one big ride, snaps only once. Clip to cash it!');
+  }
+  let bloomVine=null;
+
+  function tick(){
+    if(!running)return;
+    let anyAlive=false;
+    vines.forEach(v=>{
+      if(!v.alive||v.clipped||v.dead)return;
+      anyAlive=true;
+      v.mult+=rate(v);
+      // snap roll: probability rises with multiplier
+      let snapChance;
+      if(v.bloom){ snapChance = v.bloomSnapUsed?0:0.035 + (v.mult-1)*0.012; }
+      else { snapChance = 0.03 + (v.mult-1)*0.018; }
+      if(Math.random()<snapChance){
+        if(v.bloom){v.bloomSnapUsed=true;snap(v);}
+        else snap(v);
+      }
+    });
+    paint();
+    if(!anyAlive){checkRoundEnd();}
+  }
+
+  function checkRoundEnd(){
+    const remaining=vines.filter(v=>v.alive&&!v.clipped&&!v.dead);
+    if(remaining.length===0){
+      if(bloomActive){endRound();return;}
+      endRound();
+    }
+  }
+
+  function endRound(){
+    running=false;
+    if(tickTimer){clearInterval(tickTimer);tickTimer=null;}
+    paint();
+    setMsg(prev=> ''); // noop
+    setMsg('Round over. Banked '+Math.round(banked)+' credits. Plant again!');
+    $('startbtn').disabled=false;$('testbtn').disabled=false;
+    $('startbtn').textContent='PLANT & CLIMB';
+    if(credits<stake){setMsg('Out of credits — press Reset.');}
+  }
+
+  function startRound(testBloom){
+    if(running)return;
+    const n = $('risky').checked?5:3;
+    const cost=stake*n;
+    if(credits<cost){setMsg('Need '+cost+' to stake '+n+' vines.');return;}
+    credits-=cost;
+    banked=0;cleanClips=0;bloomActive=false;bloomVine=null;
+    vines=[];for(let i=0;i<n;i++)vines.push(makeVine(i,false));
+    renderVines();
+    running=true;
+    $('startbtn').disabled=true;$('testbtn').disabled=true;
+    setMsg('Climbing! '+n+' vines staked '+stake+' each. Clip the laggards, ride the leaders.');
+    if(tickTimer)clearInterval(tickTimer);
+    tickTimer=setInterval(tick,520);
+    if(testBloom){
+      // fast-forward: instantly clip 3 clean then sprout bloom
+      setTimeout(()=>{ if(!running)return;
+        // force-clip 3 vines cleanly
+        let c=0;for(const v of vines){if(c>=3)break;if(v.alive&&!v.dead){v.mult=1.0+Math.random()*2;clip(v);c++;}}
+      },300);
+    }
+  }
+
+  $('startbtn').onclick=()=>startRound(false);
+  $('testbtn').onclick=()=>{ if(running){ // sprout bloom mid-round if possible
+        if(!bloomActive){cleanClips=3;vines.forEach(v=>{if(v.dead)v.dead=false;});sproutBloom();}
+      } else startRound(true);};
+  $('stakeup').onclick=()=>{stake=Math.min(100,stake+10);$('stakeval').textContent=stake;};
+  $('stakedown').onclick=()=>{stake=Math.max(10,stake-10);$('stakeval').textContent=stake;};
+  $('resetbtn').onclick=()=>{credits=1000;banked=0;running=false;if(tickTimer)clearInterval(tickTimer);vines=[];trellis.innerHTML='';updCredits();$('startbtn').disabled=false;$('testbtn').disabled=false;setMsg('Credits restored. Plant vines to climb.');};
+
+  updCredits();
+})();
+</script>
+</body>
+</html>

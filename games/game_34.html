@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Siege Ledger</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #topbar{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+  #title{font-weight:bold;font-size:18px;color:#ffcf4d;letter-spacing:1px}
+  #credits{font-size:16px;color:#ffcf4d}
+  #main{flex:1;display:flex;min-height:0;padding:8px;gap:10px;justify-content:center}
+  #gridwrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
+  #grid{display:grid;gap:4px;background:#101018;padding:6px;border-radius:8px;max-height:100%;max-width:100%}
+  .cell{background:#22222e;border-radius:6px;display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:clamp(12px,3.5vmin,26px);position:relative;transition:.15s;user-select:none;aspect-ratio:1}
+  .cell.empty{background:#181820;box-shadow:inset 0 0 6px #000}
+  .cell.ingot{background:linear-gradient(135deg,#3a2f10,#5a4515);cursor:pointer}
+  .cell.sealed{background:linear-gradient(135deg,#1a4a3a,#2a7a5a);box-shadow:0 0 12px #3ef0c0;cursor:default}
+  .ingotval{font-size:11px;color:#ffcf4d;font-weight:bold}
+  .cell.raider{outline:2px solid #ff3e6e}
+  .raidericon{position:absolute;top:1px;right:2px;font-size:13px;filter:drop-shadow(0 0 3px #ff3e6e)}
+  .cell.selectable{outline:2px dashed #3ef0c0;cursor:pointer}
+  .cell.crack{animation:crack .4s}
+  @keyframes crack{0%,100%{transform:scale(1)}50%{transform:scale(.85);background:#5a1a1a}}
+  .cell.landing{animation:land .4s}
+  @keyframes land{0%{transform:scale(0)}70%{transform:scale(1.2)}100%{transform:scale(1)}}
+  #side{width:140px;display:flex;flex-direction:column;gap:6px;font-size:12px}
+  .infobox{background:#1e1e2e;border-radius:6px;padding:8px;text-align:center}
+  .bank{color:#ffcf4d;font-size:18px}
+  .stolen{color:#ff3e6e;font-size:18px}
+  .seal{color:#3ef0c0;font-size:18px}
+  #controls{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:6px}
+  button{background:#262636;color:#e8e8f0;border:1px solid #3a3a4e;border-radius:6px;padding:8px 12px;font-family:inherit;font-size:13px;cursor:pointer}
+  button:hover:not(:disabled){background:#33334a}
+  button:disabled{opacity:.35;cursor:default}
+  #spinbtn{background:#ff3e6e;color:#fff;font-weight:bold;border:none}
+  #grabbtn{background:#ffcf4d;color:#2a2010;font-weight:bold;border:none}
+  #sealbtn{background:#3ef0c0;color:#0a2a23;font-weight:bold;border:none}
+  #testbtn{background:#ff3e6e;color:#fff;font-weight:bold;border:none}
+  #msg{padding:6px 14px;background:#1e1e2e;border-top:1px solid #2a2a3e;font-size:13px;min-height:30px;text-align:center}
+  #bet{display:flex;align-items:center;gap:4px;font-size:13px}
+  #betval{color:#ffcf4d;min-width:28px;text-align:center}
+</style>
+</head>
+<body>
+<div id="topbar">
+  <div id="title">🔒 SIEGE LEDGER</div>
+  <div id="credits">CREDITS <span id="creditval">1000</span></div>
+</div>
+<div id="main">
+  <div id="gridwrap"><div id="grid"></div></div>
+  <div id="side">
+    <div class="infobox">BANK<br><span class="bank" id="bankval">0</span></div>
+    <div class="infobox">STOLEN<br><span class="stolen" id="stolenval">0</span></div>
+    <div class="infobox">SEAL CHARGES<br><span class="seal" id="sealval">0</span></div>
+    <div class="infobox">TURNS LEFT<br><span id="turnval" style="font-size:18px">-</span></div>
+    <div class="infobox" style="font-size:11px;color:#aaa">GRAB = re-roll empties (fast, crackable). SEAL = lock one ingot raider-proof.</div>
+  </div>
+</div>
+<div id="controls">
+  <div id="bet"><button id="betdown">-</button>BET<span id="betval">10</span><button id="betup">+</button></div>
+  <button id="spinbtn">SPIN</button>
+  <button id="grabbtn" disabled>GRAB</button>
+  <button id="sealbtn" disabled>SEAL</button>
+  <button id="testbtn">⚡ TEST FEATURE</button>
+  <button id="resetbtn">Reset</button>
+</div>
+<div id="msg">Base game: spin to land ingots & vault-keys. 3 keys → SIEGE bonus.</div>
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const gridEl=$('grid');
+  let credits=1000, bet=10, sealCharges=0, keys=0;
+  let mode='base'; // base | siege | sealing
+  let G=4, W=5; // base 5x4 -> siege 5x5
+  let cells=[], board=[]; // board cell: null | {ingot,val,sealed}; raiders separate set
+  let raiders=new Set(); // indices with a raider
+  let bank=0, stolen=0, turns=0, busy=false, spawnRate=1;
+
+  function setMsg(t){$('msg').textContent=t;}
+  function upd(){$('creditval').textContent=Math.floor(credits);$('bankval').textContent=Math.floor(bank);$('stolenval').textContent=Math.floor(stolen);$('sealval').textContent=sealCharges;$('turnval').textContent=mode==='base'?'-':turns;}
+  function idx(r,c){return r*W+c;}
+
+  function buildDom(rows,cols){
+    G=rows;W=cols;
+    gridEl.style.gridTemplateColumns='repeat('+cols+',1fr)';
+    gridEl.style.gridTemplateRows='repeat('+rows+',1fr)';
+    gridEl.style.aspectRatio=cols+'/'+rows;
+    gridEl.innerHTML='';cells=[];
+    for(let i=0;i<rows*cols;i++){const d=document.createElement('div');d.className='cell';d.dataset.i=i;d.onclick=()=>onCell(i);gridEl.appendChild(d);cells.push(d);}
+    board=new Array(rows*cols).fill(null);
+  }
+
+  function render(){
+    for(let i=0;i<board.length;i++){
+      const cell=cells[i], b=board[i];
+      cell.className='cell';cell.innerHTML='';
+      if(!b){cell.classList.add('empty');}
+      else{
+        cell.classList.add('ingot');
+        if(b.sealed)cell.classList.add('sealed');
+        cell.innerHTML='<div>'+(b.sealed?'🔒':'🪙')+'</div><div class="ingotval">'+b.val+'</div>';
+      }
+      if(raiders.has(i)){cell.classList.add('raider');const r=document.createElement('div');r.className='raidericon';r.textContent='👾';cell.appendChild(r);}
+    }
+    upd();
+  }
+
+  function onCell(i){
+    if(mode!=='sealing')return;
+    const b=board[i];
+    if(b && !b.sealed){
+      b.sealed=true;sealCharges--;
+      cells[i].classList.add('landing');
+      mode='siege';
+      clearSelectable();
+      setMsg('Ingot sealed — raider-proof! Raiders move...');
+      $('grabbtn').disabled=false;$('sealbtn').disabled=(sealCharges<=0);
+      setTimeout(raiderPhase,400);
+    }
+  }
+  function clearSelectable(){cells.forEach(c=>c.classList.remove('selectable'));}
+
+  // ---------- BASE GAME ----------
+  function baseSpin(){
+    if(busy)return;
+    if(credits<bet){outCheck();return;}
+    credits-=bet;busy=true;
+    buildDom(4,5);raiders.clear();
+    // fill with random base outcome
+    let lineWin=0, gotKeys=0, gotRivet=0;
+    for(let i=0;i<20;i++){
+      const r=Math.random();
+      if(r<0.14){board[i]={ingot:true,val:(Math.floor(Math.random()*9)+1)*bet,sealed:false};}
+      else if(r<0.20){board[i]={key:true};}
+      else if(r<0.27){board[i]={rivet:true};}
+      else board[i]=null;
+    }
+    // render base symbols specially
+    for(let i=0;i<20;i++){const b=board[i];const cell=cells[i];cell.className='cell';
+      if(!b){cell.classList.add('empty');}
+      else if(b.ingot){cell.classList.add('ingot');cell.innerHTML='<div>🪙</div><div class="ingotval">'+b.val+'</div>';lineWin+=0;}
+      else if(b.key){cell.innerHTML='🗝';cell.style.color='#ffcf4d';gotKeys++;}
+      else if(b.rivet){cell.innerHTML='🔩';cell.style.color='#3ef0c0';gotRivet++;}
+    }
+    keys+=gotKeys;sealCharges+=gotRivet;
+    // small line pay for ingots
+    let ingotPay=board.filter(b=>b&&b.ingot).reduce((a,b)=>a+Math.round(b.val*0.15),0);
+    credits+=ingotPay;
+    upd();
+    let m='Spin: '+gotKeys+' key(s), '+gotRivet+' rivet(s)'+(ingotPay?', line pay +'+ingotPay:'')+'. Keys '+keys+'/3.';
+    if(gotKeys)m+=' 🗝';
+    setMsg(m);
+    setTimeout(()=>{
+      busy=false;
+      if(keys>=3){keys=0;startSiege([]);}
+      else if(credits<bet)outCheck();
+    },600);
+  }
+
+  // ---------- SIEGE BONUS ----------
+  function startSiege(seedIngots){
+    mode='siege';busy=false;
+    buildDom(5,5);raiders.clear();
+    bank=0;stolen=0;turns=8;spawnRate=1;
+    if(sealCharges<3)sealCharges=3; // ensure some charges to play with
+    // seed triggering ingots
+    const seeds = seedIngots.length?seedIngots:[6,8,12];
+    seeds.forEach(i=>{board[i]={ingot:true,val:(Math.floor(Math.random()*9)+2)*bet,sealed:false};bank+=board[i].val;});
+    // a couple of raiders on empties
+    spawnRaiders(2);
+    render();
+    setMsg('💰 SIEGE! '+seeds.length+' ingots locked into the vault ('+Math.floor(bank)+' banked). Defend them! GRAB or SEAL each turn.');
+    $('spinbtn').disabled=true;
+    $('grabbtn').disabled=false;$('sealbtn').disabled=(sealCharges<=0);
+  }
+
+  function spawnRaiders(n){
+    const empties=[];for(let i=0;i<board.length;i++)if(!board[i]&&!raiders.has(i))empties.push(i);
+    for(let k=0;k<n&&empties.length;k++){
+      const j=Math.floor(Math.random()*empties.length);
+      raiders.add(empties[j]);empties.splice(j,1);
+    }
+  }
+
+  function neighbors(i){const r=Math.floor(i/W),c=i%W;const out=[];
+    if(r>0)out.push(i-W);if(r<G-1)out.push(i+W);if(c>0)out.push(i-1);if(c<W-1)out.push(i+1);return out;}
+
+  function grab(){
+    if(mode!=='siege'||busy)return;
+    busy=true;
+    // re-roll empty cells; ingots land
+    let landed=0;
+    for(let i=0;i<board.length;i++){
+      if(!board[i]&&!raiders.has(i)&&Math.random()<0.35){
+        board[i]={ingot:true,val:(Math.floor(Math.random()*9)+2)*bet,sealed:false};
+        bank+=board[i].val;landed++;cells[i].classList.add('landing');
+      }
+    }
+    render();
+    setMsg('GRAB: '+landed+' new ingot(s) locked (+value to BANK). Raiders strike...');
+    setTimeout(raiderPhase,450);
+  }
+
+  function startSeal(){
+    if(mode!=='siege'||busy||sealCharges<=0)return;
+    const targets=board.map((b,i)=>b&&!b.sealed?i:-1).filter(i=>i>=0);
+    if(targets.length===0){setMsg('No unsealed ingots to seal. GRAB instead.');return;}
+    mode='sealing';
+    clearSelectable();
+    targets.forEach(i=>cells[i].classList.add('selectable'));
+    setMsg('Click an ingot to SEAL it permanently (1 charge). It becomes raider-proof.');
+    $('grabbtn').disabled=true;$('sealbtn').disabled=true;
+  }
+
+  function raiderPhase(){
+    // each raider moves to an adjacent crackable ingot and cracks it
+    const newRaiders=new Set();
+    const toCrack=[];
+    raiders.forEach(ri=>{
+      const targets=neighbors(ri).filter(n=>board[n]&&board[n].ingot&&!board[n].sealed);
+      if(targets.length){
+        const t=targets[Math.floor(Math.random()*targets.length)];
+        toCrack.push({from:ri,to:t});
+      } else {
+        // raider lingers / shifts to a random empty neighbor
+        const empt=neighbors(ri).filter(n=>!board[n]&&!raiders.has(n));
+        newRaiders.add(empt.length?empt[Math.floor(Math.random()*empt.length)]:ri);
+      }
+    });
+    let crackedVal=0;
+    toCrack.forEach(({from,to})=>{
+      crackedVal+=board[to].val;stolen+=board[to].val;bank-=board[to].val;
+      cells[to].classList.add('crack');
+      board[to]=null;
+      newRaiders.add(to); // raider takes the cracked cell
+    });
+    raiders=newRaiders;
+    // escalate spawns
+    turns--;
+    spawnRate=Math.min(4,1+Math.floor((8-turns)/2));
+    setTimeout(()=>{
+      spawnRaiders(spawnRate);
+      render();
+      let m='Raiders cracked '+Math.round(crackedVal)+' into STOLEN. '+spawnRate+' new raider(s) spawn.';
+      setMsg(m);
+      busy=false;
+      checkVaultSecured();
+      if(mode==='siege'){
+        if(turns<=0){endSiege(false);return;}
+        $('grabbtn').disabled=false;$('sealbtn').disabled=(sealCharges<=0);
+      }
+    },450);
+  }
+
+  function checkVaultSecured(){
+    const filled=board.filter(b=>b&&b.ingot);
+    if(filled.length>0 && filled.every(b=>b.sealed)){
+      endSiege(true);return true;
+    }
+    return false;
+  }
+
+  function endSiege(secured){
+    busy=false;
+    $('grabbtn').disabled=true;$('sealbtn').disabled=true;$('spinbtn').disabled=false;
+    let payout=bank;
+    if(secured){
+      payout+=stolen; // recover stolen
+      const mult=3;
+      const jackpot=(bet>=100)?bet*100:0;
+      payout=payout*mult+jackpot;
+      credits+=payout;
+      mode='base';
+      setMsg('🏆 VAULT SECURED! Recovered '+Math.floor(stolen)+' stolen + top x'+mult+(jackpot?' + THIEF\'S-END JACKPOT '+jackpot:'')+' → +'+Math.floor(payout)+'! The house has been robbed of the robbers.');
+    } else {
+      credits+=payout;
+      mode='base';
+      setMsg('Turns up. Banked all surviving ingots → +'+Math.floor(payout)+' ('+Math.floor(stolen)+' was stolen).');
+    }
+    upd();
+    if(credits<bet)outCheck();
+  }
+
+  function outCheck(){if(credits<bet&&mode==='base'){setMsg('Out of credits — press Reset.');$('spinbtn').disabled=true;}}
+
+  // controls
+  $('spinbtn').onclick=baseSpin;
+  $('grabbtn').onclick=grab;
+  $('sealbtn').onclick=startSeal;
+  $('betup').onclick=()=>{bet=Math.min(100,bet+10);$('betval').textContent=bet;};
+  $('betdown').onclick=()=>{bet=Math.max(10,bet-10);$('betval').textContent=bet;};
+  $('resetbtn').onclick=()=>{credits=1000;keys=0;sealCharges=0;mode='base';bank=0;stolen=0;busy=false;buildDom(4,5);render();$('spinbtn').disabled=false;$('grabbtn').disabled=true;$('sealbtn').disabled=true;setMsg('Credits restored. SPIN to play base game.');};
+  $('testbtn').onclick=()=>{
+    if(busy&&mode!=='base')return;
+    if(credits>=bet)credits-=bet;
+    sealCharges=4;keys=0;
+    startSiege([6,7,8,11,13]);
+  };
+
+  buildDom(4,5);render();
+})();
+</script>
+</body>
+</html>

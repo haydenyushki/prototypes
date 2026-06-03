@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Bonfire</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden;transition:background .4s}
+body.backdraft{background:#2a0d12}
+#top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+#top h1{margin:0;font-size:18px;color:#ff3e6e;letter-spacing:1px}
+#cred{font-size:16px;color:#ffcf4d}
+#main{flex:1;display:flex;flex-direction:column;align-items:center;padding:10px;min-height:0;overflow:auto}
+#fire{font-size:64px;line-height:1;transition:transform .15s}
+#fire.flare{transform:scale(1.25)}
+#stats{display:flex;gap:20px;margin:6px 0;font-size:14px}
+#collapse{color:#ff3e6e;font-weight:bold;font-size:20px}
+#pot{color:#ffcf4d;font-weight:bold;font-size:20px}
+#heightbar{width:60px;height:120px;background:#1e1e2e;border:2px solid #2a2a3e;border-radius:6px;position:relative;overflow:hidden}
+#heightfill{position:absolute;bottom:0;width:100%;background:linear-gradient(0deg,#ff3e6e,#ffcf4d);transition:height .3s}
+#seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;width:100%;max-width:560px;margin:8px 0}
+.seat{background:#1e1e2e;border:2px solid #2a2a3e;border-radius:8px;padding:6px;font-size:12px}
+.seat.active{border-color:#ffcf4d;box-shadow:0 0 12px #ffcf4d55}
+.seat .nm{font-weight:bold;font-size:13px}
+#actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+button{background:#2a2a3e;color:#e8e8f0;border:1px solid #444;border-radius:6px;padding:9px 11px;cursor:pointer;font-family:inherit;font-size:13px}
+button:hover{border-color:#ff3e6e}
+button:disabled{opacity:.35;cursor:default}
+.throw{background:#ff3e6e;color:#14141f;font-weight:bold;border:none}
+.kindle{background:#3ef0c0;color:#14141f;font-weight:bold;border:none}
+.test{background:#ffcf4d;color:#14141f;font-weight:bold;border:none}
+#msg{padding:6px 10px;background:#1a1a28;border-radius:5px;margin-top:10px;font-size:13px;min-height:20px;width:100%;max-width:560px;text-align:center}
+.bigflash{font-size:22px;color:#ffcf4d;font-weight:bold}
+</style>
+</head>
+<body>
+<div id="top"><h1>THE BONFIRE</h1><div id="cred">CREDITS: <span id="credv">1000</span></div></div>
+<div id="main">
+  <div style="display:flex;align-items:center;gap:16px">
+    <div id="heightbar"><div id="heightfill" style="height:10%"></div></div>
+    <div id="fire">🔥</div>
+  </div>
+  <div id="stats">
+    <div>COLLAPSE <span id="collapse">0%</span></div>
+    <div>POT <span id="pot">0</span></div>
+  </div>
+  <div id="seats"></div>
+  <div id="actions">
+    <button id="light" class="throw">LIGHT FIRE (ante 30)</button>
+    <button id="throwS" disabled>THROW small (15)</button>
+    <button id="throwB" disabled>THROW big (40)</button>
+    <button id="pass" disabled>PASS (fee 8)</button>
+    <button id="kindle" class="kindle" disabled>KINDLE-STEAL (damp 25)</button>
+    <button id="test" class="test">⚡ TEST FEATURE</button>
+    <button id="reset">Reset</button>
+  </div>
+  <div id="msg">You are seat YOU (orange). Feed the fire; be the LAST to throw before it collapses to win the whole pot. Passing costs a cold fee.</div>
+</div>
+<script>
+(function(){
+var SEATS=[{n:"YOU",c:"#ffcf4d",bot:false},{n:"GRIT",c:"#ff3e6e",bot:true},{n:"ASH",c:"#3ef0c0",bot:true},{n:"COAL",c:"#9d6bff",bot:true}];
+var NP=4, ANTE=30;
+var credits=1000;
+var pot=0, collapse=0, cur=0, lastThrower=-1, running=false, backdraft=false, usedKindle=[], logsBy=[], threwThis=[], passStreak=0;
+var credvEl=document.getElementById('credv');
+var seatsEl=document.getElementById('seats');
+var msgEl=document.getElementById('msg');
+function setMsg(t,big){msgEl.innerHTML=big?'<span class="bigflash">'+t+'</span>':t;}
+function setCred(){credvEl.textContent=Math.round(credits);}
+function buildSeats(){
+  seatsEl.innerHTML='';
+  for(var p=0;p<NP;p++){
+    var d=document.createElement('div');d.className='seat';d.dataset.p=p;
+    d.innerHTML='<div class="nm" style="color:'+SEATS[p].c+'">'+SEATS[p].n+'</div><div class="lg">logs: 0</div>';
+    seatsEl.appendChild(d);
+  }
+}
+function render(){
+  document.getElementById('collapse').textContent=Math.round(collapse*100)+'%';
+  document.getElementById('pot').textContent=Math.round(pot);
+  document.getElementById('heightfill').style.height=Math.min(100,10+collapse*90)+'%';
+  for(var p=0;p<NP;p++){
+    var el=seatsEl.children[p];
+    el.classList.toggle('active',cur===p&&running);
+    el.querySelector('.lg').textContent='logs: '+(logsBy[p]||0);
+  }
+  document.body.classList.toggle('backdraft',backdraft);
+}
+function lightFire(){
+  if(running)return;
+  if(credits<ANTE){setMsg("Not enough credits. Reset.");return;}
+  credits-=ANTE;setCred();
+  pot=ANTE*NP*0.5; // seed pot (your ante + bots'); simplified
+  pot=ANTE; // your contribution shown
+  pot+= ANTE*(NP-1)*0.5;
+  collapse=0.08;cur=0;lastThrower=-1;running=true;backdraft=false;
+  usedKindle=[false,false,false,false];logsBy=[0,0,0,0];threwThis=[false,false,false,false];passStreak=0;
+  document.getElementById('light').disabled=true;
+  document.body.classList.remove('backdraft');
+  setMsg("Fire lit! Pot seeded. Your turn — THROW to claim last-thrower, or PASS.");
+  render();turn();
+}
+function turn(){
+  render();
+  if(!running)return;
+  if(backdraft){setMsg("🔥 BACKDRAFT! PASS disabled — feed it!",false);}
+  if(SEATS[cur].bot){
+    disableHuman();
+    setTimeout(botTurn,800);
+  }else{
+    enableHuman();
+    if(!backdraft)setMsg("Your turn. COLLAPSE "+Math.round(collapse*100)+"%. THROW (be last!) or PASS (fee).");
+    else setMsg("🔥 BACKDRAFT — you MUST throw! COLLAPSE "+Math.round(collapse*100)+"% (next collapse pays ×3).");
+  }
+}
+function enableHuman(){
+  document.getElementById('throwS').disabled=false;
+  document.getElementById('throwB').disabled=false;
+  document.getElementById('pass').disabled=backdraft;
+  document.getElementById('kindle').disabled=usedKindle[0]||backdraft;
+}
+function disableHuman(){
+  ['throwS','throwB','pass','kindle'].forEach(function(id){document.getElementById(id).disabled=true;});
+}
+function flare(){var f=document.getElementById('fire');f.classList.add('flare');setTimeout(function(){f.classList.remove('flare');},150);}
+function throwLog(p,size,damp){
+  // size: stake; damp: doesn't raise collapse
+  if(p===0)credits-=size;
+  setCred();
+  pot+=size;
+  logsBy[p]=(logsBy[p]||0)+1;threwThis[p]=true;lastThrower=p;passStreak=0;
+  if(!damp){
+    collapse=Math.min(0.97, collapse + (size>=40?0.16:0.08) + Math.random()*0.04);
+  }
+  flare();render();
+  // backdraft trigger
+  if(collapse>=0.70 && !backdraft){backdraft=true;setMsg("🔥 BACKDRAFT TRIGGERED — passing locked, payouts ×3!");}
+  // survival roll
+  if(Math.random()<collapse){collapseFire();return;}
+  next();
+}
+function passTurn(p){
+  if(p===0){credits-=8;setCred();}
+  pot+=8; // cold fee feeds pot
+  passStreak++;
+  render();
+  if(passStreak>=NP){gutterOut();return;}
+  next();
+}
+function next(){
+  cur=(cur+1)%NP;
+  turn();
+}
+function botTurn(){
+  if(!running)return;
+  var p=cur;
+  // bot strategy: throw if collapse low or wants last-thrower; pass if scary
+  if(backdraft){
+    throwLog(p,Math.random()<0.5?15:40,false);return;
+  }
+  var fear=collapse;
+  // sometimes kindle-steal to grab last safely
+  if(!usedKindle[p] && collapse>0.45 && Math.random()<0.35){
+    usedKindle[p]=true;
+    if(p===0)credits-=25;
+    pot+=25;logsBy[p]++;threwThis[p]=true;lastThrower=p;passStreak=0;
+    flare();render();
+    setMsg(SEATS[p].n+" played a KINDLE-STEAL (damp log) — last thrower, no risk added.");
+    setTimeout(function(){if(Math.random()<collapse){collapseFire();}else next();},600);
+    return;
+  }
+  if(fear>0.5 && Math.random()<fear){passTurn(p);setMsg(SEATS[p].n+" got cold feet and PASSED (fee feeds fire).");}
+  else throwLog(p, Math.random()<0.6?15:40,false);
+}
+function collapseFire(){
+  running=false;disableHuman();document.getElementById('light').disabled=false;
+  document.getElementById('fire').textContent='💥';
+  var mult=backdraft?3:1;
+  var prize=pot*mult;
+  var winner=lastThrower;
+  if(winner===0){credits+=prize;setCred();setMsg("💥 COLLAPSE! YOU were the last hand — you take the whole pot "+Math.round(prize)+(backdraft?" (×3 BACKDRAFT)!":"!"),true);}
+  else setMsg("💥 COLLAPSE! "+SEATS[winner].n+" was last and takes "+Math.round(prize)+(backdraft?" (×3 BACKDRAFT)":"")+". You missed it.",false);
+  endCleanup();
+}
+function gutterOut(){
+  running=false;disableHuman();document.getElementById('light').disabled=false;
+  document.getElementById('fire').textContent='💨';
+  // split pot among throwers weighted by logs
+  var totalLogs=0;for(var p=0;p<NP;p++)totalLogs+=(logsBy[p]||0);
+  var youShare=0;
+  if(totalLogs>0){youShare=pot*(logsBy[0]||0)/totalLogs;}
+  credits+=youShare;setCred();
+  setMsg("💨 Fire guttered out — nobody fed it a full lap. Split by logs: you get "+Math.round(youShare)+".");
+  endCleanup();
+}
+function endCleanup(){
+  setTimeout(function(){document.getElementById('fire').textContent='🔥';},1500);
+  backdraft=false;document.body.classList.remove('backdraft');render();
+  if(credits<ANTE)setMsg(msgEl.textContent+" — Out of credits, Reset.");
+}
+document.getElementById('light').onclick=lightFire;
+document.getElementById('throwS').onclick=function(){if(running&&cur===0)throwLog(0,15,false);};
+document.getElementById('throwB').onclick=function(){if(running&&cur===0)throwLog(0,40,false);};
+document.getElementById('pass').onclick=function(){if(running&&cur===0&&!backdraft){lastThrower=lastThrower;passTurn(0);}};
+document.getElementById('kindle').onclick=function(){
+  if(running&&cur===0&&!usedKindle[0]&&!backdraft){usedKindle[0]=true;throwLog(0,25,true);setMsg("You KINDLE-STOLE the last-thrower slot with a damp log — no collapse risk added!");}
+};
+document.getElementById('test').onclick=function(){
+  if(running){setMsg("Round live — keep throwing toward Backdraft!");return;}
+  if(credits<ANTE){setMsg("Reset first.");return;}
+  lightFire();
+  // crank into backdraft instantly
+  pot+=200;collapse=0.68;backdraft=true;cur=0;lastThrower=2;
+  document.body.classList.add('backdraft');render();
+  setMsg("⚡ TEST: BACKDRAFT armed, pot fat, collapse 68%. THROW to grab the last-hand crown (×3) — but it may blow on you!");
+  turn();
+};
+document.getElementById('reset').onclick=function(){
+  running=false;credits=1000;setCred();pot=0;collapse=0;backdraft=false;
+  document.getElementById('fire').textContent='🔥';document.body.classList.remove('backdraft');
+  buildSeats();render();
+  document.getElementById('light').disabled=false;disableHuman();
+  setMsg("Reset. You are seat YOU (orange).");
+};
+buildSeats();render();setCred();
+})();
+</script>
+</body>
+</html>

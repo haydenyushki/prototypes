@@ -1,0 +1,1210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>CRITICAL MASS</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#262639; --ink:#e8e8f0;
+    --accent:#ff3e6e; --teal:#3ef0c0; --gold:#ffcf4d; --dim:#8a8aa0;
+    --bad:#ff5a4d; --line:#33334a;
+    --green:#3ef0c0; --amber:#ffcf4d; --red:#ff7a3e; --crit:#ff3e6e;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;}
+  body{
+    background:
+      radial-gradient(1100px 560px at 16% -10%, rgba(255,62,110,.10), transparent 60%),
+      radial-gradient(820px 520px at 98% 6%, rgba(62,240,192,.06), transparent 60%),
+      var(--bg);
+    color:var(--ink);
+    font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;
+    display:flex; flex-direction:column; min-height:100%;
+    -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  }
+  .wrap{width:100%; max-width:1040px; margin:0 auto; padding:12px 14px 16px; flex:1; display:flex; flex-direction:column;}
+
+  /* top bar */
+  .top{display:flex; align-items:center; justify-content:space-between; gap:12px;
+    border:1px solid var(--line); background:linear-gradient(180deg,#222234,#191926);
+    border-radius:12px; padding:10px 14px; box-shadow:0 0 0 1px #000 inset, 0 8px 22px rgba(0,0,0,.35);}
+  .title{display:flex; flex-direction:column; line-height:1.05;}
+  .title .name{font-weight:800; font-size:20px; letter-spacing:1px; color:#fff; text-shadow:0 0 14px rgba(255,62,110,.55);}
+  .title .sub{font-size:10px; color:var(--dim); letter-spacing:2px; text-transform:uppercase; margin-top:3px;}
+  .credbox{text-align:right;}
+  .credbox .lab{font-size:9px; letter-spacing:2px; color:var(--dim); text-transform:uppercase;}
+  .credbox .val{font-size:24px; font-weight:800; color:var(--gold); text-shadow:0 0 12px rgba(255,207,77,.5); font-variant-numeric:tabular-nums;}
+  .credbox .val.flash{animation:flash .55s ease;}
+  @keyframes flash{0%{transform:scale(1)}40%{transform:scale(1.18);color:#fff}100%{transform:scale(1)}}
+
+  /* main layout: gauge | core */
+  .main{display:grid; grid-template-columns:150px 1fr; gap:12px; margin-top:12px; flex:1; min-height:0;}
+  @media(max-width:680px){.main{grid-template-columns:120px 1fr;}}
+  @media(max-width:480px){.main{grid-template-columns:104px 1fr; gap:8px;}}
+
+  /* HEAT GAUGE */
+  .gaugecard{border:1px solid var(--line); background:var(--panel); border-radius:12px; padding:10px 10px 12px;
+    display:flex; flex-direction:column; box-shadow:0 8px 22px rgba(0,0,0,.30);}
+  .gaugecard h2{margin:0 0 8px; font-size:9.5px; letter-spacing:2px; text-transform:uppercase; color:var(--dim); text-align:center;}
+  .multibox{text-align:center; margin-bottom:8px;}
+  .multibox .m{font-size:30px; font-weight:800; line-height:1; font-variant-numeric:tabular-nums; transition:color .3s, text-shadow .3s;}
+  .multibox .band{font-size:10px; letter-spacing:2px; text-transform:uppercase; margin-top:2px; font-weight:700;}
+  .gaugewrap{flex:1; display:flex; gap:8px; min-height:150px;}
+  .gauge{position:relative; flex:1; border-radius:9px; overflow:hidden; border:1px solid #2a2a40;
+    background:linear-gradient(180deg,#3a1020 0%,#3a2410 28%,#2a3a18 62%,#103a30 100%);
+    box-shadow:inset 0 0 18px rgba(0,0,0,.6);}
+  .gauge .bandline{position:absolute; left:0; right:0; height:0; border-top:1px dashed rgba(255,255,255,.22);}
+  .gauge .blab{position:absolute; right:3px; font-size:8px; color:rgba(255,255,255,.55); letter-spacing:.5px; transform:translateY(-9px);}
+  .fill{position:absolute; left:0; right:0; bottom:0; height:0%;
+    background:linear-gradient(180deg, rgba(255,255,255,.32), rgba(255,255,255,0) 30%);
+    border-top:2px solid #fff; transition:height .45s cubic-bezier(.3,1.05,.5,1), border-color .3s;
+    mix-blend-mode:overlay;}
+  .fillglow{position:absolute; left:0; right:0; bottom:0; height:0%;
+    transition:height .45s cubic-bezier(.3,1.05,.5,1), background .3s; pointer-events:none;}
+  .needle{position:absolute; left:-2px; right:-2px; height:2px; background:#fff; box-shadow:0 0 8px #fff,0 0 14px var(--accent);
+    transition:bottom .45s cubic-bezier(.3,1.05,.5,1);}
+  .needle .tag{position:absolute; right:4px; top:-16px; font-size:9px; font-weight:800; color:#fff;
+    background:rgba(0,0,0,.5); padding:1px 5px; border-radius:5px; white-space:nowrap;}
+  .gscale{display:flex; flex-direction:column-reverse; justify-content:space-between; width:14px; padding:2px 0; font-size:8px; color:var(--dim);}
+
+  /* breach readout under gauge */
+  .breachbox{margin-top:8px; text-align:center; border:1px solid var(--line); background:#15151f; border-radius:8px; padding:6px 4px;}
+  .breachbox .l{font-size:8px; letter-spacing:1.5px; color:var(--dim); text-transform:uppercase;}
+  .breachbox .v{font-size:18px; font-weight:800; font-variant-numeric:tabular-nums; color:var(--teal); transition:color .2s;}
+  .breachbox .v.hot{color:var(--bad); animation:pulseRed 1s infinite;}
+  @keyframes pulseRed{0%,100%{opacity:1}50%{opacity:.55}}
+
+  /* CORE side */
+  .corecard{border:1px solid var(--line); background:var(--panel); border-radius:12px; padding:10px;
+    display:flex; flex-direction:column; min-height:0; box-shadow:0 8px 22px rgba(0,0,0,.30); position:relative; overflow:hidden;}
+  .corehead{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;}
+  .corehead .ttl{font-size:9.5px; letter-spacing:2px; text-transform:uppercase; color:var(--dim);}
+  .pots{display:flex; gap:6px;}
+  .pot{background:#15151f; border:1px solid var(--line); border-radius:8px; padding:4px 9px; text-align:center; min-width:74px;}
+  .pot .pl{font-size:7.5px; letter-spacing:1px; color:var(--dim); text-transform:uppercase;}
+  .pot .pv{font-size:15px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.15;}
+  .pot.bank .pv{color:var(--teal);}
+  .pot.ride .pv{color:var(--gold);}
+  .pot.ride.risk{border-color:#5a2030; box-shadow:0 0 10px rgba(255,62,110,.2);}
+
+  /* the dome / grid */
+  .domewrap{flex:1; min-height:0; display:flex; align-items:center; justify-content:center; position:relative;}
+  .dome{position:relative; width:100%; max-width:430px; aspect-ratio:6/5; margin:0 auto;
+    border-radius:14px; padding:8px; background:radial-gradient(120% 120% at 50% 0%, #20283a, #12121c);
+    border:1px solid #2c3450; box-shadow:inset 0 0 30px rgba(0,0,0,.5), 0 0 18px rgba(255,62,110,0);
+    transition:box-shadow .4s, border-color .4s;}
+  .dome.hot{box-shadow:inset 0 0 30px rgba(255,40,60,.35), 0 0 26px rgba(255,62,110,.4); border-color:#5a2440;}
+  .dome.crit{box-shadow:inset 0 0 36px rgba(255,40,60,.55), 0 0 34px rgba(255,62,110,.6); border-color:#7a2a48; animation:domePulse .9s infinite;}
+  @keyframes domePulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.16)}}
+  .grid{position:absolute; inset:8px; display:grid; grid-template-columns:repeat(6,1fr); grid-template-rows:repeat(5,1fr); gap:4px;}
+  .cell{position:relative; border-radius:8px; display:flex; align-items:center; justify-content:center;
+    font-size:clamp(15px,4.4vw,26px); font-weight:800; user-select:none;
+    border:1px solid rgba(255,255,255,.08); transition:transform .12s, opacity .12s;
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.25);}
+  .cell .ic{filter:drop-shadow(0 1px 1px rgba(0,0,0,.5)); pointer-events:none;}
+  .cell.g0{background:linear-gradient(180deg,#5a2030,#3a1420); color:#ff8a9a;}
+  .cell.g1{background:linear-gradient(180deg,#6a3a12,#43240a); color:#ffb14d;}
+  .cell.g2{background:linear-gradient(180deg,#6a5a10,#43370a); color:#ffe14d;}
+  .cell.g3{background:linear-gradient(180deg,#1b5a4a,#0e3a30); color:#5ef7d8;}
+  .cell.cool{background:linear-gradient(180deg,#1c3a5a,#102740); color:#9ad6ff;}
+  .cell.anti{background:radial-gradient(circle,#3a2a6a,#160e2e); color:#d8b4ff; box-shadow:inset 0 0 8px rgba(180,120,255,.6),0 0 8px rgba(180,120,255,.4);}
+  .cell.empty{background:rgba(255,255,255,.02); border-color:transparent; box-shadow:none;}
+  .cell.born{animation:born .32s cubic-bezier(.2,1.6,.5,1);}
+  @keyframes born{from{transform:scale(0) rotate(-30deg);opacity:0}to{transform:scale(1)}}
+  .cell.match{animation:matchPulse .34s ease;}
+  @keyframes matchPulse{0%{transform:scale(1)}45%{transform:scale(1.16);filter:brightness(1.5)}100%{transform:scale(.2);opacity:0}}
+  .cell.merged{animation:mergedPop .4s cubic-bezier(.2,1.8,.4,1);}
+  @keyframes mergedPop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.22)}100%{transform:scale(1)}}
+  .cell.coolclear{animation:coolClear .4s ease;}
+  @keyframes coolClear{0%{transform:scale(1)}40%{transform:scale(1.1);filter:brightness(1.6) hue-rotate(-10deg)}100%{transform:scale(.2);opacity:0}}
+  .cell.fall{transition:transform .26s cubic-bezier(.3,1.05,.5,1);}
+
+  /* floating pay tags */
+  .floaty{position:absolute; pointer-events:none; font-weight:800; font-size:13px; z-index:6;
+    text-shadow:0 1px 4px rgba(0,0,0,.8); animation:floatUp 1s ease-out forwards; white-space:nowrap;}
+  @keyframes floatUp{0%{opacity:0;transform:translate(-50%,4px) scale(.8)}18%{opacity:1;transform:translate(-50%,-6px) scale(1)}100%{opacity:0;transform:translate(-50%,-30px) scale(1)}}
+  .floaty.pay{color:var(--gold);}
+  .floaty.heat{color:var(--red);}
+  .floaty.cool{color:var(--teal);}
+
+  /* screen shake on breach */
+  .shake{animation:bigshake .5s linear;}
+  @keyframes bigshake{0%,100%{transform:translate(0,0)}10%{transform:translate(-6px,3px)}20%{transform:translate(7px,-4px)}30%{transform:translate(-8px,2px)}40%{transform:translate(6px,4px)}50%{transform:translate(-5px,-3px)}60%{transform:translate(5px,3px)}70%{transform:translate(-4px,-2px)}80%{transform:translate(3px,2px)}90%{transform:translate(-2px,1px)}}
+
+  /* message log */
+  .log{margin-top:10px; min-height:22px; border:1px solid var(--line); background:#15151f; border-radius:9px;
+    padding:8px 12px; font-size:12.5px; color:var(--ink); display:flex; align-items:center; gap:8px; line-height:1.3;}
+  .log .ic{font-size:14px; flex-shrink:0;}
+  .log.win{border-color:var(--gold); color:var(--gold); box-shadow:0 0 14px rgba(255,207,77,.18);}
+  .log.bust{border-color:var(--bad); color:#ffb0b0; box-shadow:0 0 14px rgba(255,90,77,.18);}
+  .log.info{border-color:var(--teal);}
+  .log.hot{border-color:var(--red); color:#ffc59a;}
+
+  /* controls */
+  .controls{margin-top:10px; display:flex; flex-direction:column; gap:8px;}
+  .betrow{display:flex; align-items:center; gap:7px; flex-wrap:wrap;
+    background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:8px 11px;}
+  .betrow .lab{font-size:10px; letter-spacing:1.5px; color:var(--dim); text-transform:uppercase;}
+  .chip{border:1px solid var(--line); background:#15151f; color:var(--ink); border-radius:8px;
+    padding:6px 11px; font-size:13px; font-weight:700; cursor:pointer; font-family:inherit; min-width:44px;}
+  .chip:hover:not(:disabled){border-color:var(--teal); color:var(--teal);}
+  .chip.sel{background:rgba(62,240,192,.14); border-color:var(--teal); color:var(--teal);}
+  .chip:disabled{opacity:.4; cursor:not-allowed;}
+  .stakeval{font-size:18px; font-weight:800; color:var(--gold); font-variant-numeric:tabular-nums; margin-left:2px;}
+  .spacer{flex:1;}
+  .oclk{border:1px solid #5a3a1c; background:rgba(255,90,77,.08); color:var(--red); border-radius:8px;
+    padding:6px 12px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit; letter-spacing:.5px; white-space:nowrap;}
+  .oclk:hover:not(:disabled){background:rgba(255,90,77,.18);}
+  .oclk.on{background:rgba(255,90,77,.28); border-color:var(--red); color:#ffd0c4; box-shadow:0 0 12px rgba(255,90,77,.35);}
+  .oclk:disabled{opacity:.45; cursor:not-allowed;}
+
+  .acts{display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;}
+  @media(max-width:520px){.acts{grid-template-columns:1fr 1fr;}}
+  button.act{font-family:inherit; cursor:pointer; border-radius:11px; padding:13px 8px; font-weight:800;
+    font-size:15px; letter-spacing:.6px; border:1px solid #000; color:#13131c; transition:transform .05s, filter .15s;
+    text-transform:uppercase; position:relative; overflow:hidden;}
+  button.act:active:not(:disabled){transform:translateY(1px);}
+  button.act:disabled{filter:grayscale(.7) brightness(.55); cursor:not-allowed;}
+  button.act .hint{display:block; font-size:9px; font-weight:700; letter-spacing:.3px; opacity:.85; margin-top:1px; text-transform:none;}
+  .spin{background:linear-gradient(180deg,#5ef7d8,#3ef0c0); box-shadow:0 0 16px rgba(62,240,192,.4); grid-column:1/-1;}
+  .vent{background:linear-gradient(180deg,#9ad6ff,#5aa6e6); color:#08203a; box-shadow:0 0 14px rgba(90,166,230,.35);}
+  .vent .hint{color:#08203a;}
+  .stoke{background:linear-gradient(180deg,#ff7a3e,#ff3e6e); color:#fff; box-shadow:0 0 16px rgba(255,62,110,.45);}
+  .stoke .hint{color:#fff;}
+  .cash{background:linear-gradient(180deg,#ffd96a,#ffcf4d); box-shadow:0 0 14px rgba(255,207,77,.4);}
+
+  .util{display:flex; gap:8px; flex-wrap:wrap; align-items:center;}
+  button.util{font-family:inherit; cursor:pointer; border-radius:9px; padding:8px 12px; font-weight:700;
+    font-size:12px; border:1px solid var(--line); background:#15151f; color:var(--ink);}
+  button.util:hover{border-color:var(--ink);}
+  button.test{border-color:#7a5a1c; color:var(--gold); background:rgba(255,207,77,.08);}
+  button.test:hover{background:rgba(255,207,77,.18);}
+  .util .small{font-size:10px; color:var(--dim);}
+
+  .footnote{margin-top:8px; font-size:10px; color:#5a5a72; text-align:center; line-height:1.4;}
+
+  /* overlay (MELTDOWN / breach / out) */
+  .ov{position:fixed; inset:0; background:rgba(8,8,14,.86); display:none; align-items:center; justify-content:center;
+    z-index:40; padding:18px; backdrop-filter:blur(2px);}
+  .ov.on{display:flex;}
+  .ovcard{width:100%; max-width:460px; border:1px solid var(--gold); border-radius:16px;
+    background:linear-gradient(180deg,#241f12,#1a1712); box-shadow:0 0 44px rgba(255,207,77,.35);
+    padding:20px; text-align:center; animation:pop .35s ease;}
+  @keyframes pop{from{transform:scale(.9);opacity:0}to{transform:scale(1);opacity:1}}
+  .ovcard.melt{border-color:var(--accent); background:linear-gradient(180deg,#2a1018,#160a10); box-shadow:0 0 50px rgba(255,62,110,.5);}
+  .ovcard.bust{border-color:var(--bad); background:linear-gradient(180deg,#2a1414,#1a0f0f); box-shadow:0 0 40px rgba(255,90,77,.3);}
+  .ovcard h3{margin:0 0 4px; font-size:23px; letter-spacing:1px; color:var(--gold); text-shadow:0 0 14px rgba(255,207,77,.5);}
+  .ovcard.melt h3{color:var(--accent); text-shadow:0 0 16px rgba(255,62,110,.6);}
+  .ovcard.bust h3{color:var(--bad); text-shadow:0 0 14px rgba(255,90,77,.5);}
+  .ovcard p{margin:6px 0; font-size:13px; color:#e8e0c8; line-height:1.45;}
+  .ovcard .num{font-size:30px; font-weight:800; color:#fff; margin:8px 0; font-variant-numeric:tabular-nums;}
+  .ovcard .row{display:flex; gap:8px; justify-content:center; margin-top:14px; flex-wrap:wrap;}
+  .ovcard button{font-family:inherit; cursor:pointer; border-radius:10px; padding:11px 18px; font-weight:800;
+    font-size:14px; border:1px solid #000; color:#13131c; background:linear-gradient(180deg,#ffd96a,#ffcf4d);}
+  .ovcard button.ghost{background:#15151f; color:var(--ink); border:1px solid var(--line);}
+  .ovcard button.seal{background:linear-gradient(180deg,#5ef7d8,#3ef0c0); font-size:16px; padding:13px 26px;}
+
+  /* CONTAINMENT meter (in overlay) */
+  .contain{margin:14px 0 6px;}
+  .contain .clab{display:flex; justify-content:space-between; font-size:10px; color:var(--dim); letter-spacing:1px; margin-bottom:5px;}
+  .ctrack{position:relative; height:34px; border-radius:9px; overflow:hidden; border:1px solid #2a2a40; background:#101019;}
+  .ctarget{position:absolute; top:0; bottom:0; background:rgba(62,240,192,.18); border-left:2px solid var(--teal); border-right:2px solid var(--teal);}
+  .ctarget .tt{position:absolute; top:2px; left:50%; transform:translateX(-50%); font-size:8px; color:var(--teal); letter-spacing:1px; white-space:nowrap;}
+  .cfill{position:absolute; left:0; top:0; bottom:0; width:0%;
+    background:linear-gradient(90deg,#ff7a3e,#ff3e6e); box-shadow:0 0 12px rgba(255,62,110,.5);}
+  .cfill.over{background:linear-gradient(90deg,#ff3e6e,#ff5a4d);}
+  .cmark{position:absolute; top:-3px; bottom:-3px; width:3px; background:#fff; box-shadow:0 0 8px #fff;}
+  .stacknum{font-size:12px; color:var(--teal); margin-top:8px; letter-spacing:.5px;}
+  .stacknum b{color:#fff; font-size:15px;}
+
+  @media(max-width:480px){
+    .title .name{font-size:17px;} .credbox .val{font-size:20px;}
+    .pot{min-width:62px;} .pot .pv{font-size:13px;}
+    button.act{font-size:13px; padding:11px 6px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+
+  <div class="top">
+    <div class="title">
+      <span class="name">CRITICAL MASS</span>
+      <span class="sub">Jury-Rigged Fusion Core · Stn. Reactor Bay 7</span>
+    </div>
+    <div class="credbox">
+      <div class="lab">Credits</div>
+      <div class="val" id="cred">1000</div>
+    </div>
+  </div>
+
+  <div class="main">
+
+    <!-- HEAT GAUGE -->
+    <section class="gaugecard">
+      <h2>Heat Gauge</h2>
+      <div class="multibox">
+        <div class="m" id="multi">1.0x</div>
+        <div class="band" id="bandName">Green</div>
+      </div>
+      <div class="gaugewrap">
+        <div class="gauge" id="gauge">
+          <div class="fillglow" id="fillglow"></div>
+          <div class="fill" id="fill"></div>
+          <div class="bandline" style="bottom:35%"></div><span class="blab" style="bottom:35%">2x</span>
+          <div class="bandline" style="bottom:60%"></div><span class="blab" style="bottom:60%">4x</span>
+          <div class="bandline" style="bottom:85%"></div><span class="blab" style="bottom:85%">10x</span>
+          <div class="needle" id="needle" style="bottom:0%"><span class="tag" id="needleTag">0</span></div>
+        </div>
+      </div>
+      <div class="breachbox">
+        <div class="l">Breach Risk</div>
+        <div class="v" id="breachV">0%</div>
+      </div>
+    </section>
+
+    <!-- REACTOR CORE -->
+    <section class="corecard" id="corecard">
+      <div class="corehead">
+        <span class="ttl">Reactor Core · 6×5</span>
+        <div class="pots">
+          <div class="pot bank"><div class="pl">Vented (safe)</div><div class="pv" id="potBank">0</div></div>
+          <div class="pot ride" id="potRideBox"><div class="pl">Riding (at risk)</div><div class="pv" id="potRide">0</div></div>
+        </div>
+      </div>
+      <div class="domewrap">
+        <div class="dome" id="dome">
+          <div class="grid" id="grid"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="log info" id="log"><span class="ic">⚛️</span><span id="logTxt">Pick a bet and press SPIN to charge the core. Merge pellets to build heat — then VENT to bank or STOKE toward MELTDOWN.</span></div>
+
+  <div class="controls">
+    <div class="betrow">
+      <span class="lab">Bet</span>
+      <button class="chip" data-bet="5">5</button>
+      <button class="chip sel" data-bet="10">10</button>
+      <button class="chip" data-bet="25">25</button>
+      <button class="chip" data-bet="50">50</button>
+      <button class="chip" data-bet="100">100</button>
+      <span class="stakeval" id="stakeShow">10</span>
+      <span class="spacer"></span>
+      <button class="oclk" id="btnOclk" title="Removes coolant rods — heat climbs faster, no natural relief">⚡ OVERCLOCK: OFF</button>
+    </div>
+
+    <div class="acts" id="acts">
+      <button class="act spin" id="btnSpin">SPIN<span class="hint" id="spinHint">charge the core · bet 10</span></button>
+      <button class="act vent" id="btnVent" style="display:none">VENT<span class="hint" id="ventHint">bank riding · cool a band</span></button>
+      <button class="act stoke" id="btnStoke" style="display:none">STOKE<span class="hint" id="stokeHint">hold heat · keep riding</span></button>
+      <button class="act cash" id="btnCash" style="display:none">CASH OUT<span class="hint" id="cashHint">take it all · end spin</span></button>
+    </div>
+
+    <div class="util">
+      <button class="util test" id="btnTest">⚡ TEST FEATURE</button>
+      <button class="util" id="btnReset">↺ RESET</button>
+      <span class="small">VENT = drop one band & lock credits. STOKE = ride hot. Survive a CRITICAL pass to arm MELTDOWN.</span>
+    </div>
+  </div>
+
+  <div class="footnote">Prototype · breach odds and MELTDOWN trigger are eased for visibility. Not balanced for real RTP.</div>
+</div>
+
+<!-- OVERLAY -->
+<div class="ov" id="ov">
+  <div class="ovcard" id="ovcard">
+    <h3 id="ovTitle">MELTDOWN</h3>
+    <div id="ovBody"></div>
+    <div class="row" id="ovRow"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+(function(){
+  // ================= CONFIG =================
+  var START_CREDITS = 1000;
+  var COLS = 6, ROWS = 5;
+
+  // fuel grades 0..3 (4 grades). base value per single pellet (a merge pays base*size*mult)
+  var GRADE = [
+    {cls:"g0", ic:"🔴", base:1,  heat:6},   // raw pellet
+    {cls:"g1", ic:"🟠", base:3,  heat:9},   // enriched
+    {cls:"g2", ic:"🟡", base:8,  heat:13},  // plasma
+    {cls:"g3", ic:"🔵", base:22, heat:18}   // compressed core (top grade)
+  ];
+  var COOL = {cls:"cool", ic:"🧊", coolHeat:10}; // coolant rod: clearing 2+ subtracts heat
+  var ANTI = {cls:"anti", ic:"⚛️", base:40, heat:0}; // antimatter — MELTDOWN flood
+
+  // heat bands: [minHeat, mult, name, color]
+  var BANDS = [
+    {min:0,  mult:1,  name:"Green",    key:"green",  col:"var(--green)"},
+    {min:35, mult:2,  name:"Amber",    key:"amber",  col:"var(--amber)"},
+    {min:60, mult:4,  name:"Red",      key:"red",    col:"var(--red)"},
+    {min:85, mult:10, name:"Critical", key:"crit",   col:"var(--crit)"}
+  ];
+  var HEAT_MAX = 100;
+
+  // breach: chance per merge pass while in Red/Critical. eased for testing visibility.
+  // honest curve: scales with heat above 60.
+  function breachChance(heat){
+    if(heat < 60) return 0;
+    // 60 -> ~6%, 85 -> ~22%, 100 -> ~40% (test-eased)
+    var t = (heat - 60) / 40;            // 0..1 across Red+Crit
+    return Math.min(0.40, 0.05 + t * 0.36);
+  }
+
+  // MELTDOWN tuning
+  var MELT_CEIL_MULT = 320;   // safe ceiling (× bet) if containment overruns
+  // ================= STATE =================
+  var S = null;
+  function fresh(){
+    return {
+      credits: START_CREDITS,
+      bet: 10,
+      overclock: false,
+      phase: "idle",        // idle | playing | meltdown | over
+      grid: [],             // ROWS*COLS of cell objs or null
+      heat: 0,
+      band: 0,              // index into BANDS
+      banked: 0,            // vented-safe credits (kept on breach)
+      riding: 0,            // unbanked credits (lost on breach)
+      pass: 0,              // merge passes this spin
+      critSurvived: false,  // survived a pass while in critical -> arm meltdown
+      busy: false
+    };
+  }
+
+  // ================= DOM =================
+  var $ = function(id){ return document.getElementById(id); };
+  var el = {
+    cred:$("cred"), multi:$("multi"), bandName:$("bandName"),
+    gauge:$("gauge"), fill:$("fill"), fillglow:$("fillglow"), needle:$("needle"), needleTag:$("needleTag"),
+    breachV:$("breachV"),
+    grid:$("grid"), dome:$("dome"), corecard:$("corecard"),
+    potBank:$("potBank"), potRide:$("potRide"), potRideBox:$("potRideBox"),
+    log:$("log"), logTxt:$("logTxt"),
+    stakeShow:$("stakeShow"), btnOclk:$("btnOclk"),
+    btnSpin:$("btnSpin"), btnVent:$("btnVent"), btnStoke:$("btnStoke"), btnCash:$("btnCash"),
+    spinHint:$("spinHint"), ventHint:$("ventHint"), stokeHint:$("stokeHint"), cashHint:$("cashHint"),
+    btnTest:$("btnTest"), btnReset:$("btnReset"),
+    ov:$("ov"), ovcard:$("ovcard"), ovTitle:$("ovTitle"), ovBody:$("ovBody"), ovRow:$("ovRow"),
+    wrap:$("wrap")
+  };
+
+  // ================= HELPERS =================
+  function idx(r,c){ return r*COLS + c; }
+  function fmt(n){ return Math.round(n).toLocaleString("en-US"); }
+  function bandAt(heat){
+    var b = 0;
+    for(var i=0;i<BANDS.length;i++){ if(heat >= BANDS[i].min) b = i; }
+    return b;
+  }
+  function curMult(){ return BANDS[S.band].mult; }
+
+  function log(txt, kind, ic){
+    el.logTxt.textContent = txt;
+    el.log.className = "log " + (kind||"info");
+    el.log.firstElementChild.textContent = ic || (kind==="win"?"💰":kind==="bust"?"💥":kind==="hot"?"🔥":"⚛️");
+  }
+
+  // weighted spawn of a new pellet. heavier weight on low grades; coolant only when not overclocked.
+  function spawnPellet(allowAnti){
+    var r = Math.random();
+    if(allowAnti && r < 0.015) return {t:"anti"};
+    // coolant rods present only on safe bet
+    if(!S.overclock && r < 0.16) return {t:"cool"};
+    // fuel grade distribution (favor low grades so merges chain up)
+    var g;
+    var rr = Math.random();
+    if(rr < 0.52) g = 0;
+    else if(rr < 0.82) g = 1;
+    else if(rr < 0.95) g = 2;
+    else g = 3;
+    return {t:"fuel", g:g};
+  }
+
+  function makeCellObj(spec){
+    if(spec.t === "cool") return {kind:"cool"};
+    if(spec.t === "anti") return {kind:"anti"};
+    return {kind:"fuel", g:spec.g};
+  }
+
+  // ================= RENDER GRID =================
+  function cellClass(o){
+    if(!o) return "cell empty";
+    if(o.kind === "cool") return "cell cool";
+    if(o.kind === "anti") return "cell anti";
+    return "cell " + GRADE[o.g].cls;
+  }
+  function cellIcon(o){
+    if(!o) return "";
+    if(o.kind === "cool") return COOL.ic;
+    if(o.kind === "anti") return ANTI.ic;
+    return GRADE[o.g].ic;
+  }
+
+  function buildGridDom(){
+    var html = "";
+    for(var r=0;r<ROWS;r++){
+      for(var c=0;c<COLS;c++){
+        html += '<div class="cell empty" id="cell_'+r+'_'+c+'"><span class="ic"></span></div>';
+      }
+    }
+    el.grid.innerHTML = html;
+  }
+
+  function paintCell(r,c,extraCls){
+    var o = S.grid[idx(r,c)];
+    var dom = $("cell_"+r+"_"+c);
+    if(!dom) return;
+    dom.className = cellClass(o) + (extraCls? " "+extraCls : "");
+    var ic = dom.firstElementChild;
+    if(ic) ic.textContent = cellIcon(o);
+  }
+  function paintGrid(bornAll){
+    for(var r=0;r<ROWS;r++) for(var c=0;c<COLS;c++) paintCell(r,c, bornAll?"born":"");
+  }
+
+  // floating tag at a cell
+  function floaty(r,c,text,kind){
+    try{
+      var dom = $("cell_"+r+"_"+c);
+      if(!dom) return;
+      var rect = dom.getBoundingClientRect();
+      var host = el.dome.getBoundingClientRect();
+      var f = document.createElement("div");
+      f.className = "floaty " + kind;
+      f.textContent = text;
+      f.style.left = (rect.left - host.left + rect.width/2) + "px";
+      f.style.top  = (rect.top - host.top + rect.height/2) + "px";
+      el.dome.appendChild(f);
+      setTimeout(function(){ if(f.parentNode) f.parentNode.removeChild(f); }, 1000);
+    }catch(e){}
+  }
+
+  // ================= GAUGE RENDER =================
+  function renderGauge(){
+    var h = Math.max(0, Math.min(HEAT_MAX, S.heat));
+    var pct = (h/HEAT_MAX)*100;
+    el.fill.style.height = pct + "%";
+    el.fillglow.style.height = pct + "%";
+    el.needle.style.bottom = pct + "%";
+    el.needleTag.textContent = Math.round(h);
+    var band = BANDS[S.band];
+    el.fill.style.borderColor = band.col;
+    el.fillglow.style.background = "linear-gradient(180deg, "+band.col+"33, transparent 60%)";
+    el.multi.textContent = band.mult + ".0x";
+    el.multi.style.color = band.col;
+    el.multi.style.textShadow = "0 0 16px "+band.col;
+    el.bandName.textContent = band.name;
+    el.bandName.style.color = band.col;
+
+    // breach readout
+    var bc = breachChance(S.heat);
+    if(bc <= 0){
+      el.breachV.textContent = "SAFE";
+      el.breachV.classList.remove("hot");
+      el.breachV.style.color = "var(--teal)";
+    } else {
+      el.breachV.textContent = Math.round(bc*100) + "%";
+      el.breachV.classList.add("hot");
+    }
+
+    // dome glow by band
+    el.dome.classList.toggle("hot", S.band===2);
+    el.dome.classList.toggle("crit", S.band===3);
+  }
+
+  // ================= POTS / BUTTONS =================
+  function renderPots(){
+    el.potBank.textContent = fmt(S.banked);
+    el.potRide.textContent = fmt(S.riding);
+    el.potRideBox.classList.toggle("risk", S.riding>0 && S.band>=2);
+  }
+
+  function show(node, on){ node.style.display = on ? "" : "none"; }
+
+  function renderButtons(){
+    var playing = S.phase === "playing";
+    var locked = S.busy || S.phase==="meltdown";
+    // SPIN visible only when not mid-spin
+    show(el.btnSpin, !playing);
+    show(el.btnVent, playing);
+    show(el.btnStoke, playing);
+    show(el.btnCash, playing);
+
+    el.btnSpin.disabled = locked || S.phase==="meltdown";
+    el.btnVent.disabled = locked || !playing;
+    el.btnStoke.disabled = locked || !playing;
+    el.btnCash.disabled = locked || !playing || (S.banked + S.riding <= 0);
+    el.btnTest.disabled = S.busy;
+    el.btnReset.disabled = S.busy;
+
+    // hints
+    el.spinHint.textContent = "charge the core · bet " + S.bet;
+    if(playing){
+      el.ventHint.textContent = S.band>0 ? ("bank "+fmt(S.riding)+" · cool to "+BANDS[S.band-1].name) : ("bank "+fmt(S.riding)+" · already cool");
+      var nextRisk = breachChance(S.heat);
+      el.stokeHint.textContent = nextRisk>0 ? (Math.round(nextRisk*100)+"% breach risk") : "hold & cascade";
+      el.cashHint.textContent = "take "+fmt(S.banked+S.riding)+" cr";
+    }
+
+    // bet chips + overclock lock while playing
+    var chips = document.querySelectorAll(".chip");
+    for(var i=0;i<chips.length;i++) chips[i].disabled = playing || S.busy;
+    el.btnOclk.disabled = playing || S.busy;
+  }
+
+  function renderAll(bornAll){
+    el.cred.textContent = fmt(S.credits);
+    el.stakeShow.textContent = S.bet;
+    paintGrid(bornAll);
+    renderGauge();
+    renderPots();
+    renderButtons();
+  }
+
+  function flashCred(){
+    el.cred.classList.remove("flash"); void el.cred.offsetWidth; el.cred.classList.add("flash");
+  }
+
+  // ================= CORE FILL =================
+  function fillEmpty(allowAnti){
+    for(var i=0;i<ROWS*COLS;i++){
+      if(!S.grid[i]) S.grid[i] = makeCellObj(spawnPellet(allowAnti));
+    }
+  }
+  function newCore(){
+    S.grid = new Array(ROWS*COLS).fill(null);
+    fillEmpty(false);
+  }
+
+  // ================= MERGE LOGIC =================
+  // find connected groups of same-grade fuel (>=2) and coolant (>=2). returns list of groups.
+  function findGroups(){
+    var seen = new Array(ROWS*COLS).fill(false);
+    var groups = [];
+    for(var r=0;r<ROWS;r++){
+      for(var c=0;c<COLS;c++){
+        var i = idx(r,c);
+        if(seen[i]) continue;
+        var o = S.grid[i];
+        if(!o) { seen[i]=true; continue; }
+        // group key
+        var key = (o.kind==="fuel") ? ("f"+o.g) : (o.kind==="cool" ? "cool" : null);
+        if(key === null){ seen[i]=true; continue; } // antimatter doesn't group in normal play
+        // flood fill
+        var stack = [[r,c]]; var cells = [];
+        seen[i] = true;
+        while(stack.length){
+          var p = stack.pop(); var pr=p[0], pc=p[1];
+          cells.push([pr,pc]);
+          var nb = [[pr-1,pc],[pr+1,pc],[pr,pc-1],[pr,pc+1]];
+          for(var k=0;k<nb.length;k++){
+            var nr=nb[k][0], nc=nb[k][1];
+            if(nr<0||nr>=ROWS||nc<0||nc>=COLS) continue;
+            var ni = idx(nr,nc);
+            if(seen[ni]) continue;
+            var no = S.grid[ni];
+            if(!no) { continue; }
+            var nkey = (no.kind==="fuel") ? ("f"+no.g) : (no.kind==="cool"?"cool":null);
+            if(nkey === key){ seen[ni]=true; stack.push([nr,nc]); }
+          }
+        }
+        if(cells.length >= 2){
+          groups.push({key:key, kind:o.kind, g:(o.kind==="fuel"?o.g:null), cells:cells});
+        }
+      }
+    }
+    return groups;
+  }
+
+  // gravity: pull cells down per column, leave nulls on top
+  function applyGravity(){
+    for(var c=0;c<COLS;c++){
+      var colCells = [];
+      for(var r=ROWS-1;r>=0;r--){
+        var o = S.grid[idx(r,c)];
+        if(o) colCells.push(o);
+      }
+      // refill from bottom up
+      for(var r2=ROWS-1, k=0; r2>=0; r2--, k++){
+        S.grid[idx(r2,c)] = (k < colCells.length) ? colCells[k] : null;
+      }
+    }
+  }
+
+  // anchor cell of a group (lowest row -> survives the merge as upgraded pellet)
+  function groupAnchor(cells){
+    var best = cells[0];
+    for(var i=1;i<cells.length;i++){
+      if(cells[i][0] > best[0] || (cells[i][0]===best[0] && cells[i][1] < best[1])) best = cells[i];
+    }
+    return best;
+  }
+
+  // resolve ONE merge layer. returns {pay, heatDelta, merges, coolClears, anchors:[{r,c}]}
+  function resolveMergeLayer(){
+    var groups = findGroups();
+    if(groups.length === 0) return null;
+
+    var pay = 0, heatDelta = 0, merges = 0, coolClears = 0;
+    var animMatch = [];   // cells to flash-out
+    var animMerged = [];  // anchor cells to pop as upgraded
+    var animCool = [];    // coolant cells clearing
+    var mult = curMult();
+
+    for(var gi=0; gi<groups.length; gi++){
+      var grp = groups[gi];
+      var anchor = groupAnchor(grp.cells);
+      if(grp.kind === "cool"){
+        // coolant clear -> subtract heat
+        var cooled = COOL.coolHeat + (grp.cells.length-2)*4;
+        heatDelta -= cooled;
+        coolClears++;
+        for(var ci=0; ci<grp.cells.length; ci++){
+          var cc = grp.cells[ci];
+          S.grid[idx(cc[0],cc[1])] = null;
+          animCool.push(cc);
+        }
+        floaty(anchor[0], anchor[1], "-"+cooled+"° cool", "cool");
+      } else {
+        // fuel merge -> pay + heat + upgrade to next grade (or top grade pays big & stays)
+        var g = grp.g;
+        var size = grp.cells.length;
+        var base = GRADE[g].base;
+        var win = base * size * mult;
+        pay += win;
+        merges++;
+        var addHeat = GRADE[g].heat + (size-2)*3;
+        heatDelta += addHeat;
+        // clear all but anchor
+        for(var fi=0; fi<grp.cells.length; fi++){
+          var fc = grp.cells[fi];
+          if(fc[0]===anchor[0] && fc[1]===anchor[1]) continue;
+          S.grid[idx(fc[0],fc[1])] = null;
+          animMatch.push(fc);
+        }
+        // upgrade anchor (cap at top grade -> becomes a fresh top pellet again / or antimatter rarely)
+        if(g < GRADE.length-1){
+          S.grid[idx(anchor[0],anchor[1])] = {kind:"fuel", g:g+1};
+        } else {
+          // top-grade merge: small chance to forge antimatter, else stays top grade
+          S.grid[idx(anchor[0],anchor[1])] = (Math.random()<0.5) ? {kind:"anti"} : {kind:"fuel", g:g};
+        }
+        animMerged.push(anchor);
+        floaty(anchor[0], anchor[1], "+"+fmt(win), "pay");
+        if(addHeat>0) floaty(anchor[0], Math.max(0,anchor[1]-1), "+"+addHeat+"°", "heat");
+      }
+    }
+    return {pay:pay, heatDelta:heatDelta, merges:merges, coolClears:coolClears,
+            animMatch:animMatch, animMerged:animMerged, animCool:animCool};
+  }
+
+  // ================= SPIN / PASS FLOW =================
+  function startSpin(){
+    if(S.busy || S.phase==="playing" || S.phase==="meltdown") return;
+    if(S.credits < S.bet){ outOfCredits(); return; }
+
+    S.credits -= S.bet;
+    S.phase = "playing";
+    S.heat = 0; S.band = 0;
+    S.banked = 0; S.riding = 0;
+    S.pass = 0; S.critSurvived = false;
+    flashCred();
+
+    newCore();
+    renderAll(true);
+    log("Core charged. Resolving the first merge pass…", "info", "⚛️");
+
+    S.busy = true; renderButtons();
+    // resolve first merge layer after the born animation
+    setTimeout(function(){ runMergeLayer(true); }, 360);
+  }
+
+  // run a single merge layer (with cascade settle), then pause for decision
+  // firstOfSpin: true if this is the auto-pass right after SPIN
+  function runMergeLayer(firstOfSpin){
+    S.busy = true; renderButtons();
+
+    // ensure there's something to merge: if no groups, nudge by reseeding a few cells
+    var tries = 0;
+    while(findGroups().length === 0 && tries < 4){
+      seedMatch();
+      tries++;
+    }
+
+    var res = resolveMergeLayer();
+    if(!res){
+      // truly nothing — just refill and pause
+      fillEmpty(false);
+      paintGrid(false);
+      S.busy = false;
+      afterPass(firstOfSpin, 0, 0, 0);
+      return;
+    }
+
+    // animate matches/merges
+    for(var i=0;i<res.animMatch.length;i++){ var m=res.animMatch[i]; paintCell(m[0],m[1],"match"); }
+    for(var j=0;j<res.animCool.length;j++){ var cc=res.animCool[j]; paintCell(cc[0],cc[1],"coolclear"); }
+    for(var k=0;k<res.animMerged.length;k++){ var mm=res.animMerged[k]; paintCell(mm[0],mm[1],"merged"); }
+
+    // apply pay + heat
+    S.riding += res.pay;
+    S.pass += 1;
+    var prevBand = S.band;
+    S.heat = Math.max(0, Math.min(HEAT_MAX, S.heat + res.heatDelta));
+    S.band = bandAt(S.heat);
+
+    renderPots(); renderGauge();
+
+    // after match anim, settle gravity + refill
+    setTimeout(function(){
+      applyGravity();
+      fillEmpty(false);
+      paintGrid(false);
+      // mark newly fallen/born cells gently
+      renderGauge(); renderPots();
+
+      var bandJumped = S.band > prevBand;
+      var msg;
+      if(res.pay>0){
+        msg = "Merged for +"+fmt(res.pay)+" at "+BANDS[prevBand].mult+"x.";
+        if(res.coolClears>0) msg += " Coolant vented some heat.";
+        if(bandJumped) msg += " 🔥 Heat crossed into "+BANDS[S.band].name+" — multiplier now "+BANDS[S.band].mult+"x!";
+        log(msg, bandJumped?"hot":"win");
+      } else if(res.coolClears>0){
+        log("Coolant rods cleared — heat bled off "+Math.abs(res.heatDelta)+"°.", "info", "🧊");
+      }
+
+      S.busy = false;
+      afterPass(firstOfSpin, res.pay, res.heatDelta, res.merges);
+    }, 380);
+  }
+
+  // decide what happens after a merge pass: breach roll, crit-survive -> meltdown, else pause
+  function afterPass(firstOfSpin, pay, heatDelta, merges){
+    // BREACH roll happens AFTER a pass while hot (Red/Critical). Honest.
+    var bc = breachChance(S.heat);
+    var inCrit = (S.band === 3);
+
+    // if we just completed a pass while in CRITICAL and survived breach -> arm MELTDOWN
+    function maybeMeltdown(){
+      if(inCrit){
+        S.critSurvived = true;
+        log("Held a full pass at CRITICAL — MELTDOWN armed!", "hot", "☢️");
+        renderAll(false);
+        setTimeout(startMeltdown, 700);
+        return true;
+      }
+      return false;
+    }
+
+    if(bc > 0){
+      // roll breach
+      if(Math.random() < bc){
+        setTimeout(function(){ doBreach(); }, 250);
+        return;
+      }
+    }
+
+    // survived. if in critical -> meltdown trigger
+    if(maybeMeltdown()) return;
+
+    // otherwise: pause for player decision (VENT / STOKE / CASH)
+    renderAll(false);
+    if(S.band>=2){
+      log("Survived the pass. "+(Math.round(breachChance(S.heat)*100))+"% breach next. VENT to bank "+fmt(S.riding)+", STOKE to push hotter, or CASH OUT.", "hot");
+    } else {
+      log("Pass resolved. VENT to bank & cool, STOKE to build heat, or CASH OUT "+fmt(S.banked+S.riding)+".", "info");
+    }
+  }
+
+  function seedMatch(){
+    // plant a small adjacent pair of a low grade to guarantee ongoing action
+    var r = Math.floor(Math.random()*ROWS);
+    var c = Math.floor(Math.random()*(COLS-1));
+    var g = Math.random()<0.7?0:1;
+    S.grid[idx(r,c)]   = {kind:"fuel", g:g};
+    S.grid[idx(r,c+1)] = {kind:"fuel", g:g};
+  }
+
+  // ================= VENT / STOKE / CASH =================
+  function doVent(){
+    if(S.busy || S.phase!=="playing") return;
+    // bank the riding pot (locked safe)
+    var moved = S.riding;
+    S.banked += S.riding;
+    S.riding = 0;
+    // drop one band: set heat to just-below current band's floor (into band below)
+    var prevBand = S.band;
+    if(S.band > 0){
+      S.heat = Math.max(0, BANDS[S.band].min - 6); // dip below the threshold into lower band
+      S.band = bandAt(S.heat);
+    } else {
+      S.heat = Math.max(0, S.heat - 12);
+      S.band = bandAt(S.heat);
+    }
+    renderPots(); renderGauge();
+    var hissTxt = moved>0 ? ("Vented — locked "+fmt(moved)+" cr safe.") : "Vented — no riding credits yet.";
+    if(prevBand>0) hissTxt += " Cooled to "+BANDS[S.band].name+" ("+BANDS[S.band].mult+"x). 💨";
+    log(hissTxt, "info", "💨");
+
+    // continue: next merge pass
+    S.busy = true; renderButtons();
+    setTimeout(function(){ runMergeLayer(false); }, 420);
+  }
+
+  function doStoke(){
+    if(S.busy || S.phase!=="playing") return;
+    log("Stoking — heat held, credits still riding. The dome reddens…", "hot", "🔥");
+    S.busy = true; renderButtons();
+    setTimeout(function(){ runMergeLayer(false); }, 360);
+  }
+
+  function doCash(){
+    if(S.busy || S.phase!=="playing") return;
+    var total = S.banked + S.riding;
+    S.credits += total;
+    log("Cashed out: banked "+fmt(S.banked)+" + riding "+fmt(S.riding)+" = +"+fmt(total)+" cr. Core idled safely.", "win", "💰");
+    endSpin();
+    flashCred();
+  }
+
+  function endSpin(){
+    S.phase = "idle";
+    S.heat = 0; S.band = 0;
+    S.banked = 0; S.riding = 0;
+    S.critSurvived = false;
+    renderAll(false);
+    if(S.credits < S.bet && S.credits < 5) outOfCredits();
+  }
+
+  // ================= BREACH =================
+  function doBreach(){
+    var lost = S.riding;
+    var kept = S.banked;
+    // screen shake
+    el.wrap.classList.remove("shake"); void el.wrap.offsetWidth; el.wrap.classList.add("shake");
+    // flash dome red
+    el.dome.classList.add("crit");
+    log("💥 CONTAINMENT BREACH! Lost "+fmt(lost)+" riding. Kept "+fmt(kept)+" vented.", "bust", "💥");
+
+    S.credits += kept; // banked is safe
+    S.phase = "over";
+
+    setTimeout(function(){
+      showOverlay({
+        cls:"bust",
+        title:"⚠ CONTAINMENT BREACH",
+        bodyHTML:
+          '<p>The core let go at <b>'+Math.round(S.heat)+'°</b> in the '+BANDS[S.band].name+' band.</p>'+
+          '<p>Riding credits lost: <b style="color:var(--bad)">−'+fmt(lost)+'</b></p>'+
+          '<p class="num">+'+fmt(kept)+' cr</p>'+
+          '<p>You keep only what you <b>VENTED</b>. The gauge was a real bank-or-bust.</p>',
+        buttons:[{label:"Re-arm core", cls:"", on:function(){
+          hideOverlay();
+          S.banked = 0; S.riding = 0; S.heat=0; S.band=0; S.phase="idle";
+          renderAll(false);
+          log("Core re-armed. Pick a bet and SPIN.", "info", "⚛️");
+          if(S.credits < S.bet && S.credits < 5) outOfCredits();
+        }}]
+      });
+    }, 560);
+  }
+
+  // ================= MELTDOWN FEATURE =================
+  function startMeltdown(fromTest){
+    S.phase = "meltdown";
+    S.busy = true;
+    // bank any riding first conceptually — the meltdown payout is separate & huge
+    renderButtons();
+
+    // FLOOD the core with antimatter, then chain-merge EVERYTHING at x10
+    el.dome.classList.add("crit");
+    log("☢️ MELTDOWN — flooding the core with antimatter at 10x!", "hot", "☢️");
+
+    // visual flood
+    for(var i=0;i<ROWS*COLS;i++) S.grid[i] = {kind:"anti"};
+    paintGrid(true);
+
+    // compute stacked payout: every cell pays antimatter base * 10, plus a growing chain bonus
+    var cells = ROWS*COLS;
+    var perCell = ANTI.base * 10;       // 40 * 10 = 400 per cell baseline
+    var base = perCell * cells;          // ~12,000 baseline (× small bets normalized below)
+    // normalize to bet scale (bet 10 = baseline). chain bonus ramps.
+    var betScale = S.bet / 10;
+    var chainBonus = 1 + Math.random()*1.2;   // 1.0 .. 2.2 stacking factor
+    var stacked = Math.round(base * betScale * chainBonus / 10) * 10; // round to 10
+    S._meltStack = stacked;
+
+    // animate a quick chain sweep across the antimatter grid
+    var seq = [];
+    for(var r=0;r<ROWS;r++) for(var c=0;c<COLS;c++) seq.push([r,c]);
+    var step = 0;
+    var sweep = setInterval(function(){
+      if(step >= seq.length){ clearInterval(sweep); afterFlood(stacked, betScale); return; }
+      var n = seq[step];
+      paintCell(n[0],n[1],"merged");
+      floaty(n[0],n[1],"+"+fmt(perCell*betScale),"pay");
+      step++;
+    }, 55);
+  }
+
+  function afterFlood(stacked, betScale){
+    log("Antimatter chain complete — stacked payout "+fmt(stacked)+" cr. Now SEAL the containment.", "hot", "⚛️");
+    // CONTAINMENT mini-game: a marker sweeps; press SEAL inside the green target -> FUSION jackpot (full stack)
+    // overrun (miss) -> capped at safe ceiling.
+    var ceiling = Math.round(MELT_CEIL_MULT * S.bet);
+    showContainment(stacked, ceiling, betScale);
+  }
+
+  // containment timing meter inside overlay
+  var containTimer = null;
+  function showContainment(stacked, ceiling, betScale){
+    // target zone position/width (the "fill" you must cap). center-ish, modest width for skill.
+    var targetStart = 64;   // % of track
+    var targetEnd   = 82;   // % of track  (overrun beyond this)
+    var html =
+      '<p>The chain is white-hot. <b>Fill</b> the containment to the green band and <b>SEAL</b> it.</p>'+
+      '<div class="contain">'+
+        '<div class="clab"><span>CONTAINMENT</span><span>cap in the green = FUSION jackpot</span></div>'+
+        '<div class="ctrack" id="ctrack">'+
+          '<div class="ctarget" id="ctarget" style="left:'+targetStart+'%; width:'+(targetEnd-targetStart)+'%"><span class="tt">SEAL HERE</span></div>'+
+          '<div class="cfill" id="cfill"></div>'+
+          '<div class="cmark" id="cmark" style="left:0%"></div>'+
+        '</div>'+
+        '<div class="stacknum">Stacked payout riding: <b>'+fmt(stacked)+' cr</b> · overrun caps at '+fmt(ceiling)+'</div>'+
+      '</div>';
+    showOverlay({
+      cls:"melt",
+      title:"☢️ MELTDOWN — CONTAINMENT",
+      bodyHTML: html,
+      buttons:[{label:"⏹ SEAL CONTAINMENT", cls:"seal", on:function(){ sealContainment(stacked, ceiling, targetStart, targetEnd); }}]
+    });
+
+    // sweep the marker + grow fill together
+    var pos = 0, dir = 1;
+    var speed = 1.05;          // % per tick (skill-but-fair)
+    var cfill = $("cfill"), cmark = $("cmark");
+    if(containTimer) clearInterval(containTimer);
+    S._contPos = 0; S._contSealed = false;
+    containTimer = setInterval(function(){
+      pos += dir*speed;
+      if(pos >= 100){ pos = 100; dir = -1; }       // bounce so it never runs away forever
+      if(pos <= 0){ pos = 0; dir = 1; }
+      S._contPos = pos;
+      if(cfill){
+        cfill.style.width = pos + "%";
+        cfill.classList.toggle("over", pos > targetEnd);
+      }
+      if(cmark) cmark.style.left = pos + "%";
+    }, 28);
+  }
+
+  function sealContainment(stacked, ceiling, targetStart, targetEnd){
+    if(S._contSealed) return;
+    S._contSealed = true;
+    if(containTimer){ clearInterval(containTimer); containTimer = null; }
+    var pos = S._contPos || 0;
+    var sealed = (pos >= targetStart && pos <= targetEnd);
+    var overrun = pos > targetEnd;
+
+    var payout, title, bodyTop, jackpot;
+    if(sealed){
+      jackpot = Math.round(stacked * 1.5);   // FUSION jackpot = boosted full stack
+      payout = jackpot;
+      title = "✦ FUSION JACKPOT";
+      bodyTop = '<p>Sealed in the green at <b>'+Math.round(pos)+'%</b> — perfect containment.</p>'+
+                '<p>Stacked payout <b>'+fmt(stacked)+'</b> ignites into the <b style="color:var(--gold)">FUSION jackpot</b>.</p>';
+    } else if(overrun){
+      payout = Math.min(stacked, ceiling);
+      title = "MELTDOWN CONTAINED";
+      bodyTop = '<p>Overran the band at <b>'+Math.round(pos)+'%</b> — capped at the safe ceiling.</p>';
+    } else {
+      // sealed early (below target) -> partial, scaled by how close
+      var frac = 0.45 + (pos/targetStart)*0.45;     // 45%..90% of stack
+      payout = Math.round(stacked * Math.min(0.9, frac));
+      title = "PARTIAL CONTAINMENT";
+      bodyTop = '<p>Sealed early at <b>'+Math.round(pos)+'%</b> — partial chain captured.</p>';
+    }
+
+    S.credits += payout;
+
+    var cls = sealed ? "melt" : "";
+    el.ovcard.className = "ovcard " + cls;
+    el.ovTitle.textContent = title;
+    el.ovBody.innerHTML = bodyTop + '<p class="num">+'+fmt(payout)+' cr</p>';
+    el.ovRow.innerHTML = "";
+    var btn = document.createElement("button");
+    btn.textContent = "Collect & re-arm";
+    btn.onclick = function(){
+      hideOverlay();
+      el.dome.classList.remove("crit","hot");
+      S.phase = "idle";
+      S.heat = 0; S.band = 0; S.banked = 0; S.riding = 0; S.busy = false;
+      S.critSurvived = false;
+      newCore();
+      renderAll(true);
+      flashCred();
+      log("MELTDOWN paid +"+fmt(payout)+" cr. Core re-armed — SPIN again.", "win", "💰");
+      if(S.credits < S.bet && S.credits < 5) outOfCredits();
+    };
+    el.ovRow.appendChild(btn);
+    flashCred();
+  }
+
+  // ================= OVERLAY =================
+  function showOverlay(o){
+    el.ovcard.className = "ovcard " + (o.cls||"");
+    el.ovTitle.textContent = o.title;
+    el.ovBody.innerHTML = o.bodyHTML||"";
+    el.ovRow.innerHTML = "";
+    var btns = o.buttons||[];
+    for(var i=0;i<btns.length;i++){
+      (function(b){
+        var node = document.createElement("button");
+        node.className = b.cls||"";
+        node.textContent = b.label;
+        node.onclick = b.on;
+        el.ovRow.appendChild(node);
+      })(btns[i]);
+    }
+    el.ov.classList.add("on");
+  }
+  function hideOverlay(){ el.ov.classList.remove("on"); }
+
+  // ================= OUT OF CREDITS =================
+  function outOfCredits(){
+    showOverlay({
+      cls:"bust",
+      title:"REACTOR OFFLINE",
+      bodyHTML:'<p>The bay is out of credits to charge the core.</p>'+
+               '<p class="num">'+fmt(S.credits)+' cr</p>'+
+               '<p>Reset the float to keep prototyping.</p>',
+      buttons:[{label:"Reset to "+START_CREDITS, cls:"", on:function(){ hideOverlay(); doReset(); }}]
+    });
+  }
+
+  // ================= TEST FEATURE =================
+  function testFeature(){
+    if(S.busy || S.phase==="meltdown") return;
+    // ensure a live, paid spin exists, then force MELTDOWN immediately
+    if(S.phase !== "playing"){
+      if(S.credits < S.bet){
+        if(S.credits < S.bet) S.credits = Math.max(S.credits, S.bet);
+      }
+      S.credits = Math.max(0, S.credits - S.bet);
+      S.phase = "playing";
+      S.banked = 0; S.riding = 0;
+      flashCred();
+    }
+    // push to critical visuals and arm
+    S.heat = HEAT_MAX; S.band = 3;
+    // give a little riding so the player sees what 'kept-safe-vs-stack' means
+    if(S.riding <= 0) S.riding = S.bet * 4;
+    renderGauge(); renderPots();
+    log("⚡ TEST — forcing MELTDOWN at CRITICAL…", "hot", "⚡");
+    setTimeout(function(){ startMeltdown(true); }, 300);
+  }
+
+  // ================= RESET / BET =================
+  function doReset(){
+    var keepBet = S ? S.bet : 10;
+    var keepOc = S ? S.overclock : false;
+    if(containTimer){ clearInterval(containTimer); containTimer=null; }
+    S = fresh();
+    S.bet = keepBet; S.overclock = keepOc;
+    hideOverlay();
+    el.dome.classList.remove("crit","hot");
+    newCore();
+    setBet(S.bet);
+    setOverclock(S.overclock, true);
+    renderAll(true);
+    log("Float reset to "+START_CREDITS+" cr. Pick a bet and SPIN.", "info", "⚛️");
+  }
+
+  function setBet(v){
+    if(S.phase==="playing" || S.busy) return;
+    S.bet = v;
+    var chips = document.querySelectorAll(".chip");
+    for(var i=0;i<chips.length;i++) chips[i].classList.toggle("sel", parseInt(chips[i].getAttribute("data-bet"),10)===v);
+    el.stakeShow.textContent = v;
+    renderButtons();
+  }
+
+  function setOverclock(on, silent){
+    if((S.phase==="playing"||S.busy) && !silent) return;
+    S.overclock = on;
+    el.btnOclk.classList.toggle("on", on);
+    el.btnOclk.textContent = on ? "⚡ OVERCLOCK: ON" : "⚡ OVERCLOCK: OFF";
+    if(!silent){
+      log(on ? "OVERCLOCK on — coolant rods removed. Heat climbs faster, no natural relief. Scarier curve."
+             : "OVERCLOCK off — coolant rods back in the mix for a calmer game.", "info", on?"🔥":"🧊");
+    }
+  }
+
+  // ================= WIRE UP =================
+  function wire(){
+    var chips = document.querySelectorAll(".chip");
+    for(var i=0;i<chips.length;i++){
+      chips[i].addEventListener("click", function(){ try{ setBet(parseInt(this.getAttribute("data-bet"),10)); }catch(e){ recover(e); } });
+    }
+    el.btnOclk.addEventListener("click", function(){ try{ setOverclock(!S.overclock); }catch(e){ recover(e); } });
+    el.btnSpin.addEventListener("click", function(){ try{ startSpin(); }catch(e){ recover(e); } });
+    el.btnVent.addEventListener("click", function(){ try{ doVent(); }catch(e){ recover(e); } });
+    el.btnStoke.addEventListener("click", function(){ try{ doStoke(); }catch(e){ recover(e); } });
+    el.btnCash.addEventListener("click", function(){ try{ doCash(); }catch(e){ recover(e); } });
+    el.btnTest.addEventListener("click", function(){ try{ testFeature(); }catch(e){ recover(e); } });
+    el.btnReset.addEventListener("click", function(){ try{ doReset(); }catch(e){ recover(e); } });
+
+    document.addEventListener("keydown", function(ev){
+      if(ev.target && /input|textarea/i.test(ev.target.tagName)) return;
+      var k = (ev.key||"").toLowerCase();
+      if(k===" " || k==="enter"){
+        ev.preventDefault();
+        if(S.phase==="playing"){ if(!el.btnStoke.disabled) el.btnStoke.click(); }
+        else if(!el.btnSpin.disabled) el.btnSpin.click();
+      }
+      else if(k==="v"){ if(!el.btnVent.disabled && el.btnVent.style.display!=="none") el.btnVent.click(); }
+      else if(k==="c"){ if(!el.btnCash.disabled && el.btnCash.style.display!=="none") el.btnCash.click(); }
+      else if(k==="t"){ if(!el.btnTest.disabled) el.btnTest.click(); }
+    });
+  }
+
+  // ================= CRASH GUARD =================
+  function recover(e){
+    try{
+      if(window.console && console.error) console.error("Recovered:", e);
+      if(containTimer){ clearInterval(containTimer); containTimer=null; }
+      if(!S) S = fresh();
+      S.busy = false;
+      if(S.phase==="meltdown") S.phase="idle";
+      renderAll(false);
+      log("Reactor hiccup — recovered. Carry on.", "info", "🛠️");
+    }catch(_){}
+  }
+  window.addEventListener("error", function(){ try{ recover("window"); }catch(_){} });
+
+  // ================= BOOT =================
+  function init(){
+    S = fresh();
+    buildGridDom();
+    newCore();
+    wire();
+    setBet(S.bet);
+    setOverclock(false, true);
+    renderAll(true);
+  }
+  try{ init(); }catch(e){
+    document.body.innerHTML = '<div style="color:#e8e8f0;font-family:monospace;padding:24px">'
+      + 'CRITICAL MASS failed to start. <button onclick="location.reload()">Reload</button></div>';
+  }
+})();
+</script>
+</body>
+</html>

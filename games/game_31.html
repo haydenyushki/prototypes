@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Landslide</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #topbar{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+  #title{font-weight:bold;font-size:18px;color:#ff3e6e;letter-spacing:1px}
+  #credits{font-size:16px;color:#ffcf4d}
+  #main{flex:1;display:flex;min-height:0;padding:8px;gap:8px}
+  #tiermeter{width:70px;background:#1e1e2e;border-radius:6px;padding:6px;display:flex;flex-direction:column;justify-content:space-between;font-size:11px}
+  .tierrow{padding:4px;text-align:center;border-radius:4px;margin:2px 0;opacity:.4}
+  .tierrow.active{opacity:1;box-shadow:0 0 8px currentColor}
+  #playzone{flex:1;display:flex;flex-direction:column;min-width:0;align-items:center}
+  #gridwrap{position:relative;flex:1;display:flex;align-items:center;justify-content:center;min-height:0;width:100%}
+  #grid{display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(5,1fr);gap:3px;background:#1a1a28;padding:6px;border-radius:8px;aspect-ratio:6/5;max-height:100%;max-width:100%}
+  .cell{background:#262636;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:clamp(14px,4.5vmin,34px);position:relative;transition:transform .18s ease;user-select:none}
+  .cell.empty{background:#1d1d29;box-shadow:inset 0 0 6px #000}
+  .cell.win{animation:flash .35s ease;box-shadow:0 0 12px #ffcf4d}
+  @keyframes flash{0%,100%{box-shadow:0 0 4px #ffcf4d}50%{box-shadow:0 0 20px #ffcf4d;transform:scale(1.12)}}
+  .floatpay{position:absolute;color:#ffcf4d;font-weight:bold;font-size:13px;pointer-events:none;text-shadow:0 0 6px #000;animation:rise 1s ease forwards}
+  @keyframes rise{to{transform:translateY(-30px);opacity:0}}
+  #controls{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:6px;width:100%}
+  button{background:#262636;color:#e8e8f0;border:1px solid #3a3a4e;border-radius:6px;padding:8px 12px;font-family:inherit;font-size:13px;cursor:pointer;transition:.12s}
+  button:hover:not(:disabled){background:#33334a}
+  button:disabled{opacity:.35;cursor:default}
+  .arrowbtn{font-size:20px;min-width:64px}
+  .arrowbtn.pulse{animation:pulse .6s infinite;border-color:#3ef0c0;color:#3ef0c0}
+  @keyframes pulse{50%{box-shadow:0 0 16px #3ef0c0;background:#1e3a33}}
+  #spinbtn{background:#ff3e6e;color:#fff;font-weight:bold;border:none}
+  #spinbtn:hover:not(:disabled){background:#ff5c86}
+  #testbtn{background:#3ef0c0;color:#0a2a23;font-weight:bold;border:none}
+  #msg{padding:6px 14px;background:#1e1e2e;border-top:1px solid #2a2a3e;font-size:13px;min-height:30px;text-align:center}
+  .demolish #grid{box-shadow:0 0 24px #ff3e6e}
+  #bet{display:flex;align-items:center;gap:4px;font-size:13px}
+  #betval{color:#ffcf4d;min-width:30px;text-align:center}
+  .sidebet{font-size:12px;display:flex;align-items:center;gap:4px}
+</style>
+</head>
+<body>
+<div id="topbar">
+  <div id="title">⛏ LANDSLIDE</div>
+  <div id="credits">CREDITS <span id="creditval">1000</span></div>
+</div>
+<div id="main">
+  <div id="tiermeter">
+    <div class="tierrow" id="tier3" style="color:#ffcf4d;background:#3a2f10">⭐<br>Keystone</div>
+    <div class="tierrow" id="tier2" style="color:#3ef0c0;background:#103a33">⚛<br>Core</div>
+    <div class="tierrow" id="tier1" style="color:#a0c8ff;background:#1a2540">▦<br>Plate</div>
+    <div class="tierrow active" id="tier0" style="color:#c8a878;background:#332515">⚙<br>Bolt</div>
+    <div style="text-align:center;margin-top:4px;color:#ffcf4d">KEYS<br><span id="keycount">0</span>/4</div>
+  </div>
+  <div id="playzone">
+    <div id="gridwrap"><div id="grid"></div></div>
+    <div id="controls">
+      <div id="bet"><button id="betdown">-</button>BET<span id="betval">10</span><button id="betup">+</button></div>
+      <button id="spinbtn">SPIN</button>
+      <button class="arrowbtn" id="leftbtn" disabled>◀</button>
+      <button class="arrowbtn" id="rightbtn" disabled>▶</button>
+      <button id="autobtn" disabled>AUTO-DROP</button>
+      <label class="sidebet"><input type="checkbox" id="bigtip">Big Tip (max slide)</label>
+      <button id="testbtn">⚡ TEST FEATURE</button>
+      <button id="resetbtn">Reset</button>
+    </div>
+  </div>
+</div>
+<div id="msg">Press SPIN. Match 5+ touching symbols, then steer the collapse.</div>
+<script>
+(function(){
+  const COLS=6, ROWS=5;
+  // tiers: 0 bolt,1 plate,2 core,3 keystone
+  const SYM=['⚙','▦','⚛','⭐'];
+  const COLORS=['#c8a878','#a0c8ff','#3ef0c0','#ffcf4d'];
+  const WEIGHTS=[42,30,18,10]; // weighted reels favouring low tiers
+  let grid=[]; // grid[r][c] = tier or null
+  let credits=1000, bet=10, keys=0, demolish=false, demoMult=1, busy=false, awaitingSlide=false, chainWin=0, demoNoWin=0;
+
+  const $=id=>document.getElementById(id);
+  const gridEl=$('grid');
+  const cells=[];
+
+  function buildGridDom(){
+    gridEl.innerHTML='';
+    cells.length=0;
+    for(let r=0;r<ROWS;r++){cells.push([]);
+      for(let c=0;c<COLS;c++){const d=document.createElement('div');d.className='cell';gridEl.appendChild(d);cells[r].push(d);}
+    }
+  }
+  buildGridDom();
+
+  function weightedTier(){
+    const w = demolish ? [30,28,24,18] : WEIGHTS;
+    let tot=w.reduce((a,b)=>a+b,0), x=Math.random()*tot;
+    for(let i=0;i<w.length;i++){if(x<w[i])return i;x-=w[i];}
+    return 0;
+  }
+  function fillGrid(){
+    grid=[];
+    for(let r=0;r<ROWS;r++){const row=[];for(let c=0;c<COLS;c++)row.push(weightedTier());grid.push(row);}
+  }
+
+  function render(){
+    for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+      const cell=cells[r][c], t=grid[r][c];
+      cell.classList.remove('win');
+      if(t===null||t===undefined){cell.classList.add('empty');cell.textContent='';cell.style.color='';}
+      else{cell.classList.remove('empty');cell.textContent=SYM[t];cell.style.color=COLORS[t];}
+    }
+    $('creditval').textContent=Math.floor(credits);
+    $('keycount').textContent=keys;
+    for(let i=0;i<4;i++)$('tier'+i).classList.remove('active');
+    // highlight highest tier present
+    let hi=0;for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(grid[r][c]!=null&&grid[r][c]>hi)hi=grid[r][c];
+    $('tier'+hi).classList.add('active');
+    document.body.classList.toggle('demolish',demolish);
+  }
+
+  // find connected clusters of same tier
+  function findClusters(){
+    const seen=Array.from({length:ROWS},()=>Array(COLS).fill(false));
+    const clusters=[];
+    for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+      if(seen[r][c]||grid[r][c]==null)continue;
+      const t=grid[r][c], stack=[[r,c]], group=[];
+      seen[r][c]=true;
+      while(stack.length){const [cr,cc]=stack.pop();group.push([cr,cc]);
+        [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dr,dc])=>{const nr=cr+dr,nc=cc+dc;
+          if(nr>=0&&nr<ROWS&&nc>=0&&nc<COLS&&!seen[nr][nc]&&grid[nr][nc]===t){seen[nr][nc]=true;stack.push([nr,nc]);}});
+      }
+      if(group.length>=5)clusters.push({tier:t,cells:group});
+    }
+    return clusters;
+  }
+
+  function floatPay(r,c,amt){
+    const f=document.createElement('div');f.className='floatpay';f.textContent='+'+amt;
+    const rect=cells[r][c];f.style.left=rect.offsetLeft+'px';f.style.top=rect.offsetTop+'px';
+    gridEl.appendChild(f);setTimeout(()=>f.remove(),1000);
+  }
+
+  function scoreAndClear(){
+    const clusters=findClusters();
+    if(clusters.length===0)return false;
+    let spinWin=0;
+    clusters.forEach(cl=>{
+      const base = (cl.tier+1)*cl.cells.length*bet*0.4;
+      const amt=Math.round(base*demoMult);
+      spinWin+=amt;
+      if(cl.tier===3)keys+=cl.cells.length; // count keystones cleared
+      const [pr,pc]=cl.cells[0];floatPay(pr,pc,amt);
+      cl.cells.forEach(([r,c])=>{cells[r][c].classList.add('win');grid[r][c]=null;});
+    });
+    credits+=spinWin;chainWin+=spinWin;
+    if(demolish)demoMult++;
+    render();
+    setMsg('Cleared '+clusters.length+' group(s) +'+spinWin+(demolish?'  ▶ MULT x'+demoMult:'')+'. Steer the slide!');
+    return true;
+  }
+
+  // slide all symbols toward dir ('L' or 'R')
+  function slide(dir){
+    const big=$('bigtip').checked;
+    for(let r=0;r<ROWS;r++){
+      let vals=[];for(let c=0;c<COLS;c++)if(grid[r][c]!=null)vals.push(grid[r][c]);
+      const empty=COLS-vals.length;
+      let newrow=Array(COLS).fill(null);
+      if(big){ // max compaction to wall always
+        if(dir==='R'){for(let i=0;i<vals.length;i++)newrow[COLS-vals.length+i]=vals[i];}
+        else{for(let i=0;i<vals.length;i++)newrow[i]=vals[i];}
+      } else {
+        // gravity sideways: compact toward chosen wall (same as big actually for a row) — keep distinct: normal also compacts but we model identically per-row; difference comes from columns staying.
+        if(dir==='R'){for(let i=0;i<vals.length;i++)newrow[COLS-vals.length+i]=vals[i];}
+        else{for(let i=0;i<vals.length;i++)newrow[i]=vals[i];}
+      }
+      grid[r]=newrow;
+    }
+    // upgrades: symbol adjacent to 2+ of own kind upgrades one tier
+    const ups=[];
+    for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+      const t=grid[r][c];if(t==null||t>=3)continue;
+      let cnt=0;[[1,0],[-1,0],[0,1],[0,-1]].forEach(([dr,dc])=>{const nr=r+dr,nc=c+dc;if(nr>=0&&nr<ROWS&&nc>=0&&nc<COLS&&grid[nr][nc]===t)cnt++;});
+      if(cnt>=2)ups.push([r,c]);
+    }
+    ups.forEach(([r,c])=>{grid[r][c]++;cells[r][c].classList.add('win');});
+    if(big){ // big tip: gaps can leave board sparse — small chance to lose loose pieces off the wall
+      for(let r=0;r<ROWS;r++){let count=0;for(let c=0;c<COLS;c++)if(grid[r][c]!=null)count++;
+        if(count<=2&&Math.random()<0.4){for(let c=0;c<COLS;c++)grid[r][c]=null;}}
+    }
+    // demolition: drop a wrecking weight on chosen side, smash a low symbol up two tiers
+    if(demolish){
+      const col = dir==='R'?COLS-1:0;
+      const candidates=[];for(let r=0;r<ROWS;r++)if(grid[r][col]!=null&&grid[r][col]<2)candidates.push(r);
+      if(candidates.length){const r=candidates[Math.floor(Math.random()*candidates.length)];grid[r][col]=Math.min(3,grid[r][col]+2);cells[r][col].classList.add('win');}
+    }
+  }
+
+  function refillTop(){
+    for(let c=0;c<COLS;c++){
+      // collect existing bottom-up
+      let stack=[];for(let r=ROWS-1;r>=0;r--)if(grid[r][c]!=null)stack.push(grid[r][c]);
+      for(let r=ROWS-1;r>=0;r--){grid[r][c] = stack.length? stack.shift() : weightedTier();}
+    }
+  }
+
+  function setMsg(t){$('msg').textContent=t;}
+
+  function checkKeystoneTrigger(){
+    if(!demolish && keys>=4){startDemolition();return true;}
+    return false;
+  }
+
+  function startDemolition(){
+    demolish=true;demoMult=1;demoNoWin=0;keys=0;
+    setMsg('💥 DEMOLITION! Wrecking weights drop & multiplier climbs. Steer the chaos!');
+    render();
+    // re-score immediately in case board has clusters
+    setTimeout(()=>{ if(!scoreAndClear()){armSlide();} else {armSlide();} },300);
+  }
+
+  function endDemolition(){
+    demolish=false;demoMult=1;
+    setMsg('Demolition over. Banked '+Math.round(chainWin)+' this chain.');
+  }
+
+  function armSlide(){
+    awaitingSlide=true;busy=true;
+    $('leftbtn').disabled=false;$('rightbtn').disabled=false;$('autobtn').disabled=false;
+    $('leftbtn').classList.add('pulse');$('rightbtn').classList.add('pulse');
+    $('spinbtn').disabled=true;
+  }
+  function disarmSlide(){
+    awaitingSlide=false;
+    $('leftbtn').disabled=true;$('rightbtn').disabled=true;$('autobtn').disabled=true;
+    $('leftbtn').classList.remove('pulse');$('rightbtn').classList.remove('pulse');
+  }
+
+  function doSlide(dir){
+    if(!awaitingSlide)return;
+    disarmSlide();
+    slide(dir);
+    render();
+    setTimeout(()=>{
+      const won=scoreAndClear();
+      if(demolish){
+        if(won){demoNoWin=0;} else {demoNoWin++;}
+        if(checkKeystoneTrigger()){/*already in demo*/}
+        if(demoNoWin>=2){endDemolition();finishChain();return;}
+        // continue demolition chain
+        armSlide();
+        return;
+      }
+      // base mode
+      if(checkKeystoneTrigger())return; // demolition started
+      if(won){armSlide();}
+      else{finishChain();}
+    },360);
+  }
+
+  function finishChain(){
+    busy=false;disarmSlide();
+    $('spinbtn').disabled=false;
+    if(!demolish){refillTop();render();}
+    setMsg('Chain ended. Won '+Math.round(chainWin)+' total. SPIN again.');
+    if(credits<bet) ensurePlayable();
+  }
+
+  function spin(){
+    if(busy)return;
+    if($('bigtip').checked && credits<bet*2){setMsg('Need '+(bet*2)+' for Big Tip bet.');return;}
+    if(credits<bet){ensurePlayable();return;}
+    credits -= bet + ($('bigtip').checked?bet:0);
+    chainWin=0;keys=0;demoMult=1;
+    fillGrid();render();
+    setMsg('Reels filled. Looking for clusters...');
+    setTimeout(()=>{
+      const won=scoreAndClear();
+      if(checkKeystoneTrigger())return;
+      if(won){armSlide();}
+      else{
+        busy=true;
+        setMsg('No clusters this spin. Steer once to try toppling a match...');
+        armSlide(); // still let them steer once for skill feel
+        // but if no win after slide it'll just finish
+      }
+    },350);
+  }
+
+  function ensurePlayable(){
+    if(credits<bet){setMsg('Out of credits! Press Reset.');$('spinbtn').disabled=true;}
+  }
+
+  // controls
+  $('spinbtn').onclick=spin;
+  $('leftbtn').onclick=()=>doSlide('L');
+  $('rightbtn').onclick=()=>doSlide('R');
+  $('autobtn').onclick=()=>doSlide(Math.random()<0.5?'L':'R');
+  $('betup').onclick=()=>{bet=Math.min(100,bet+10);$('betval').textContent=bet;};
+  $('betdown').onclick=()=>{bet=Math.max(10,bet-10);$('betval').textContent=bet;};
+  $('resetbtn').onclick=()=>{credits=1000;keys=0;demolish=false;demoMult=1;busy=false;chainWin=0;disarmSlide();$('spinbtn').disabled=false;fillGrid();for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)grid[r][c]=null;render();setMsg('Credits restored. Press SPIN.');};
+  $('testbtn').onclick=()=>{
+    if(busy)return;
+    if(credits>=bet)credits-=bet;
+    chainWin=0;keys=4;
+    // build a board with keystones & clusters for show
+    fillGrid();
+    // seed some clusters
+    for(let c=0;c<COLS;c++){grid[0][c]=2;grid[1][c]=2;}
+    render();
+    setMsg('⚡ Forcing DEMOLITION...');
+    setTimeout(()=>startDemolition(),300);
+  };
+
+  fillGrid();for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)grid[r][c]=null;render();
+})();
+</script>
+</body>
+</html>

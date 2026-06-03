@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Rounds</title>
+<style>
+html,body{margin:0;height:100%}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+#bar{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:1px solid #2a2a3e}
+#bar h1{font-size:18px;margin:0;color:#ff3e6e;letter-spacing:2px}
+#cred{font-size:16px;color:#ffcf4d}
+#wrap{flex:1;display:flex;min-height:0}
+#ring{flex:1;position:relative;min-width:0}
+.door{position:absolute;width:46px;height:46px;border:2px solid #2a2a3e;border-radius:6px;background:#1e1e2e;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;box-sizing:border-box;transition:.15s}
+.door .ic{font-size:17px;line-height:1}
+.door .vv{font-size:9px;color:#ffcf4d}
+.door.here{border-color:#ff3e6e;box-shadow:0 0 14px rgba(255,62,110,.7)}
+.door.coll{border-color:#3ef0c0}
+.door.pent{border-color:#ffcf4d;background:#2a2410}
+.token{position:absolute;font-size:24px;z-index:9;transition:left .12s linear,top .12s linear;pointer-events:none}
+#center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center}
+#center .big{font-size:30px;color:#ff3e6e;font-weight:bold}
+#side{width:200px;background:#1e1e2e;border-left:1px solid #2a2a3e;padding:10px;display:flex;flex-direction:column;gap:8px;box-sizing:border-box}
+.stat{font-size:13px;background:#14141f;border:1px solid #2a2a3e;border-radius:5px;padding:7px 9px}
+.stat b{color:#3ef0c0}
+button{font-family:inherit;font-size:14px;padding:10px;border:none;border-radius:5px;background:#2a2a3e;color:#e8e8f0;cursor:pointer}
+button:hover{background:#36364e}button:disabled{opacity:.4}
+.knock{background:#ff3e6e;color:#fff;font-weight:bold}
+.cash{background:#ffcf4d;color:#14141f;font-weight:bold}
+.test{background:#3ef0c0;color:#14141f;font-weight:bold;font-size:12px}
+.betrow{display:flex;gap:4px}.betrow button{flex:1;padding:6px}
+#msg{padding:6px 14px;background:#1a1a28;border-top:1px solid #2a2a3e;font-size:13px;color:#3ef0c0;min-height:18px}
+#bonus{position:absolute;inset:0;background:rgba(10,10,20,.95);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:20}
+#grid{display:grid;grid-template-columns:repeat(3,60px);gap:6px;margin:14px 0}
+.cell{width:60px;height:60px;border:2px solid #2a2a3e;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:13px;color:#ffcf4d;background:#1e1e2e}
+.cell.lit{border-color:#ffcf4d;background:#2a2410}
+</style>
+</head>
+<body>
+<div id="bar"><h1>⌖ THE ROUNDS</h1><div id="cred">CREDITS <span id="credv">1000</span></div></div>
+<div id="wrap">
+<div id="ring">
+ <div id="center"><div class="big" id="pocket">0</div><div>POCKET</div><div style="margin-top:8px;color:#3ef0c0" id="tierdisp">Tier 1 · Lap 0</div></div>
+ <div class="token" id="token">🤖</div>
+ <div id="bonus">
+  <div style="color:#ffcf4d;font-size:20px;font-weight:bold">🏰 PENTHOUSE BONUS</div>
+  <div id="grid"></div>
+  <div id="bmsg" style="color:#3ef0c0;font-size:13px">Bang for respins!</div>
+  <button class="knock" id="bbang" onclick="bonusBang()" style="margin-top:10px">BANG 🔨</button>
+ </div>
+</div>
+<div id="side">
+<div class="stat">BET <b id="betv">10</b></div>
+<div class="betrow"><button onclick="chgBet(-5)">-5</button><button onclick="chgBet(5)">+5</button></div>
+<div class="stat">TIER <b id="tv">1</b></div>
+<div class="stat">LAP <b id="lapv">0</b></div>
+<div class="stat">LAST STEP <b id="stepv">-</b></div>
+<button class="knock" id="knockb" onclick="knock()">KNOCK ✊</button>
+<button class="cash" id="cashb" onclick="cash()">CASH ✦</button>
+<button class="test" onclick="testFeature()">⚡ TEST FEATURE</button>
+<button onclick="resetGame()">Reset</button>
+</div>
+</div>
+<div id="msg">You inherit the droid mid-route. KNOCK to walk doors; only the door you LAND on pays.</div>
+<script>
+(function(){
+var N=24,credits=1000,bet=10,pocket=0,tier=1,lap=0,tokenPos=5,busy=false;
+var PENT=0; // penthouse door index (top of ring)
+var doors=[]; // {type:'coin'|'mult'|'lock'|'collector'|'pent', val, stash}
+var ringEl=document.getElementById('ring'),tokenEl=document.getElementById('token');
+
+function setCred(){document.getElementById('credv').textContent=Math.floor(credits);}
+function msg(t){document.getElementById('msg').textContent=t;}
+window.chgBet=function(d){if(busy)return;bet=Math.max(5,Math.min(50,bet+d));render();};
+
+function initDoors(){
+ doors=[];
+ for(var i=0;i<N;i++){
+  var t='coin';
+  if(i===PENT)t='pent';
+  else{var r=Math.random();
+   if(r<0.12)t='collector';
+   else if(r<0.24)t='mult';
+   else if(r<0.36)t='lock';
+  }
+  doors.push({type:t,val:5+Math.floor(Math.random()*10),stash:0});
+ }
+ // primed board feel: pre-place a fat stash + start mid-route at tier 2
+ tier=2;lap=1;tokenPos=14;
+ doors[19].stash=120;
+ doors[19].type='coin';
+}
+
+function layout(){
+ // place doors in a ring
+ var W=ringEl.clientWidth,H=ringEl.clientHeight;
+ var cx=W/2,cy=H/2,rx=W/2-40,ry=H/2-40;
+ ringEl.querySelectorAll('.door').forEach(function(d){d.remove();});
+ for(var i=0;i<N;i++){
+  var ang=(i/N)*Math.PI*2 - Math.PI/2;
+  var x=cx+Math.cos(ang)*rx-23,y=cy+Math.sin(ang)*ry-23;
+  var d=document.createElement('div');
+  d.className='door';d.id='d'+i;d.style.left=x+'px';d.style.top=y+'px';
+  d.dataset.cx=x+23;d.dataset.cy=y+23;
+  ringEl.appendChild(d);
+ }
+ renderDoors();placeToken();
+}
+function icon(door){
+ if(door.type==='pent')return '🏰';
+ if(door.type==='collector')return '🧲';
+ if(door.type==='mult')return '✖';
+ if(door.type==='lock')return '🔒';
+ return door.stash>0?'💰':'🪙';
+}
+function renderDoors(){
+ for(var i=0;i<N;i++){var door=doors[i],el=document.getElementById('d'+i);if(!el)continue;
+  el.className='door'+(i===tokenPos?' here':'')+(door.type==='collector'?' coll':'')+(door.type==='pent'?' pent':'');
+  var v='';
+  if(door.type==='coin')v=door.stash>0?door.stash:(door.val*tier);
+  else if(door.type==='mult')v='x'+(door.val>7?3:2);
+  el.innerHTML='<div class="ic">'+icon(door)+'</div><div class="vv">'+v+'</div>';
+ }
+}
+function placeToken(){
+ var el=document.getElementById('d'+tokenPos);if(!el)return;
+ tokenEl.style.left=(parseFloat(el.dataset.cx)-12)+'px';
+ tokenEl.style.top=(parseFloat(el.dataset.cy)-12)+'px';
+}
+function render(){
+ document.getElementById('pocket').textContent=pocket;
+ document.getElementById('betv').textContent=bet;
+ document.getElementById('tv').textContent=tier;
+ document.getElementById('lapv').textContent=lap;
+ document.getElementById('tierdisp').textContent='Tier '+tier+' · Lap '+lap;
+ renderDoors();placeToken();
+}
+
+function knock(){
+ if(busy)return;
+ if(credits<bet){msg('Not enough credits to knock.');return;}
+ credits-=bet;setCred();busy=true;
+ var sprint=Math.random()<0.12;
+ var step=sprint?(10+Math.floor(Math.random()*4)):(1+Math.floor(Math.random()*6));
+ document.getElementById('stepv').textContent=step+(sprint?' SPRINT':'');
+ msg((sprint?'SPRINT! ':'')+'Walking '+step+' doors...');
+ walk(step);
+}
+function walk(remaining){
+ if(remaining<=0){busy=false;arrive();return;}
+ var prev=tokenPos;
+ tokenPos=(tokenPos+1)%N;
+ if(tokenPos===0&&prev===N-1){lap++;tierUp();}
+ // grow stash on passed door
+ if(remaining>1){growStash(tokenPos);}
+ placeToken();
+ setTimeout(function(){walk(remaining-1);},130);
+}
+function growStash(i){
+ var door=doors[i];
+ if(door.type==='coin'){door.stash=Math.floor((door.stash||door.val*tier)*1.15)+Math.ceil(bet/2);}
+ renderDoors();
+}
+function tierUp(){
+ tier++;
+ msg('🔔 LAP complete! Route rises to TIER '+tier+' — doors richer.');
+ // add a special door
+ var idx;do{idx=Math.floor(Math.random()*N);}while(idx===PENT||doors[idx].type==='pent');
+ doors[idx].type=(Math.random()<0.5?'collector':'mult');
+ render();
+}
+function arrive(){
+ var door=doors[tokenPos];
+ if(door.type==='pent'){pentBonus();return;}
+ if(door.type==='collector'){
+  var swept=0;for(var i=0;i<N;i++){if(doors[i].stash>0){swept+=doors[i].stash;doors[i].stash=0;}}
+  pocket+=swept;
+  msg('🧲 COLLECTOR! Swept '+swept+' loose stash from the ring into pocket.');
+ }else if(door.type==='mult'){
+  var m=door.val>7?3:2;var add=door.val*tier*m;pocket+=add;
+  msg('✖ Multiplier door! Pile x'+m+' = +'+add+'.');
+ }else if(door.type==='lock'){
+  lockGame();return;
+ }else{
+  var got=(door.stash>0?door.stash:door.val*tier);
+  pocket+=got;door.stash=0;
+  msg('🪙 Landed on door '+tokenPos+': collected '+got+'.');
+ }
+ render();
+ if(credits<bet&&credits<5&&pocket<bet)msg('Low credits — CASH or Reset.');
+}
+function lockGame(){
+ // crack-the-door: chain knocks build multiplier
+ var chain=0,door=doors[tokenPos];
+ function crackStep(){
+  if(Math.random()<0.62){chain++;
+   msg('🔓 Crack '+chain+'! building multiplier x'+(1+chain)+'...');
+   if(chain>=4){finish();return;}
+   setTimeout(crackStep,400);
+  }else{finish();}
+ }
+ function finish(){
+  var add=door.val*tier*(1+chain);pocket+=add;
+  msg('🔒 Lock cracked x'+(1+chain)+' → +'+add+'.');
+  doors[tokenPos].type='coin';render();
+ }
+ crackStep();
+}
+
+// PENTHOUSE bonus: hold-and-collect grid
+function pentBonus(){
+ var bonusEl=document.getElementById('bonus');bonusEl.style.display='flex';
+ var grid=document.getElementById('grid');grid.innerHTML='';
+ window._bcells=[];window._brespins=3;window._bfilled=0;
+ for(var i=0;i<9;i++){var c=document.createElement('div');c.className='cell';c.textContent='';grid.appendChild(c);window._bcells.push({el:c,filled:false});}
+ document.getElementById('bmsg').textContent='Respins left: 3. BANG to fill loot!';
+ msg('🏰 PENTHOUSE BONUS started!');
+}
+window.bonusBang=function(){
+ var any=false;
+ for(var i=0;i<9;i++){var c=window._bcells[i];
+  if(!c.filled&&Math.random()<0.4){c.filled=true;c.el.classList.add('lit');
+   var v=(20+Math.floor(Math.random()*40))*tier;c.el.textContent=v;c.dataset_v=v;c.val=v;
+   window._bfilled++;any=true;}
+ }
+ if(any){window._brespins=3;}else{window._brespins--;}
+ if(window._bfilled>=9){window._brespins=0;}
+ if(window._brespins<=0){
+  var total=0;window._bcells.forEach(function(c){if(c.filled)total+=c.val;});
+  if(window._bfilled>=9){total*=3;document.getElementById('bmsg').textContent='FULL GRID JACKPOT x3! +'+total;}
+  else document.getElementById('bmsg').textContent='Bonus over. +'+total;
+  pocket+=total;
+  setTimeout(function(){document.getElementById('bonus').style.display='none';doors[tokenPos].type='pent';render();
+   msg('🏰 Penthouse paid '+total+' into pocket.');},1400);
+ }else{
+  document.getElementById('bmsg').textContent='Respins left: '+window._brespins+'. Filled '+window._bfilled+'/9.';
+ }
+};
+
+function cash(){
+ if(busy){msg('Wait for the droid to settle.');return;}
+ if(pocket<=0){msg('Pocket is empty.');return;}
+ credits+=pocket;setCred();
+ msg('✦ CASHED '+pocket+' credits. The route stays primed for the next player (token@'+tokenPos+', Tier '+tier+').');
+ pocket=0;render();
+}
+window.testFeature=function(){
+ if(busy)return;
+ tokenPos=PENT;placeToken();pentBonus();
+ msg('⚡ TEST: forced PENTHOUSE bonus.');
+};
+window.resetGame=function(){credits=1000;pocket=0;busy=false;document.getElementById('bonus').style.display='none';initDoors();layout();render();setCred();msg('Reset. Credits 1000, route re-primed.');};
+
+window.knock=knock;window.cash=cash;
+window.addEventListener('resize',function(){layout();});
+initDoors();layout();render();setCred();
+})();
+</script>
+</body>
+</html>

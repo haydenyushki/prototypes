@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spillway</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e;flex:0 0 auto}
+  #top h1{margin:0;font-size:18px;color:#3ef0c0;letter-spacing:1px}
+  #cred{font-size:16px;color:#ffcf4d}
+  #bars{display:flex;gap:14px;align-items:center;padding:6px 14px;background:#181826;flex:0 0 auto;flex-wrap:wrap;font-size:12px}
+  .pbar{flex:1;min-width:140px}
+  .pb{height:12px;background:#0d0d16;border:1px solid #ff3e6e;border-radius:6px;overflow:hidden}
+  .pf{height:100%;width:0%;background:linear-gradient(90deg,#ff3e6e,#ffcf4d);transition:width .2s}
+  #main{flex:1;display:flex;justify-content:center;align-items:center;padding:8px;overflow:hidden}
+  #gridwrap{display:grid;gap:2px;background:#0d0d16;padding:4px;border-radius:6px;max-width:100%;max-height:100%}
+  .cell{background:#1a1a28;border-radius:3px;display:flex;align-items:center;justify-content:center;position:relative;font-size:min(2.4vw,16px);cursor:pointer;user-select:none;width:min(8vw,52px);height:min(8vw,52px)}
+  .cell.rot{box-shadow:inset 0 0 0 1px #3ef0c0}
+  .cell.rot:hover{background:#22323a}
+  .pipe{color:#5a7a8a;font-size:min(4vw,26px);pointer-events:none}
+  .exit{background:#3a1414;box-shadow:inset 0 0 6px #ff3e6e}
+  .exit .pipe{color:#ff3e6e}
+  .collector{background:#3a3000;box-shadow:0 0 10px #ffcf4d, inset 0 0 6px #ffcf4d;cursor:grab}
+  .collector .pipe{color:#ffcf4d}
+  .bug{position:absolute;font-size:min(3.5vw,20px);transition:left .25s,top .25s;z-index:5;pointer-events:none}
+  .bug.gold{filter:drop-shadow(0 0 4px #ffcf4d)}
+  #controls{display:flex;gap:8px;padding:8px 14px;background:#1e1e2e;border-top:2px solid #ff3e6e;flex:0 0 auto;flex-wrap:wrap;align-items:center}
+  button{background:#2a2a3e;color:#e8e8f0;border:1px solid #ff3e6e;border-radius:5px;padding:7px 12px;font-family:inherit;font-size:13px;cursor:pointer}
+  button:hover:not(:disabled){background:#ff3e6e;color:#14141f}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button.accent{border-color:#3ef0c0}
+  button.gold{border-color:#ffcf4d}
+  #msg{flex:1;min-width:160px;color:#3ef0c0;font-size:13px}
+  .small{font-size:11px;color:#9a9ab0}
+  label.betl{font-size:12px}
+  select{background:#0d0d16;color:#e8e8f0;border:1px solid #3ef0c0;border-radius:4px;padding:4px;font-family:inherit}
+  #infest{position:absolute;top:6px;left:50%;transform:translateX(-50%);background:#ff3e6e;color:#14141f;padding:4px 12px;border-radius:6px;font-weight:bold;display:none;z-index:30}
+</style>
+</head>
+<body>
+<div id="top">
+  <h1>🐛 SPILLWAY</h1>
+  <div id="cred">CREDITS <b id="credv">1000</b></div>
+</div>
+<div id="bars">
+  <div><span class="small">SWARM</span> <b id="swarmc">0</b></div>
+  <div><span class="small">COLLECTED</span> <b id="collected" style="color:#ffcf4d">0</b></div>
+  <div class="pbar"><span class="small">PRESSURE → INFESTATION</span><div class="pb"><div class="pf" id="pressure"></div></div></div>
+  <div><span class="small">WRENCHES/tick</span> <b id="wrench" style="color:#3ef0c0">3</b></div>
+</div>
+<div id="main">
+  <div style="position:relative">
+    <div id="infest">🔥 INFESTATION 🔥</div>
+    <div id="gridwrap"></div>
+  </div>
+</div>
+<div id="controls">
+  <label class="betl">Bet: <select id="bet"><option>10</option><option>25</option><option selected>50</option><option>100</option></select></label>
+  <button class="accent" id="spin">SPIN — RELEASE SWARM</button>
+  <button class="gold" id="test">⚡ TEST FEATURE</button>
+  <button id="reset">Reset</button>
+  <div id="msg">Rotate green pipes &amp; drag the gold COLLECTOR to herd bugs in before they reach red EXITS.</div>
+</div>
+<script>
+(function(){
+  "use strict";
+  var COLS=8, ROWS=6, TICK_MS=900;
+  var credits=1000;
+  // pipe types: directions a bug can travel FROM this cell. We use a connection char + we route bugs greedily toward collector / nearest exit.
+  var DIRS={U:[-1,0],D:[1,0],L:[0,-1],R:[0,1]};
+  // each cell has a set of open directions; rotating cycles a fixed shape
+  var SHAPES=[ // each shape = array of open dir-strings; rotating cycles
+    ["U","R","D","L"], // cross (full)
+  ];
+  var grid=[]; // {open:Set-like obj, exit, collector, rot}
+  var bugs=[]; // {r,c,val,gold,el}
+  var collectorPos={r:3,c:7};
+  var swarmCount=0, collected=0, pressure=0, PRESSURE_MAX=12, wrenchLeft=3;
+  var running=false, infestation=false, infestTicks=0;
+  var escapedThisRound=0, spawnedThisRound=0, draggingCollector=false;
+  var bet=50;
+  var tickTimer=null;
+
+  function $(id){return document.getElementById(id);}
+  function rint(n){return Math.floor(Math.random()*n);}
+  function msg(t){$("msg").textContent=t;}
+
+  function newCellShape(){
+    // random subset of directions, at least 2 connections
+    var d=["U","D","L","R"];
+    var open={};
+    var n=2+rint(3);
+    var shuf=d.slice().sort(function(){return Math.random()-0.5;});
+    for(var i=0;i<n;i++)open[shuf[i]]=true;
+    return open;
+  }
+
+  function pipeChar(open){
+    var u=open.U,d=open.D,l=open.L,r=open.R;
+    if(u&&d&&l&&r)return "╋";
+    if(u&&d&&r)return "┣";
+    if(u&&d&&l)return "┫";
+    if(l&&r&&d)return "┳";
+    if(l&&r&&u)return "┻";
+    if(u&&d)return "┃";
+    if(l&&r)return "━";
+    if(d&&r)return "┏";
+    if(d&&l)return "┓";
+    if(u&&r)return "┗";
+    if(u&&l)return "┛";
+    if(u)return "╹";if(d)return "╻";if(l)return "╸";if(r)return "╺";
+    return "·";
+  }
+
+  function build(){
+    grid=[];
+    var gw=$("gridwrap");
+    gw.style.gridTemplateColumns="repeat("+COLS+",1fr)";
+    gw.innerHTML="";
+    for(var r=0;r<ROWS;r++){
+      grid.push([]);
+      for(var c=0;c<COLS;c++){
+        var cell={open:newCellShape(),exit:false,collector:false,rot:Math.random()<0.55};
+        grid[r].push(cell);
+        var d=document.createElement("div");
+        d.className="cell";
+        d.dataset.r=r;d.dataset.c=c;
+        var sp=document.createElement("span");sp.className="pipe";
+        d.appendChild(sp);
+        gw.appendChild(d);
+      }
+    }
+    // exits on edges (a few)
+    var edges=[];
+    for(var c=0;c<COLS;c++){edges.push([0,c]);edges.push([ROWS-1,c]);}
+    for(var r=0;r<ROWS;r++){edges.push([r,0]);edges.push([r,COLS-1]);}
+    edges=edges.sort(function(){return Math.random()-0.5;});
+    for(var i=0;i<4;i++){grid[edges[i][0]][edges[i][1]].exit=true;}
+    // collector
+    collectorPos={r:3,c:COLS-1};
+    grid[collectorPos.r][collectorPos.c].collector=true;
+    grid[collectorPos.r][collectorPos.c].exit=false;
+    renderGrid();
+  }
+
+  function renderGrid(){
+    var cells=$("gridwrap").children;
+    for(var r=0;r<ROWS;r++)for(var c=0;c<COLS;c++){
+      var cell=grid[r][c];
+      var el=cells[r*COLS+c];
+      el.className="cell"+(cell.rot&&!cell.exit&&!cell.collector?" rot":"")+(cell.exit?" exit":"")+(cell.collector?" collector":"");
+      var sp=el.querySelector(".pipe");
+      if(cell.exit)sp.textContent="🚪";
+      else if(cell.collector)sp.textContent="🕳️";
+      else sp.textContent=pipeChar(cell.open);
+    }
+  }
+
+  function rotateCell(r,c){
+    if(!running){msg("Release a swarm first (SPIN).");return;}
+    var cell=grid[r][c];
+    if(cell.exit||cell.collector||!cell.rot){return;}
+    if(wrenchLeft<=0){msg("No wrenches left this tick — wait for next pulse.");return;}
+    // rotate: U->R->D->L->U
+    var o=cell.open;var nw={};
+    if(o.U)nw.R=true;if(o.R)nw.D=true;if(o.D)nw.L=true;if(o.L)nw.U=true;
+    cell.open=nw;
+    wrenchLeft--;
+    $("wrench").textContent=wrenchLeft;
+    renderGrid();
+  }
+
+  function moveCollector(r,c){
+    if(!running)return;
+    if(wrenchLeft<=0){msg("No wrench budget to move the collector this tick.");return;}
+    if(grid[r][c].exit){msg("Can't place collector on an exit.");return;}
+    if(Math.abs(r-collectorPos.r)+Math.abs(c-collectorPos.c)!==1){
+      msg("Drag the collector ONE cell at a time.");return;
+    }
+    grid[collectorPos.r][collectorPos.c].collector=false;
+    collectorPos={r:r,c:c};
+    grid[r][c].collector=true;
+    wrenchLeft--;
+    $("wrench").textContent=wrenchLeft;
+    renderGrid();renderBugs();
+  }
+
+  function cellRect(r,c){
+    var el=$("gridwrap").children[r*COLS+c];
+    var gw=$("gridwrap").getBoundingClientRect();
+    var rc=el.getBoundingClientRect();
+    return {x:rc.left-gw.left,y:rc.top-gw.top,w:rc.width,h:rc.height};
+  }
+
+  function renderBugs(){
+    bugs.forEach(function(b){
+      if(!b.el){
+        b.el=document.createElement("div");
+        b.el.className="bug"+(b.gold?" gold":"");
+        b.el.textContent=b.gold?"🪲":"🐞";
+        $("gridwrap").appendChild(b.el);
+      }
+      var rc=cellRect(b.r,b.c);
+      b.el.style.left=(rc.x+rc.w*0.2)+"px";
+      b.el.style.top=(rc.y+rc.h*0.15)+"px";
+    });
+  }
+
+  function spawnSwarm(n){
+    // spawn from a non-exit edge cell
+    var spawn={r:rint(ROWS),c:0};
+    for(var i=0;i<n;i++){
+      var gold=Math.random()< (0.06+ bet/100*0.10);
+      bugs.push({
+        r:Math.max(0,Math.min(ROWS-1,spawn.r+rint(3)-1)),
+        c:rint(2),
+        val: gold? (50+rint(150)) : (5+rint(20)),
+        gold:gold, el:null
+      });
+    }
+    swarmCount=bugs.length;
+    spawnedThisRound+=n;
+  }
+
+  function nearestExit(r,c){
+    var best=null,bd=1e9;
+    for(var rr=0;rr<ROWS;rr++)for(var cc=0;cc<COLS;cc++){
+      if(grid[rr][cc].exit){
+        var d=Math.abs(rr-r)+Math.abs(cc-c);
+        if(d<bd){bd=d;best={r:rr,c:cc};}
+      }
+    }
+    return best;
+  }
+
+  function stepBug(b){
+    // target: collector if reachable-ish, else nearest exit. Bug flees toward nearest exit but is pulled to collector if adjacent-connected.
+    // Determine movement options from open dirs of current cell, into neighbor with a matching opening (connected pipe).
+    var cell=grid[b.r][b.c];
+    var opts=[];
+    ["U","D","L","R"].forEach(function(dir){
+      if(!cell.open[dir])return;
+      var dr=DIRS[dir][0],dc=DIRS[dir][1];
+      var nr=b.r+dr,nc=b.c+dc;
+      if(nr<0||nc<0||nr>=ROWS||nc>=COLS)return;
+      var nb=grid[nr][nc];
+      var opp={U:"D",D:"U",L:"R",R:"L"}[dir];
+      if(nb.exit || nb.collector || nb.open[opp]){
+        opts.push({r:nr,c:nc,exit:nb.exit,collector:nb.collector});
+      }
+    });
+    if(opts.length===0)return; // stuck this tick
+    // prefer collector, then move toward nearest exit (bug wants to escape)
+    var coll=opts.filter(function(o){return o.collector;});
+    if(coll.length){b.r=coll[0].r;b.c=coll[0].c;b.reached="collector";return;}
+    var ex=opts.filter(function(o){return o.exit;});
+    if(ex.length){b.r=ex[0].r;b.c=ex[0].c;b.reached="exit";return;}
+    // else move toward nearest exit
+    var tgt=nearestExit(b.r,b.c)||{r:0,c:0};
+    opts.sort(function(a,bb){
+      return (Math.abs(a.r-tgt.r)+Math.abs(a.c-tgt.c))-(Math.abs(bb.r-tgt.r)+Math.abs(bb.c-tgt.c));
+    });
+    b.r=opts[0].r;b.c=opts[0].c;
+  }
+
+  function tick(){
+    if(!running)return;
+    var survivors=[];
+    bugs.forEach(function(b){
+      stepBug(b);
+      if(b.reached==="collector" || (grid[b.r][b.c].collector)){
+        harvest(b);
+      } else if(b.reached==="exit" || grid[b.r][b.c].exit){
+        escape(b);
+      } else {
+        survivors.push(b);
+      }
+      b.reached=null;
+    });
+    bugs=survivors;
+    swarmCount=bugs.length;
+    // reset wrench allowance each tick
+    wrenchLeft= infestation?5:3;
+    $("wrench").textContent=wrenchLeft;
+    renderBugs();updateBars();
+    if(infestation){
+      infestTicks--;
+      // explode spawn during infestation
+      if(infestTicks>0 && Math.random()<0.9)spawnSwarm(2+rint(3));
+      if(infestTicks<=0){endInfestation();}
+    }
+    if(bugs.length===0 && !infestation){endRound();}
+  }
+
+  function harvest(b){
+    var v=b.val;
+    if(infestation){var m=1+rint(3);v*=m;} // multiplier tokens
+    collected+=v;
+    pressure=Math.min(PRESSURE_MAX,pressure+1);
+    if(b.el)b.el.remove();
+    if(pressure>=PRESSURE_MAX && !infestation){startInfestation();}
+  }
+
+  function escape(b){
+    escapedThisRound++;
+    if(b.el)b.el.remove();
+    // chew a new hole (extra exit) occasionally — board degrades
+    if(Math.random()<0.3){
+      var er=rint(ROWS),ec=rint(COLS);
+      if(!grid[er][ec].collector){grid[er][ec].exit=true;}
+      renderGrid();
+    }
+  }
+
+  function updateBars(){
+    $("swarmc").textContent=swarmCount;
+    $("collected").textContent=collected;
+    $("pressure").style.width=(pressure/PRESSURE_MAX*100)+"%";
+    $("credv").textContent=credits;
+  }
+
+  function spin(){
+    if(running){msg("Swarm in progress!");return;}
+    bet=parseInt($("bet").value,10);
+    if(credits<bet){msg("Not enough credits.");return;}
+    credits-=bet;
+    running=true;collected=0;escapedThisRound=0;spawnedThisRound=0;
+    bugs=[];wrenchLeft=3;$("wrench").textContent=3;
+    spawnSwarm(8+rint(7));
+    renderBugs();updateBars();
+    msg("Swarm released! Herd them to the gold drain before they reach the red exits.");
+    if(tickTimer)clearInterval(tickTimer);
+    tickTimer=setInterval(tick,TICK_MS);
+  }
+
+  function startInfestation(){
+    infestation=true;infestTicks=10;pressure=0;
+    $("infest").style.display="block";
+    // seal exits
+    for(var r=0;r<ROWS;r++)for(var c=0;c<COLS;c++){
+      if(grid[r][c].exit){grid[r][c].exit=false;grid[r][c].sealed=true;}
+    }
+    renderGrid();
+    msg("🔥 INFESTATION! Exits sealed, spawn explodes, harvested bugs drop multipliers!");
+  }
+
+  function endInfestation(){
+    infestation=false;
+    $("infest").style.display="none";
+    // restore exits
+    for(var r=0;r<ROWS;r++)for(var c=0;c<COLS;c++){
+      if(grid[r][c].sealed){grid[r][c].exit=true;grid[r][c].sealed=false;}
+    }
+    renderGrid();
+    msg("Infestation over. Clear the remaining swarm.");
+  }
+
+  function endRound(){
+    running=false;
+    if(tickTimer)clearInterval(tickTimer);
+    var payout=Math.round(collected/50*bet); // collected scaled by bet
+    if(payout<1 && collected>0)payout=collected;
+    credits+=payout;
+    var perfect = escapedThisRound===0 && spawnedThisRound>0;
+    var t="Round done — collected "+collected+" → +"+payout+" credits.";
+    if(perfect){
+      var bonus=Math.round(payout*1.5);
+      credits+=bonus;
+      t="✨ PERFECT PURGE! Zero escapes! +"+payout+" +"+bonus+" bonus.";
+    }
+    collected=0;
+    updateBars();
+    msg(t+ (credits<=0?" Out of credits — Reset.":""));
+  }
+
+  // input handlers
+  $("gridwrap").addEventListener("click",function(e){
+    var cell=e.target.closest(".cell");if(!cell)return;
+    rotateCell(+cell.dataset.r,+cell.dataset.c);
+  });
+  // drag collector
+  var dragSrc=null;
+  $("gridwrap").addEventListener("mousedown",function(e){
+    var cell=e.target.closest(".cell");if(!cell)return;
+    if(grid[+cell.dataset.r][+cell.dataset.c].collector){dragSrc=true;e.preventDefault();}
+  });
+  $("gridwrap").addEventListener("mouseup",function(e){
+    if(!dragSrc)return;
+    var cell=e.target.closest(".cell");
+    if(cell){moveCollector(+cell.dataset.r,+cell.dataset.c);}
+    dragSrc=false;
+  });
+
+  $("spin").onclick=spin;
+  $("test").onclick=function(){
+    if(!running){spin();}
+    pressure=PRESSURE_MAX;updateBars();
+    startInfestation();
+  };
+  $("reset").onclick=function(){
+    credits=1000;running=false;infestation=false;collected=0;pressure=0;
+    bugs.forEach(function(b){if(b.el)b.el.remove();});bugs=[];
+    if(tickTimer)clearInterval(tickTimer);
+    $("infest").style.display="none";
+    build();updateBars();msg("Reset. Fresh plumbing.");
+  };
+
+  build();updateBars();
+})();
+</script>
+</body>
+</html>

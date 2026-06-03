@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blind Gambit</title>
+<style>
+  html,body{margin:0;height:100%}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #topbar{display:flex;justify-content:space-between;align-items:center;background:#1e1e2e;padding:10px 16px;border-bottom:2px solid #ff3e6e}
+  #title{color:#ff3e6e;font-weight:bold;font-size:18px;letter-spacing:1px}
+  #credits{color:#ffcf4d;font-weight:bold;font-size:16px}
+  #play{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:12px;overflow:auto}
+  #stats{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+  .badge{background:#1e1e2e;border:1px solid #33334a;border-radius:6px;padding:7px 14px;font-size:13px}
+  .badge b{color:#3ef0c0;font-size:18px}
+  #mult{color:#ffcf4d}
+  #rowinfo{font-size:13px;color:#9a9ab0}
+  #tiles{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;max-width:680px}
+  .tile{width:64px;height:84px;border-radius:8px;background:linear-gradient(160deg,#2a2a40,#1a1a2a);border:1px solid #44445e;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:30px;position:relative;transition:.2s;box-shadow:inset 0 0 0 1px #33334a}
+  .tile .lbl{font-size:9px;color:#9a9ab0;margin-top:2px}
+  .tile.current{box-shadow:0 0 0 2px #ff3e6e,0 0 14px #ff3e6e}
+  .tile.peeked{box-shadow:0 0 0 2px #3ef0c0}
+  .tile.done{opacity:.45}
+  .tile.face{background:linear-gradient(160deg,#23233a,#101020)}
+  .tile.bust{background:linear-gradient(160deg,#4a1424,#2a0a14);box-shadow:0 0 14px #ff3e6e}
+  .tile.climb{color:#3ef0c0}
+  .tile.double{color:#ffcf4d}
+  .tile.facedown{font-size:34px;color:#44445e}
+  #comp{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;background:#1e1e2e;border:1px solid #33334a;border-radius:8px;padding:8px 14px}
+  .comp{font-size:13px}
+  .comp b{font-size:16px}
+  #controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  button{background:#2a2a40;color:#e8e8f0;border:1px solid #44445e;border-radius:6px;padding:10px 16px;font-family:inherit;font-size:13px;cursor:pointer;transition:.12s}
+  button:hover{border-color:#ff3e6e;color:#fff}
+  button.primary{background:#ff3e6e;border-color:#ff3e6e;color:#fff;font-weight:bold}
+  button.gold{background:#ffcf4d;border-color:#ffcf4d;color:#14141f;font-weight:bold}
+  button.accent{background:#3ef0c0;border-color:#3ef0c0;color:#14141f;font-weight:bold}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  #msg{min-height:20px;font-size:14px;color:#3ef0c0;text-align:center;padding:0 10px;max-width:600px}
+  #vault{color:#ffcf4d;font-weight:bold}
+</style>
+</head>
+<body>
+<div id="topbar"><div id="title">🃏 BLIND GAMBIT</div><div id="credits">CREDITS: <span id="cred">1000</span></div></div>
+<div id="play">
+  <div id="stats">
+    <div class="badge">BET <b id="bet" style="color:#fff;font-size:16px">20</b></div>
+    <div class="badge">MULTIPLIER <b id="mult">1.00×</b></div>
+    <div class="badge">CASH VALUE <b id="cashval" style="color:#ffcf4d">0</b></div>
+    <div class="badge">ROW <b id="rownum" style="color:#fff;font-size:16px">–</b></div>
+  </div>
+  <div id="rowinfo">Place a bet and START a run. Flip face-down tiles left to right.</div>
+  <div id="comp"></div>
+  <div id="tiles"></div>
+  <div id="controls">
+    <button class="primary" id="start">START RUN</button>
+    <button id="step" disabled>STEP →</button>
+    <button class="accent" id="peek" disabled>👁 PEEK (pay)</button>
+    <button class="gold" id="cash" disabled>CASH</button>
+    <button id="betdn">Bet -</button>
+    <button id="betup">Bet +</button>
+    <button class="accent" id="test">⚡ TEST FEATURE</button>
+    <button id="reset">Reset</button>
+  </div>
+  <div id="msg">A double-up ladder of hidden tiles. PEEK pays a slice of your bank to reveal the next tile.</div>
+</div>
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  let credits=1000, bet=20;
+  let mult=1, row=0, pos=0, tiles=[], peekedAt=-1, running=false, vault=false;
+  const N=9;
+  const PEEK_PCT=0.15;
+
+  // row compositions: [climb,bust,freeze,double] counts summing to 9
+  const ROWS=[
+    {climb:5,bust:2,freeze:1,double:1},
+    {climb:4,bust:3,freeze:1,double:1},
+    {climb:3,bust:4,freeze:0,double:2}
+  ];
+  const VAULT={climb:6,bust:0,freeze:0,double:3}; // all reward
+
+  function buildTiles(comp){
+    const arr=[];
+    for(let i=0;i<comp.climb;i++)arr.push('climb');
+    for(let i=0;i<comp.bust;i++)arr.push('bust');
+    for(let i=0;i<comp.freeze;i++)arr.push('freeze');
+    for(let i=0;i<comp.double;i++)arr.push('double');
+    // shuffle
+    for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}
+    return arr;
+  }
+
+  function remainingComp(){
+    const c={climb:0,bust:0,freeze:0,double:0};
+    for(let i=pos;i<tiles.length;i++)c[tiles[i]]++;
+    return c;
+  }
+  const EMO={climb:'⬆️',bust:'💀',freeze:'❄️',double:'✖️',hidden:'❓'};
+  const LBL={climb:'CLIMB',bust:'BUST',freeze:'FREEZE',double:'DOUBLE'};
+
+  function renderComp(){
+    const c=remainingComp();const total=tiles.length-pos;
+    $('comp').innerHTML='';
+    [['climb','#3ef0c0'],['bust','#ff3e6e'],['freeze','#7aa7ff'],['double','#ffcf4d']].forEach(([k,col])=>{
+      const d=document.createElement('div');d.className='comp';
+      const odds=total>0?Math.round(c[k]/total*100):0;
+      d.innerHTML=EMO[k]+' '+LBL[k]+' <b style="color:'+col+'">'+c[k]+'</b> <span style="color:#9a9ab0">('+odds+'%)</span>';
+      $('comp').appendChild(d);
+    });
+  }
+
+  function renderTiles(){
+    $('tiles').innerHTML='';
+    for(let i=0;i<tiles.length;i++){
+      const t=document.createElement('div');t.className='tile';
+      const revealed=(i<pos)||(i===pos&&peekedAt===pos);
+      if(i<pos){t.classList.add('done','face',tiles[i]);t.innerHTML='<div>'+EMO[tiles[i]]+'</div><div class="lbl">'+LBL[tiles[i]]+'</div>';}
+      else if(i===pos&&peekedAt===pos){t.classList.add('peeked','current','face',tiles[i]);if(tiles[i]==='bust')t.classList.add('bust');t.innerHTML='<div>'+EMO[tiles[i]]+'</div><div class="lbl">'+LBL[tiles[i]]+' (peeked)</div>';}
+      else{t.classList.add('facedown');if(i===pos)t.classList.add('current');t.innerHTML='❓';}
+      $('tiles').appendChild(t);
+    }
+  }
+
+  function update(){
+    $('cred').textContent=credits;$('bet').textContent=bet;
+    $('mult').textContent=mult.toFixed(2)+'×';
+    $('cashval').textContent=Math.round(bet*mult);
+    $('rownum').textContent=running?(vault?'VAULT':(row+1)+'/3'):'–';
+    renderComp();renderTiles();
+    const en=running;
+    $('step').disabled=!en;$('peek').disabled=!en||peekedAt===pos;$('cash').disabled=!en;
+    $('start').disabled=en;
+  }
+  function msg(t){$('msg').innerHTML=t;}
+
+  function startRow(comp,isVault){
+    tiles=buildTiles(comp);pos=0;peekedAt=-1;vault=!!isVault;
+    if(isVault){$('rowinfo').innerHTML='<span id="vault">★ THE VAULT — all reward tiles, no busts. Flip freely, then CASH.</span>';}
+    else $('rowinfo').textContent='Row '+(row+1)+': flip left→right. Safe tiles deplete, so busts get denser late.';
+  }
+
+  function start(){
+    if(credits<bet){msg('Not enough credits.');return;}
+    credits-=bet;mult=1;row=0;running=true;vault=false;
+    startRow(ROWS[0],false);
+    msg('Run started at 1.00×. STEP to flip, or PEEK to pay for a look.');
+    update();
+  }
+
+  function applyTile(type){
+    if(type==='climb'){mult+=1.0;return 'CLIMB → +1.00× (now '+mult.toFixed(2)+'×)';}
+    if(type==='double'){mult*=2;return 'DOUBLE → ×2 (now '+mult.toFixed(2)+'×)';}
+    if(type==='freeze'){return 'FREEZE → next tile is free.';}
+    return 'BUST';
+  }
+
+  function step(){
+    if(!running)return;
+    const type=tiles[pos];
+    if(type==='bust' && !vault){
+      pos++;running=false;peekedAt=-1;
+      update();
+      msg('💀 BUST! You lost your bet. Press START for a new run.');
+      $('tiles').children[pos-1].classList.add('bust');
+      if(credits<=0)broke();
+      return;
+    }
+    let freeNext=(type==='freeze');
+    const r=applyTile(type);
+    pos++;peekedAt=-1;
+    msg(r);
+    if(freeNext && pos<tiles.length){
+      // freeze: auto-flip next tile free
+      // (just informational; the next STEP is conceptually free — we simply continue)
+    }
+    if(pos>=tiles.length){
+      // cleared row
+      if(vault){update();msg('★ Vault row cleared — press CASH to collect '+Math.round(bet*mult)+'!');return;}
+      row++;
+      if(row>=3){startRow(VAULT,true);msg('★★ Survived 3 rows — THE VAULT opens! All reward tiles ahead.');update();return;}
+      startRow(ROWS[row],false);
+      msg('Row cleared! Descending to a richer, deadlier row '+(row+1)+'.');
+    }
+    update();
+  }
+
+  function peek(){
+    if(!running||peekedAt===pos)return;
+    const fee=mult*PEEK_PCT;
+    if(mult-fee<0.1){msg('Multiplier too low to afford a peek.');return;}
+    mult-=fee;peekedAt=pos;
+    const t=tiles[pos];
+    msg('👁 Peeked (−'+fee.toFixed(2)+'×): next tile is '+LBL[t]+'. '+(t==='bust'?'It is a BUST — CASH to bail safe!':'Safe to STEP.'));
+    update();
+  }
+
+  function cash(){
+    if(!running)return;
+    const won=Math.round(bet*mult);
+    credits+=won;running=false;peekedAt=-1;
+    update();
+    msg('💰 Cashed '+mult.toFixed(2)+'× → +'+won+' credits.');
+    if(credits<=0)broke();
+  }
+
+  // TEST FEATURE: jump straight to the Vault
+  function test(){
+    if(credits<bet&&!running)credits=Math.max(credits,bet);
+    if(!running){credits-=bet;mult=1;}
+    running=true;row=3;mult=Math.max(mult,3);
+    startRow(VAULT,true);
+    msg('⚡ Forced into THE VAULT at '+mult.toFixed(2)+'× — flip the all-reward tiles, then CASH.');
+    update();
+  }
+
+  function broke(){msg('Out of credits — press Reset.');}
+  function reset(){credits=1000;mult=1;row=0;pos=0;tiles=[];running=false;vault=false;peekedAt=-1;$('rowinfo').textContent='Place a bet and START a run.';update();msg('Reset. START a run.');}
+
+  $('start').onclick=start;
+  $('step').onclick=step;
+  $('peek').onclick=peek;
+  $('cash').onclick=cash;
+  $('test').onclick=test;
+  $('reset').onclick=reset;
+  $('betup').onclick=()=>{if(running)return;bet=Math.min(100,bet+10);update();};
+  $('betdn').onclick=()=>{if(running)return;bet=Math.max(10,bet-10);update();};
+
+  update();
+})();
+</script>
+</body>
+</html>

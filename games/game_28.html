@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TESSERA</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  .topbar{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#1e1e2e;border-bottom:1px solid #2c2c40}
+  .title{color:#ff3e6e;font-weight:700;letter-spacing:2px;font-size:17px}
+  .credits{color:#ffcf4d;font-weight:700}
+  .stage{flex:1;display:flex;gap:14px;padding:12px;min-height:0}
+  .boardwrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0}
+  .board{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;background:#1e1e2e;border-radius:8px;padding:6px;border:1px solid #2c2c40;aspect-ratio:1/1;max-height:100%;max-width:100%}
+  .cell{background:#14141f;border-radius:3px;position:relative;cursor:pointer;transition:transform .08s}
+  .cell.glyph{box-shadow:inset 0 0 0 1px #ffcf4d55}
+  .cell.glyphlit{box-shadow:inset 0 0 0 2px #ffcf4d, 0 0 8px #ffcf4d}
+  .cell.filled{cursor:default}
+  .cell.set{opacity:.55;filter:saturate(.4)}
+  .cell.legal{box-shadow:0 0 0 2px #3ef0c0}
+  .cell.win{animation:winp .5s}
+  @keyframes winp{50%{transform:scale(1.15);filter:brightness(1.6)}}
+  .panel{width:200px;display:flex;flex-direction:column;gap:10px}
+  .box{background:#1e1e2e;border-radius:8px;border:1px solid #2c2c40;padding:10px}
+  .lbl{font-size:11px;color:#9a9ab0;letter-spacing:1px;margin-bottom:6px}
+  .tray{display:flex;gap:8px;justify-content:space-around}
+  .piece{display:grid;gap:1px;background:#0d0d16;padding:3px;border-radius:4px}
+  .piece.cur{box-shadow:0 0 8px #ff3e6e}
+  .pc{width:11px;height:11px;border-radius:2px}
+  .pc.empty{background:transparent}
+  .pay{font-size:11px;line-height:1.6}
+  .winmeter{font-size:24px;font-weight:800;color:#ffcf4d;text-align:center}
+  button{font-family:inherit;font-weight:700;border:none;border-radius:7px;padding:9px;cursor:pointer;letter-spacing:1px;font-size:13px}
+  .b-rotate{background:#3ef0c0;color:#0d0d16}
+  .b-test{background:#ffcf4d;color:#0d0d16}
+  .b-reset{background:#2c2c40;color:#e8e8f0}
+  .b-clear{background:#3ea0f0;color:#0d0d16}
+  .row{display:flex;gap:6px}
+  .row button{flex:1}
+  .betctl{display:flex;align-items:center;gap:6px;justify-content:center;font-size:13px}
+  .betctl button{padding:3px 10px}
+  .msg{padding:8px 16px;background:#1a1a28;border-top:1px solid #2c2c40;font-size:13px;color:#9a9ab0;min-height:20px}
+  .big{color:#ffcf4d;font-weight:700}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="title">TESSERA</div>
+  <div class="credits">CREDITS <span id="credits">1000</span></div>
+</div>
+<div class="stage">
+  <div class="boardwrap"><div class="board" id="board"></div></div>
+  <div class="panel">
+    <div class="box">
+      <div class="lbl">NEXT SHARDS</div>
+      <div class="tray" id="tray"></div>
+    </div>
+    <div class="box">
+      <div class="lbl">WIN METER</div>
+      <div class="winmeter" id="winmeter">0</div>
+    </div>
+    <div class="box">
+      <div class="lbl">REGION PAY (colour × size, ≥4)</div>
+      <div class="pay" id="payinfo"></div>
+    </div>
+    <div class="box">
+      <div class="lbl">CONTROLS</div>
+      <div class="row"><button class="b-rotate" id="rotateBtn">⟳ ROTATE</button></div>
+      <div class="betctl">BET <button id="betDown">−</button><span id="bet">5</span><button id="betUp">+</button></div>
+      <div class="row" style="margin-top:6px"><button class="b-clear" id="clearBtn">FULL CLEAR</button></div>
+      <div class="row" style="margin-top:6px"><button class="b-test" id="testBtn">⚡ TEST</button><button class="b-reset" id="resetBtn">Reset</button></div>
+    </div>
+  </div>
+</div>
+<div class="msg" id="msg">Tap a board cell to drop the highlighted shard. Build 4+ connected same-colour cells to pay. Trace a glyph outline for MURAL WAKES.</div>
+<script>
+(function(){
+  var N=8;
+  var COLORS=[
+    {c:'#ff3e6e',mult:3,name:'red'},
+    {c:'#3ef0c0',mult:2,name:'teal'},
+    {c:'#3ea0f0',mult:2,name:'blue'},
+    {c:'#ffcf4d',mult:4,name:'gold'},
+    {c:'#b06eff',mult:3,name:'violet'}
+  ];
+  // polyomino shapes (list of [dr,dc])
+  var SHAPES=[
+    [[0,0]],
+    [[0,0],[0,1]],
+    [[0,0],[0,1],[0,2]],
+    [[0,0],[0,1],[1,0],[1,1]], // square
+    [[0,0],[0,1],[0,2],[1,0]], // L
+    [[0,0],[0,1],[1,1],[1,2]], // S
+    [[0,0],[0,1],[0,2],[0,3]], // I4
+    [[0,0],[1,0],[1,1],[1,2]]  // J
+  ];
+  var credits=1000, bet=5, winMeter=0;
+  var board=[]; // {color:idx, set:bool} or null
+  var glyphCells=[]; // array of glyph definitions {cells:Set of idx, lit:bool, color:idx}
+  var queue=[]; // {shape, color}
+  var curRot=0;
+  var $=function(id){return document.getElementById(id);};
+  function fmt(n){return Math.floor(n).toLocaleString();}
+  function setCredits(v){credits=Math.max(0,Math.round(v));$('credits').textContent=fmt(credits);}
+  function msg(t,cls){var m=$('msg');m.innerHTML=t;m.className='msg'+(cls?' '+cls:'');}
+  function ri(n){return Math.floor(Math.random()*n);}
+  var cellEls=[];
+
+  function rotateShape(cells){
+    // rotate 90deg: (r,c)->(c,-r), then normalize
+    var out=cells.map(function(p){return [p[1],-p[0]];});
+    var minR=Math.min.apply(null,out.map(function(p){return p[0];}));
+    var minC=Math.min.apply(null,out.map(function(p){return p[1];}));
+    return out.map(function(p){return [p[0]-minR,p[1]-minC];});
+  }
+  function applyRot(shape,rot){var s=shape;for(var i=0;i<rot;i++)s=rotateShape(s);return s;}
+
+  function newPiece(){return {shape:SHAPES[ri(SHAPES.length)],color:ri(COLORS.length)};}
+
+  function initBoard(){
+    board=[]; for(var i=0;i<N*N;i++)board.push(null);
+    // place 4 glyph outlines (small connected shapes) at corners-ish
+    glyphCells=[];
+    var defs=[
+      {anchor:[1,1],cells:[[0,0],[0,1],[1,0],[1,1]]},      // square top-left
+      {anchor:[1,5],cells:[[0,0],[0,1],[0,2],[1,1]]},      // T top-right
+      {anchor:[5,1],cells:[[0,0],[1,0],[1,1],[2,0]]},      // top-left-ish bottom
+      {anchor:[5,5],cells:[[0,0],[0,1],[1,1],[1,2]]}       // S bottom-right
+    ];
+    for(var g=0;g<defs.length;g++){
+      var set={}, color=ri(COLORS.length), idxs=[];
+      for(var k=0;k<defs[g].cells.length;k++){
+        var r=defs[g].anchor[0]+defs[g].cells[k][0];
+        var c=defs[g].anchor[1]+defs[g].cells[k][1];
+        var idx=r*N+c; set[idx]=true; idxs.push(idx);
+      }
+      glyphCells.push({set:set,idxs:idxs,lit:false,color:color});
+    }
+  }
+
+  function build(){
+    var b=$('board'); b.innerHTML=''; cellEls=[];
+    for(var i=0;i<N*N;i++){
+      var d=document.createElement('div'); d.className='cell';
+      (function(idx){
+        d.onclick=function(){drop(idx);};
+        d.onmouseenter=function(){preview(idx);};
+        d.onmouseleave=function(){clearPreview();};
+      })(i);
+      b.appendChild(d); cellEls.push(d);
+    }
+    // pay info
+    var p=''; for(var c=0;c<COLORS.length;c++){p+='<span style="color:'+COLORS[c].c+'">■</span> ×'+COLORS[c].mult+'  ';}
+    $('payinfo').innerHTML=p;
+  }
+
+  function render(){
+    for(var i=0;i<N*N;i++){
+      var d=cellEls[i], cell=board[i];
+      d.className='cell';
+      if(cell){d.style.background=COLORS[cell.color].c; d.classList.add('filled'); if(cell.set)d.classList.add('set');}
+      else d.style.background='';
+    }
+    // glyph outlines
+    for(var g=0;g<glyphCells.length;g++){
+      for(var j=0;j<glyphCells[g].idxs.length;j++){
+        var idx=glyphCells[g].idxs[j];
+        cellEls[idx].classList.add(glyphCells[g].lit?'glyphlit':'glyph');
+      }
+    }
+  }
+
+  function curCells(anchor){
+    var shape=applyRot(queue[0].shape,curRot);
+    var ar=Math.floor(anchor/N), ac=anchor%N;
+    var out=[];
+    for(var k=0;k<shape.length;k++){
+      var r=ar+shape[k][0], c=ac+shape[k][1];
+      if(r<0||r>=N||c<0||c>=N)return null;
+      var idx=r*N+c;
+      if(board[idx])return null;
+      out.push(idx);
+    }
+    return out;
+  }
+
+  var previewed=[];
+  function clearPreview(){ for(var i=0;i<previewed.length;i++)cellEls[previewed[i]].classList.remove('legal'); previewed=[]; }
+  function preview(anchor){
+    clearPreview();
+    var cells=curCells(anchor);
+    if(!cells)return;
+    var col=COLORS[queue[0].color].c;
+    for(var i=0;i<cells.length;i++){cellEls[cells[i]].classList.add('legal'); previewed.push(cells[i]);}
+  }
+
+  function drop(anchor){
+    var cells=curCells(anchor);
+    if(!cells){msg('Illegal spot — shard cells must all fit on empty squares.');return;}
+    var color=queue[0].color;
+    for(var i=0;i<cells.length;i++)board[cells[i]]={color:color,set:false};
+    clearPreview();
+    // advance queue
+    queue.shift(); queue.push(newPiece()); curRot=0;
+    renderTray();
+    render();
+    scoreRegions();
+    if(boardFullForAny())checkStuck();
+  }
+
+  function neighbors(idx){
+    var r=Math.floor(idx/N), c=idx%N, out=[];
+    if(r>0)out.push(idx-N); if(r<N-1)out.push(idx+N);
+    if(c>0)out.push(idx-1); if(c<N-1)out.push(idx+1);
+    return out;
+  }
+
+  function scoreRegions(){
+    var seen={}, totalWin=0, muralFired=false;
+    for(var i=0;i<N*N;i++){
+      if(!board[i]||board[i].set||seen[i])continue;
+      // flood fill same color, not set
+      var color=board[i].color, stack=[i], region=[];
+      seen[i]=true;
+      while(stack.length){
+        var cur=stack.pop(); region.push(cur);
+        var nb=neighbors(cur);
+        for(var n=0;n<nb.length;n++){
+          var x=nb[n];
+          if(!seen[x]&&board[x]&&!board[x].set&&board[x].color===color){seen[x]=true;stack.push(x);}
+        }
+      }
+      if(region.length>=4){
+        var val=Math.round(COLORS[color].mult*region.length*bet*0.5);
+        totalWin+=val;
+        for(var k=0;k<region.length;k++){cellEls[region[k]].classList.add('win'); board[region[k]].set=true;}
+        // glyph trace check
+        for(var g=0;g<glyphCells.length;g++){
+          if(glyphCells[g].lit)continue;
+          if(region.length===glyphCells[g].idxs.length && glyphCells[g].idxs.every(function(idx){return region.indexOf(idx)>=0;})){
+            glyphCells[g].lit=true;
+            muralFired=true;
+            var mw=muralWakes(color);
+            totalWin+=mw;
+          }
+        }
+      }
+    }
+    if(totalWin>0){
+      winMeter+=totalWin; $('winmeter').textContent=fmt(winMeter);
+      setCredits(credits+totalWin);
+      msg((muralFired?'★ MURAL WAKES! ':'')+'Scored '+fmt(totalWin)+' credits!',muralFired?'big':'');
+      setTimeout(render,500);
+    } else {
+      render();
+      msg('Placed. Grow regions to 4+ connected same-colour cells.');
+    }
+  }
+
+  function muralWakes(color){
+    // every cell of this color anywhere pays again at rising multiplier, then clears
+    var burst=0, mult=1;
+    for(var i=0;i<N*N;i++){
+      if(board[i]&&board[i].color===color){
+        burst+=Math.round(COLORS[color].mult*bet*mult*0.4);
+        mult+=0.3;
+        cellEls[i].classList.add('win');
+        board[i]=null; // clear to free room
+      }
+    }
+    msg('★ MURAL WAKES — '+COLORS[color].name+' burst pays '+fmt(burst)+' and clears! ★','big');
+    return burst;
+  }
+
+  function renderTray(){
+    var t=$('tray'); t.innerHTML='';
+    for(var q=0;q<3 && q<queue.length;q++){
+      var shape=q===0?applyRot(queue[0].shape,curRot):queue[q].shape;
+      var maxR=Math.max.apply(null,shape.map(function(p){return p[0];}));
+      var maxC=Math.max.apply(null,shape.map(function(p){return p[1];}));
+      var grid=document.createElement('div');
+      grid.className='piece'+(q===0?' cur':'');
+      grid.style.gridTemplateColumns='repeat('+(maxC+1)+',11px)';
+      var occ={}; for(var s=0;s<shape.length;s++)occ[shape[s][0]+','+shape[s][1]]=true;
+      for(var r=0;r<=maxR;r++)for(var c=0;c<=maxC;c++){
+        var pc=document.createElement('div');
+        pc.className='pc'+(occ[r+','+c]?'':' empty');
+        if(occ[r+','+c])pc.style.background=COLORS[queue[q].color].c;
+        grid.appendChild(pc);
+      }
+      t.appendChild(grid);
+    }
+  }
+
+  function boardFullForAny(){
+    var empty=0; for(var i=0;i<N*N;i++)if(!board[i])empty++;
+    return empty<8;
+  }
+  function canPlaceCurrent(){
+    for(var i=0;i<N*N;i++){
+      for(var rot=0;rot<4;rot++){
+        var saved=curRot; curRot=rot;
+        var ok=curCells(i); curRot=saved;
+        if(ok)return true;
+      }
+    }
+    return false;
+  }
+  function checkStuck(){
+    if(!canPlaceCurrent()){
+      msg('No legal spot for this shard — it is forfeited! Next shard dealt.');
+      queue.shift(); queue.push(newPiece()); curRot=0; renderTray();
+    }
+  }
+
+  $('rotateBtn').onclick=function(){curRot=(curRot+1)%4;renderTray();};
+  $('betUp').onclick=function(){bet=Math.min(50,bet+5);$('bet').textContent=bet;};
+  $('betDown').onclick=function(){bet=Math.max(5,bet-5);$('bet').textContent=bet;};
+  $('clearBtn').onclick=function(){
+    initBoard(); render(); msg('Board fully cleared. Fresh mural bay.');
+  };
+  $('testBtn').onclick=function(){
+    // pre-fill one glyph's cells minus a couple, and set the next piece to trace it
+    var g=glyphCells.find(function(x){return !x.lit;});
+    if(!g){msg('All glyphs lit — FULL CLEAR for more.');return;}
+    var color=g.color;
+    // fill all glyph cells except keep them able to score: fill them directly then score
+    for(var j=0;j<g.idxs.length;j++)board[g.idxs[j]]={color:color,set:false};
+    // also surround-free; clear any set flags
+    render();
+    msg('TEST: glyph pre-traced — scoring MURAL WAKES!','big');
+    scoreRegions();
+  };
+  $('resetBtn').onclick=function(){
+    setCredits(1000); bet=5; $('bet').textContent=5; winMeter=0; $('winmeter').textContent='0';
+    curRot=0; initBoard(); queue=[newPiece(),newPiece(),newPiece()];
+    renderTray(); render(); msg('Reset. 1000 credits, empty board.');
+  };
+
+  build(); initBoard(); queue=[newPiece(),newPiece(),newPiece()];
+  renderTray(); render(); setCredits(1000);
+})();
+</script>
+</body>
+</html>

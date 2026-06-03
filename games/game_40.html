@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VERMIN VAULT</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+#top h1{margin:0;font-size:18px;letter-spacing:2px;color:#ff3e6e;text-shadow:0 0 8px #ff3e6e88}
+#cred{font-size:16px;color:#ffcf4d}
+#main{flex:1;display:flex;min-height:0}
+#left{flex:1;display:flex;align-items:center;justify-content:center;padding:8px}
+#right{width:200px;background:#1a1a28;border-left:1px solid #333;padding:10px;display:flex;flex-direction:column;gap:8px}
+#grid{display:grid;grid-template-columns:repeat(5,62px);grid-template-rows:repeat(5,62px);gap:4px;background:#0c0c14;padding:6px;border-radius:6px}
+.cell{background:#23232f;border-radius:5px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;position:relative;border:1px solid #2a2a3a;cursor:default;transition:transform .15s}
+.cell.caged{box-shadow:0 0 0 2px #3ef0c0 inset}
+.cell .val{font-size:10px;font-weight:bold;color:#ffcf4d}
+.cell.wall{background:#555;border:2px solid #999}
+.cell.wall::after{content:"🧱";font-size:24px}
+.cell.pick{outline:2px dashed #3ef0c0;cursor:pointer}
+.cell.fuse{animation:fz .4s}
+@keyframes fz{50%{transform:scale(1.3);filter:brightness(1.6)}}
+button{background:#ff3e6e;color:#fff;border:none;padding:9px;border-radius:5px;font-weight:bold;cursor:pointer;font-family:inherit;font-size:13px}
+button:hover{filter:brightness(1.15)}
+button:disabled{opacity:.4;cursor:default}
+.alt{background:#3ef0c0;color:#0c0c14}
+.gold{background:#ffcf4d;color:#0c0c14}
+#betmode{display:flex;gap:4px}
+#betmode button{flex:1;padding:6px;font-size:11px}
+.selmode{outline:2px solid #fff}
+#msg{padding:6px 14px;background:#1a1a28;border-top:1px solid #333;font-size:13px;min-height:20px;color:#3ef0c0}
+.lbl{font-size:11px;color:#9999b0;text-transform:uppercase;letter-spacing:1px}
+#info{font-size:11px;color:#9999b0;line-height:1.5}
+</style>
+</head>
+<body>
+<div id="top"><h1>VERMIN VAULT</h1><div id="cred">CREDITS <span id="credVal">1000</span></div></div>
+<div id="main">
+<div id="left"><div id="grid"></div></div>
+<div id="right">
+<div class="lbl">Bet mode</div>
+<div id="betmode"><button id="modeExt" class="alt selmode">Exterminator</button><button id="modeBred">Breeder</button></div>
+<div class="lbl">Bet</div>
+<div style="display:flex;align-items:center;gap:6px;justify-content:center"><button id="betDown">-</button><span id="betVal">10</span><button id="betUp">+</button></div>
+<button id="spin">SPIN</button>
+<button id="corner" disabled>CORNER (wall)</button>
+<button id="test" class="alt">⚡ TEST FEATURE</button>
+<button id="reset" class="gold">Reset</button>
+<div class="lbl">Traps left</div>
+<div id="traps" style="font-size:18px;color:#3ef0c0;font-weight:bold">—</div>
+<div class="lbl">Cage total</div>
+<div id="cage" style="font-size:20px;color:#ffcf4d;font-weight:bold">0</div>
+<div id="info">Spin for line wins. 4+ 🧀 start Infestation. Caged rats crawl & merge each respin. CORNER drops a wall to force fusions.</div>
+</div>
+</div>
+<div id="msg">Spin to play. Land 4+ 🧀 cheese to start the Infestation.</div>
+<script>
+(function(){
+const N=5,TOTAL=25;
+// rat tiers
+const TIERS=[["🐁",10],["🐀",25],["🐹",60],["🦫",150],["👑",500]]; // platinum king = tier 4
+const TIERNAME=["Brown","Silver","Gold","Diamond","Platinum King"];
+const CHEESE="🧀";
+let credits=1000,bet=10,mode="ext";
+let board=[]; // each cell: null | {tier, age} or 'wall'
+let wall=-1;
+let inFeat=false,respins=0,cage=0,cornerUsed=false,picking=false;
+let wildMove=false;
+const $=id=>document.getElementById(id);
+const gridEl=$("grid");
+let cells=[];
+for(let i=0;i<TOTAL;i++){const d=document.createElement("div");d.className="cell";d.innerHTML='<div class="em"></div><div class="val"></div>';d.dataset.i=i;gridEl.appendChild(d);cells.push(d);d.onclick=()=>cellClick(i);}
+
+function setCred(v){credits=Math.max(0,Math.round(v));$("credVal").textContent=credits;}
+function msg(t){$("msg").textContent=t;}
+function rc(i){return [Math.floor(i/N),i%N];}
+function neigh(i){const[r,c]=rc(i),o=[];if(r>0)o.push(i-N);if(r<N-1)o.push(i+N);if(c>0)o.push(i-1);if(c<N-1)o.push(i+1);return o;}
+
+function render(){
+  for(let i=0;i<TOTAL;i++){
+    const c=cells[i],b=board[i];
+    c.className="cell";
+    if(b==="wall"){c.classList.add("wall");c.querySelector(".em").textContent="";c.querySelector(".val").textContent="";}
+    else if(b){c.classList.add("caged");c.querySelector(".em").textContent=TIERS[b.tier][0];c.querySelector(".val").textContent=Math.round(TIERS[b.tier][1]*bet/10);}
+    else{c.querySelector(".em").textContent="";c.querySelector(".val").textContent="";}
+    if(picking&&!b)c.classList.add("pick");
+  }
+  $("cage").textContent=Math.round(cage);
+  $("traps").textContent=inFeat?respins:"—";
+}
+function cageValue(){let t=0;for(let i=0;i<TOTAL;i++){if(board[i]&&board[i]!=="wall")t+=TIERS[board[i].tier][1];}return t*bet/10;}
+
+function baseSpin(force){
+  if(inFeat)return;
+  if(credits<bet){msg("Not enough credits.");return;}
+  setCred(credits-bet);
+  let cheese=0,syms=[];
+  for(let i=0;i<TOTAL;i++){let r=Math.random();
+    if(r<(force?0.30:0.07)){syms.push(CHEESE);cheese++;}
+    else syms.push(TIERS[Math.floor(Math.random()*3)][0]);}
+  for(let i=0;i<TOTAL;i++){cells[i].className="cell";cells[i].querySelector(".em").textContent=syms[i];cells[i].querySelector(".val").textContent="";}
+  let win=0;
+  for(let r=0;r<N;r++){let a=syms[r*N];let m=1;for(let c=1;c<N;c++){if(syms[r*N+c]===a&&a!==CHEESE)m++;else break;}if(m>=3)win+=bet*(m-2)*2;}
+  if(win>0){setCred(credits+win);msg("Line win +"+Math.round(win)+(cheese>=4?"":"!"));}
+  else msg(cheese>=4?"":"No win. Spin again.");
+  if(cheese>=4)setTimeout(startFeature,500);
+}
+
+function startFeature(){
+  inFeat=true;respins=3;cage=0;wall=-1;cornerUsed=false;
+  board=new Array(TOTAL).fill(null);
+  $("spin").disabled=true;$("corner").disabled=false;
+  // seed a few low rats
+  for(let k=0;k<4;k++)dropRat(0);
+  render();
+  msg("INFESTATION! 3 respins. Rats crawl & merge. CORNER drops a wall to herd them.");
+}
+function dropRat(tier){
+  let empty=[];for(let i=0;i<TOTAL;i++)if(board[i]===null)empty.push(i);
+  if(!empty.length)return -1;
+  let i=empty[Math.floor(Math.random()*empty.length)];
+  board[i]={tier:tier,age:0};return i;
+}
+
+function doRespin(){
+  if(!inFeat)return;
+  respins--;
+  // 1. move every caught rat to random adjacent empty (respect walls)
+  let order=[];for(let i=0;i<TOTAL;i++)if(board[i]&&board[i]!=="wall")order.push(i);
+  // shuffle move order
+  order.sort(()=>Math.random()-0.5);
+  let newBoard=new Array(TOTAL).fill(null);
+  if(wall>=0)newBoard[wall]="wall";
+  let fuseCells=[];
+  // place rats one by one
+  for(let oi of order){
+    let rat=board[oi];
+    let opts=neigh(oi).filter(j=>newBoard[j]===null||(newBoard[j]&&newBoard[j]!=="wall"&&newBoard[j].tier===rat.tier&&!newBoard[j]._fused));
+    // breeder: wilder, can stay or jump randomly; also chance to wander off open edge (lost) for big rats
+    let dest;
+    let [r,c]=rc(oi);
+    let onEdge=(r===0||r===N-1||c===0||c===N-1);
+    if(mode==="bred"&&rat.tier>=2&&onEdge&&Math.random()<0.18){
+      // wanders off edge and is lost
+      msg("A fat "+TIERNAME[rat.tier]+" rat wandered off the edge and escaped!");
+      continue;
+    }
+    if(opts.length===0){
+      // stay if current free
+      if(newBoard[oi]===null){newBoard[oi]=rat;}
+      else {let alt=neigh(oi).find(j=>newBoard[j]===null);if(alt!=null&&newBoard[alt]===null)newBoard[alt]=rat;else if(newBoard[oi]===null)newBoard[oi]=rat;}
+      continue;
+    }
+    dest=opts[Math.floor(Math.random()*opts.length)];
+    if(newBoard[dest]&&newBoard[dest]!=="wall"&&newBoard[dest].tier===rat.tier){
+      // FUSE
+      let nt=Math.min(TIERS.length-1,rat.tier+1);
+      newBoard[dest]={tier:nt,age:0,_fused:true};
+      fuseCells.push(dest);
+      cage+= TIERS[nt][1]*bet/10; // value jumps on fuse
+    } else if(newBoard[dest]===null){
+      newBoard[dest]={tier:rat.tier,age:rat.age+1};
+    } else {
+      // occupied non-mergeable: stay
+      if(newBoard[oi]===null)newBoard[oi]=rat;
+    }
+  }
+  board=newBoard;
+  // clear fuse flags
+  for(let i=0;i<TOTAL;i++)if(board[i]&&board[i]!=="wall")delete board[i]._fused;
+  // 2. rats that survived 2 steps drop a baby
+  for(let i=0;i<TOTAL;i++){if(board[i]&&board[i]!=="wall"&&board[i].age>=2){board[i].age=0;dropRat(0);}}
+  // 3. spin empties for new rats
+  let caughtNew=false;
+  let emptyCount=0;for(let i=0;i<TOTAL;i++)if(board[i]===null)emptyCount++;
+  let chance = mode==="bred"?0.40:0.30;
+  for(let i=0;i<TOTAL;i++){
+    if(board[i]===null&&Math.random()<chance){
+      let t=mode==="bred"?(Math.random()<0.2?1:0):0;
+      board[i]={tier:t,age:0,_new:true};caughtNew=true;
+    }
+  }
+  for(let i=0;i<TOTAL;i++)if(board[i]&&board[i]!=="wall")delete board[i]._new;
+  // wall expires each step
+  wall=-1;cornerUsed=false;$("corner").disabled=false;
+  // 4. catching new rat resets respins
+  if(caughtNew)respins=3;
+  render();
+  fuseCells.forEach(i=>{cells[i].classList.add("fuse");});
+  // king rat / progressive check
+  let hasKing=board.some(b=>b&&b!=="wall"&&b.tier===4);
+  // grid full?
+  let full=board.every(b=>b!==null);
+  let baseTxt = (caughtNew?"New rat caught — respins reset to 3. ":"")+(fuseCells.length?fuseCells.length+" fusion(s)! ":"");
+  if(hasKing)baseTxt+="👑 PLATINUM KING — progressive armed! ";
+  msg(baseTxt+"Respins left: "+respins);
+  if(respins<=0||full){setTimeout(()=>endFeature(full),500);}
+}
+
+function cellClick(i){
+  if(!picking)return;
+  if(board[i]!==null)return;
+  wall=i;board[i]="wall";picking=false;cornerUsed=true;$("corner").disabled=true;
+  msg("Wall placed. Now press SPIN/step to move the rats into it.");
+  render();
+  // re-enable spin button to advance
+}
+function startCorner(){
+  if(!inFeat||cornerUsed)return;
+  picking=true;render();
+  msg("Pick an empty tile for your steel wall.");
+}
+
+function endFeature(full){
+  let pay=Math.round(cageValue());
+  let extra=0;
+  if(full){extra+=Math.round(bet*80);}
+  let hasKing=board.some(b=>b&&b!=="wall"&&b.tier===4);
+  if(hasKing)extra+=Math.round(bet*200);
+  setCred(credits+pay+extra);
+  let txt="Infestation over — caged rats paid +"+pay;
+  if(full)txt+=" + HOARD bonus!";
+  if(hasKing)txt=" 👑 PLATINUM KING PROGRESSIVE! +"+(pay+extra);
+  msg(txt+(extra&&!hasKing?" (+"+extra+" bonus)":""));
+  inFeat=false;picking=false;wall=-1;
+  $("spin").disabled=false;$("corner").disabled=true;$("traps").textContent="—";
+}
+
+// SPIN doubles as the respin-step button while in feature
+$("spin").onclick=()=>{ if(inFeat){ if(picking){msg("Place your wall first or press CORNER again to skip.");} doRespin(); } else baseSpin(false); };
+$("corner").onclick=startCorner;
+$("betUp").onclick=()=>{bet=Math.min(100,bet+10);$("betVal").textContent=bet;render();};
+$("betDown").onclick=()=>{bet=Math.max(10,bet-10);$("betVal").textContent=bet;render();};
+$("modeExt").onclick=()=>{if(inFeat)return;mode="ext";$("modeExt").classList.add("selmode");$("modeBred").classList.remove("selmode");};
+$("modeBred").onclick=()=>{if(inFeat)return;mode="bred";$("modeBred").classList.add("selmode");$("modeExt").classList.remove("selmode");};
+$("test").onclick=()=>{if(inFeat)return;if(credits<bet){msg("Need credits.");return;}setCred(credits-bet);startFeature();
+  // seed pairs to make fusions easy/visible
+  board=new Array(TOTAL).fill(null);
+  board[0]={tier:1,age:0};board[1]={tier:1,age:0};board[5]={tier:2,age:0};board[6]={tier:2,age:0};
+  board[12]={tier:0,age:0};board[13]={tier:0,age:0};board[18]={tier:3,age:0};board[19]={tier:3,age:1};
+  render();msg("⚡ TEST: Infestation seeded with mergeable pairs. SPIN to step rats — use CORNER to force fusions toward 👑.");};
+$("reset").onclick=()=>{setCred(1000);bet=10;$("betVal").textContent=bet;inFeat=false;picking=false;cage=0;wall=-1;
+  board=new Array(TOTAL).fill(null);$("spin").disabled=false;$("corner").disabled=true;$("traps").textContent="—";$("cage").textContent="0";
+  for(let i=0;i<TOTAL;i++){cells[i].className="cell";cells[i].querySelector(".em").textContent="";cells[i].querySelector(".val").textContent="";}
+  msg("Reset. Spin to play.");};
+
+board=new Array(TOTAL).fill(null);render();
+})();
+</script>
+</body>
+</html>

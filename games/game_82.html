@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pass the Bomb</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+#top h1{margin:0;font-size:18px;color:#ff3e6e;letter-spacing:1px}
+#cred{font-size:16px;color:#ffcf4d}
+#main{flex:1;display:flex;flex-direction:column;align-items:center;padding:10px;min-height:0;overflow:auto}
+#seats{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;max-width:620px;margin-bottom:8px}
+.seat{background:#1e1e2e;border:2px solid #2a2a3e;border-radius:8px;padding:8px;position:relative}
+.seat.holder{border-color:#ffcf4d;box-shadow:0 0 14px #ffcf4d55}
+.seat.you{outline:1px solid #3ef0c0}
+.seat .nm{font-weight:bold;font-size:14px}
+.seat .bk{font-size:12px;color:#ffcf4d}
+.clipped{position:absolute;top:4px;right:6px;background:#ff3e6e;color:#14141f;font-size:10px;font-weight:bold;padding:1px 5px;border-radius:4px}
+#bombwrap{display:flex;flex-direction:column;align-items:center;margin:6px 0}
+#bomb{font-size:64px;transition:transform .1s}
+#mult{font-size:38px;font-weight:bold;color:#ffcf4d}
+#fizzle{width:240px;max-width:80vw;height:14px;background:#2a2a3e;border-radius:7px;overflow:hidden;margin-top:4px}
+#fizzlebar{height:100%;width:0;background:linear-gradient(90deg,#3ef0c0,#ffcf4d,#ff3e6e);transition:width .2s}
+#chainwrap{width:240px;max-width:80vw;margin-top:6px;font-size:11px}
+#chainbar{height:8px;background:#2a2a3e;border-radius:4px;overflow:hidden;margin-top:2px}
+#chainfill{height:100%;width:0;background:#9d6bff;transition:width .2s}
+.overload #bomb{animation:shake .18s infinite}
+@keyframes shake{0%{transform:translateX(-3px) rotate(-4deg)}50%{transform:translateX(3px) rotate(4deg)}100%{transform:translateX(-3px)}}
+#actions{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;justify-content:center}
+button{background:#2a2a3e;color:#e8e8f0;border:1px solid #444;border-radius:6px;padding:9px 12px;cursor:pointer;font-family:inherit;font-size:13px}
+button:hover{border-color:#ff3e6e}
+button:disabled{opacity:.35;cursor:default}
+.pump{background:#ff3e6e;color:#14141f;font-weight:bold;border:none}
+.clip{background:#3ef0c0;color:#14141f;font-weight:bold;border:none}
+.test{background:#ffcf4d;color:#14141f;font-weight:bold;border:none}
+#passrow{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;justify-content:center}
+#msg{padding:6px 10px;background:#1a1a28;border-radius:5px;margin-top:10px;font-size:13px;min-height:20px;width:100%;max-width:620px;text-align:center}
+.body.ov{}
+</style>
+</head>
+<body>
+<div id="top"><h1>PASS THE BOMB</h1><div id="cred">CREDITS: <span id="credv">1000</span></div></div>
+<div id="main">
+  <div id="seats"></div>
+  <div id="bombwrap">
+    <div id="bomb">💣</div>
+    <div>×<span id="mult">1</span></div>
+    <div id="fizzle"><div id="fizzlebar"></div></div>
+    <div id="chainwrap">CHAIN to OVERLOAD<div id="chainbar"><div id="chainfill"></div></div></div>
+  </div>
+  <div id="actions">
+    <button id="start" class="pump">START ROUND (ante 50)</button>
+    <button id="pump" class="pump" disabled>PUMP</button>
+    <button id="clip" class="clip" disabled>CLIP (skim 10%)</button>
+    <button id="test" class="test">⚡ TEST FEATURE</button>
+    <button id="reset">Reset</button>
+  </div>
+  <div id="passrow"></div>
+  <div id="msg">You are the CYAN seat. Pump the bomb, optionally clip a safe slice, then pass it to a crewmate. Don't be holding it when it blows.</div>
+</div>
+<script>
+(function(){
+var NAMES=[{n:"YOU",c:"#3ef0c0",bot:false},{n:"VIX",c:"#ff3e6e",bot:true},{n:"BORG",c:"#9d6bff",bot:true},{n:"NULL",c:"#ffcf4d",bot:true}];
+var NP=4, ANTE=50;
+var credits=1000;
+var seats=[]; // {bank,clipped,stake}
+var holder=0, lastFrom=-1, mult=1, fuse=0, chain=0, lapStart=0, lapsCells={}, overload=false, running=false;
+var phase='idle'; // 'pumped' waiting for pass
+var visited={};
+var credvEl=document.getElementById('credv');
+var seatsEl=document.getElementById('seats');
+var msgEl=document.getElementById('msg');
+var passrow=document.getElementById('passrow');
+function setMsg(t){msgEl.textContent=t;}
+function setCred(){credvEl.textContent=Math.round(credits);}
+function buildSeats(){
+  seatsEl.innerHTML='';seats=[];
+  for(var p=0;p<NP;p++){
+    var s={bank:0,clipped:false,stake:ANTE};
+    var d=document.createElement('div');d.className='seat'+(NAMES[p].bot?'':' you');d.dataset.p=p;
+    d.innerHTML='<div class="nm" style="color:'+NAMES[p].c+'">'+NAMES[p].n+'</div>'+
+      '<div class="bk">bank <span class="bkv">0</span> | stake '+ANTE+'</div>';
+    s.el=d;seatsEl.appendChild(d);seats.push(s);
+  }
+}
+function render(){
+  for(var p=0;p<NP;p++){
+    seats[p].el.classList.toggle('holder',holder===p&&running);
+    seats[p].el.querySelector('.bkv').textContent=Math.round(seats[p].bank);
+    var ex=seats[p].el.querySelector('.clipped');
+    if(seats[p].clipped&&!ex){var t=document.createElement('div');t.className='clipped';t.textContent='CLIPPED';seats[p].el.appendChild(t);}
+  }
+  document.getElementById('mult').textContent=mult;
+  var pct=Math.min(100,fuse*100);
+  document.getElementById('fizzlebar').style.width=pct+'%';
+  document.getElementById('chainfill').style.width=Math.min(100,(chain/NP)*100)+'%';
+  document.body.classList.toggle('overload',overload);
+}
+function startRound(){
+  if(running)return;
+  if(credits<ANTE){setMsg("Not enough credits. Reset.");return;}
+  credits-=ANTE;setCred();
+  for(var p=0;p<NP;p++){seats[p].clipped=false;seats[p].stake=ANTE;var t=seats[p].el.querySelector('.clipped');if(t)t.remove();}
+  running=true;mult=1;fuse=0.02;chain=0;overload=false;holder=0;lastFrom=-1;phase='idle';visited={};visited[0]=true;
+  document.getElementById('start').disabled=true;
+  setMsg("Round live. Holder: "+NAMES[holder].n+". (Note: only YOUR stake is ante 50; bots match.)");
+  render();turn();
+}
+function turn(){
+  render();
+  if(NAMES[holder].bot){
+    setMsg(NAMES[holder].n+" is holding...");
+    document.getElementById('pump').disabled=true;document.getElementById('clip').disabled=true;passrow.innerHTML='';
+    setTimeout(botTurn,800);
+  }else{
+    setMsg("Your turn. You MUST pump once. Fuse heat: "+Math.round(fuse*100)+"%");
+    document.getElementById('pump').disabled=false;document.getElementById('clip').disabled=true;passrow.innerHTML='';
+    phase='need_pump';
+  }
+}
+function doPump(){
+  // raise mult
+  var step=overload?2:1;
+  mult+=step;
+  // advance fuse on rising curve
+  fuse=Math.min(0.95, fuse + (overload?0.06:0.035) + mult*0.004);
+  render();
+  // roll detonation
+  if(Math.random()<fuse){detonate();return false;}
+  return true;
+}
+function botTurn(){
+  if(!running)return;
+  if(!doPump())return;
+  var s=seats[holder];
+  // bot clip decision: clip if mult decent and not too greedy
+  if(Math.random()<0.4 && mult>=3){doClip(holder);}
+  // pass: prefer clipped players, avoid lastFrom
+  setTimeout(function(){
+    var target=chooseBotTarget();
+    passTo(target);
+  },500);
+}
+function chooseBotTarget(){
+  var opts=[];
+  for(var p=0;p<NP;p++){if(p!==holder&&p!==lastFrom)opts.push(p);}
+  if(opts.length===0){for(var q=0;q<NP;q++)if(q!==holder)opts.push(q);}
+  // prefer a clipped target
+  var clipped=opts.filter(function(p){return seats[p].clipped;});
+  if(clipped.length&&Math.random()<0.7)return clipped[(Math.random()*clipped.length)|0];
+  return opts[(Math.random()*opts.length)|0];
+}
+function doClip(p){
+  var skim=mult*0.10;
+  seats[p].bank+=skim*seats[p].stake*0.1+skim; // give a tangible skim value
+  // simpler: bank gets skim portion of pool value
+  seats[p].clipped=true;
+  // reduce shared mult slightly to reflect shrinking pool
+  mult=Math.max(1,mult-1);
+  render();
+  if(p===0){setMsg("You CLIPPED a safe slice (+"+ (Math.round((skim)))+" to bank). You're marked CLIPPED — expect the bomb back.");}
+}
+function offerPass(){
+  document.getElementById('pump').disabled=true;
+  document.getElementById('clip').disabled=true;
+  passrow.innerHTML='<span style="align-self:center;font-size:12px">PASS to:</span>';
+  for(var p=0;p<NP;p++){
+    if(p===holder)continue;
+    if(p===lastFrom)continue;
+    var b=document.createElement('button');
+    b.textContent=NAMES[p].n+(seats[p].clipped?' ⚑':'');
+    b.style.borderColor=NAMES[p].c;
+    (function(tp){b.onclick=function(){passTo(tp);};})(p);
+    passrow.appendChild(b);
+  }
+  setMsg("Pass the bomb to a crewmate (can't pass back to "+(lastFrom>=0?NAMES[lastFrom].n:'—')+").");
+}
+function passTo(target){
+  passrow.innerHTML='';
+  lastFrom=holder;
+  holder=target;
+  visited[target]=true;
+  // lap check
+  if(Object.keys(visited).length>=NP){
+    chain++;visited={};visited[holder]=true;
+    if(chain>=NP && !overload){overload=true;setMsg("⚡ OVERLOAD! Mult steps double, fuse steepens!");}
+  }
+  phase='idle';
+  turn();
+}
+function detonate(){
+  running=false;
+  document.getElementById('pump').disabled=true;document.getElementById('clip').disabled=true;passrow.innerHTML='';
+  document.getElementById('start').disabled=false;
+  seats[holder].el.style.boxShadow='0 0 30px #ff3e6e';
+  document.getElementById('bomb').textContent='💥';
+  var lost=NAMES[holder].n;
+  // payout to non-holders scaled by mult; holder loses stake
+  var youMsg="";
+  for(var p=0;p<NP;p++){
+    if(p===holder)continue;
+    var pay=mult*seats[p].stake*0.25; // survivor share
+    if(p===0){credits+=pay;youMsg=(holder===0?"":"You SURVIVED +"+Math.round(pay)+". ");}
+  }
+  // clippers keep their bank (already added); convert your bank to credits
+  if(seats[0].bank>0){credits+=seats[0].bank; youMsg+="Skim bank "+Math.round(seats[0].bank)+" cashed. ";seats[0].bank=0;}
+  setCred();render();
+  if(holder===0){setMsg("💥 IT BLEW IN YOUR HANDS! You lost your stake. "+youMsg);}
+  else{setMsg("💥 BOOM on "+lost+"! "+youMsg+"(mult ×"+mult+(overload?" in OVERLOAD":"")+")");}
+  setTimeout(function(){document.getElementById('bomb').textContent='💣';seats[holder].el.style.boxShadow='';},1400);
+  if(credits<ANTE)setMsg(msgEl.textContent+" — Out of credits, Reset.");
+}
+document.getElementById('pump').onclick=function(){
+  if(!running||NAMES[holder].bot)return;
+  if(phase!=='need_pump')return;
+  if(!doPump())return;
+  phase='pumped';
+  document.getElementById('clip').disabled=seats[0].clipped;
+  offerPass();
+  setMsg("Pumped → ×"+mult+". Optionally CLIP, then PASS. Fuse "+Math.round(fuse*100)+"%.");
+};
+document.getElementById('clip').onclick=function(){
+  if(!running||holder!==0||phase!=='pumped')return;
+  if(seats[0].clipped)return;
+  doClip(0);
+  document.getElementById('clip').disabled=true;
+};
+document.getElementById('start').onclick=startRound;
+document.getElementById('test').onclick=function(){
+  if(running){setMsg("Round already live!");return;}
+  if(credits<ANTE){setMsg("Reset first.");return;}
+  startRound();
+  // jump straight into a hot overload state on your turn
+  mult=overload?mult:8;chain=NP;overload=true;fuse=0.55;holder=0;lastFrom=1;phase='need_pump';
+  document.getElementById('bomb').textContent='💣';
+  render();turn();
+  setMsg("⚡ TEST: OVERLOAD, ×8, fuse hot at 55%. PUMP now — high chance it blows soon!");
+};
+document.getElementById('reset').onclick=function(){
+  running=false;credits=1000;setCred();overload=false;mult=1;fuse=0;chain=0;
+  buildSeats();render();
+  document.getElementById('bomb').textContent='💣';
+  document.getElementById('start').disabled=false;
+  document.getElementById('pump').disabled=true;document.getElementById('clip').disabled=true;passrow.innerHTML='';
+  setMsg("Reset. You are the CYAN seat.");
+};
+buildSeats();render();setCred();
+})();
+</script>
+</body>
+</html>

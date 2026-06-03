@@ -1,0 +1,987 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>The Tap</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#26263a; --text:#e8e8f0;
+    --neon:#ff3e6e; --teal:#3ef0c0; --gold:#ffcf4d; --dim:#8a8aa0;
+    --steel:#3a3a52; --rivet:#52526e;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;
+    height:100%;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+    -webkit-user-select:none;user-select:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+
+  /* top bar */
+  .topbar{
+    flex:0 0 auto;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:8px 14px;
+    background:linear-gradient(180deg,#22223400,#1e1e2e);
+    border-bottom:1px solid #2c2c42;
+  }
+  .title{
+    font-weight:700;font-size:18px;letter-spacing:1px;
+    color:var(--neon);
+    text-shadow:0 0 8px rgba(255,62,110,.5);
+    display:flex;align-items:baseline;gap:8px;
+  }
+  .title .sub{font-size:10px;color:var(--dim);letter-spacing:2px;font-weight:400;}
+  .credits-wrap{text-align:right;line-height:1.1;}
+  .credits-label{font-size:9px;color:var(--dim);letter-spacing:2px;}
+  .credits{font-size:20px;font-weight:700;color:var(--gold);text-shadow:0 0 8px rgba(255,207,77,.4);}
+
+  /* main play area */
+  .stage{
+    flex:1 1 auto;
+    display:flex;
+    align-items:stretch;
+    justify-content:center;
+    gap:10px;
+    padding:8px 10px;
+    min-height:0;
+    position:relative;
+  }
+
+  /* side pads */
+  .pad{
+    flex:0 0 22%;
+    max-width:140px;
+    min-width:70px;
+    border-radius:14px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:6px;
+    cursor:pointer;
+    position:relative;
+    border:2px solid var(--steel);
+    background:var(--panel);
+    transition:transform .05s, box-shadow .12s, background .12s;
+    text-align:center;
+    padding:6px;
+    overflow:hidden;
+  }
+  .pad .icon{font-size:30px;line-height:1;}
+  .pad .plabel{font-size:13px;font-weight:700;letter-spacing:2px;}
+  .pad .phint{font-size:9px;color:var(--dim);line-height:1.2;}
+  .pad:active{transform:scale(.97);}
+
+  .feed{border-color:var(--neon);}
+  .feed.held{
+    background:radial-gradient(circle at 50% 40%, rgba(255,62,110,.35), var(--panel));
+    box-shadow:0 0 22px rgba(255,62,110,.5), inset 0 0 30px rgba(255,62,110,.25);
+    border-color:#ff6e92;
+  }
+  .feed .icon{color:var(--neon);}
+  .bleed{border-color:var(--teal);}
+  .bleed .icon{color:var(--teal);}
+  .bleed:active,.bleed.flash{
+    background:radial-gradient(circle at 50% 40%, rgba(62,240,192,.4), var(--panel));
+    box-shadow:0 0 22px rgba(62,240,192,.5), inset 0 0 30px rgba(62,240,192,.2);
+  }
+  .pad.disabled{opacity:.4;pointer-events:none;filter:grayscale(.5);}
+
+  /* superheat aura on feed when active */
+  .feed.superheat{border-color:var(--gold);}
+  .feed.superheat.held{
+    box-shadow:0 0 26px rgba(255,207,77,.6), inset 0 0 34px rgba(255,207,77,.3);
+    background:radial-gradient(circle at 50% 40%, rgba(255,207,77,.35), var(--panel));
+  }
+
+  /* boiler column */
+  .boiler-col{
+    flex:1 1 auto;
+    max-width:340px;
+    display:flex;flex-direction:column;align-items:center;
+    min-width:0;
+    gap:6px;
+  }
+
+  .boiler{
+    position:relative;
+    flex:1 1 auto;
+    width:100%;
+    max-width:230px;
+    min-height:0;
+    border-radius:24px 24px 16px 16px;
+    background:
+      linear-gradient(90deg, #15151f 0%, #2a2a3e 18%, #34344e 50%, #2a2a3e 82%, #15151f 100%);
+    border:3px solid var(--steel);
+    box-shadow:inset 0 0 40px rgba(0,0,0,.6), 0 6px 18px rgba(0,0,0,.5);
+    overflow:hidden;
+    display:flex;flex-direction:column;
+  }
+  /* rivets */
+  .boiler::before,.boiler::after{
+    content:"";position:absolute;top:10px;bottom:10px;width:8px;
+    background-image:radial-gradient(circle, var(--rivet) 0 3px, transparent 4px);
+    background-size:8px 26px;background-repeat:repeat-y;
+    opacity:.7;
+  }
+  .boiler::before{left:6px;}
+  .boiler::after{right:6px;}
+
+  /* liquid fill */
+  .liquid{
+    position:absolute;left:0;right:0;bottom:0;
+    height:0%;
+    background:linear-gradient(180deg, rgba(255,120,60,.55), rgba(255,62,110,.85));
+    box-shadow:0 0 30px rgba(255,80,80,.5);
+    transition:height .12s linear, background .25s;
+    z-index:1;
+  }
+  .liquid.warm{background:linear-gradient(180deg, rgba(255,160,60,.6), rgba(255,90,60,.9));}
+  .liquid.hot{background:linear-gradient(180deg, rgba(255,210,80,.7), rgba(255,80,40,.95));}
+  .liquid.crit{background:linear-gradient(180deg, rgba(255,240,120,.85), rgba(255,40,40,1));}
+  /* bubbling top edge */
+  .liquid .surface{
+    position:absolute;top:-4px;left:0;right:0;height:8px;
+    background:repeating-linear-gradient(90deg, rgba(255,255,255,.25) 0 6px, transparent 6px 12px);
+    border-radius:50%;
+    animation:bob .9s ease-in-out infinite;
+  }
+  @keyframes bob{0%,100%{transform:translateY(0);}50%{transform:translateY(2px);}}
+
+  /* burst line marker */
+  .burstline{
+    position:absolute;left:-4px;right:-4px;
+    height:0;border-top:2px dashed var(--neon);
+    z-index:3;
+    transition:bottom .2s;
+    box-shadow:0 0 10px rgba(255,62,110,.7);
+    pointer-events:none;
+  }
+  .burstline .blbadge{
+    position:absolute;right:2px;top:-16px;
+    font-size:9px;color:var(--neon);font-weight:700;
+    background:rgba(20,20,31,.8);padding:1px 4px;border-radius:4px;
+    letter-spacing:1px;
+  }
+
+  /* tick marks / scale on side */
+  .scale{
+    position:absolute;left:0;top:0;bottom:0;width:100%;
+    z-index:2;pointer-events:none;
+  }
+  .scale .tk{position:absolute;left:6px;height:1px;width:10px;background:rgba(232,232,240,.25);}
+  .scale .tk.major{width:16px;background:rgba(232,232,240,.5);}
+  .scale .tk .num{position:absolute;left:18px;top:-7px;font-size:8px;color:var(--dim);}
+
+  /* center readouts on belly */
+  .belly{
+    position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);
+    z-index:4;text-align:center;pointer-events:none;
+  }
+  .gauge-num{
+    font-size:34px;font-weight:800;line-height:1;
+    color:#fff;text-shadow:0 0 10px rgba(0,0,0,.8),0 0 18px rgba(255,62,110,.6);
+  }
+  .gauge-lbl{font-size:9px;letter-spacing:3px;color:#ffffffcc;}
+  .mult-badge{
+    margin-top:8px;display:inline-block;
+    background:rgba(20,20,31,.7);
+    border:1px solid var(--teal);
+    border-radius:20px;padding:4px 12px;
+    font-size:16px;font-weight:800;color:var(--teal);
+    text-shadow:0 0 8px rgba(62,240,192,.5);
+  }
+  .mult-badge .x{font-size:11px;opacity:.8;}
+
+  /* superheat lamp */
+  .lamp-row{
+    display:flex;gap:6px;align-items:center;justify-content:center;
+    flex:0 0 auto;height:24px;
+  }
+  .lamp{
+    font-size:10px;letter-spacing:2px;font-weight:700;
+    padding:3px 10px;border-radius:14px;
+    border:1px solid var(--steel);color:var(--dim);
+    display:flex;align-items:center;gap:6px;
+    transition:all .2s;
+  }
+  .lamp .bulb{width:8px;height:8px;border-radius:50%;background:var(--steel);}
+  .lamp.lit{
+    color:#1a1208;background:var(--gold);border-color:var(--gold);
+    box-shadow:0 0 16px rgba(255,207,77,.7);
+    animation:lampPulse 1s ease-in-out infinite;
+  }
+  .lamp.lit .bulb{background:#fff;box-shadow:0 0 6px #fff;}
+  @keyframes lampPulse{0%,100%{box-shadow:0 0 12px rgba(255,207,77,.6);}50%{box-shadow:0 0 22px rgba(255,207,77,.95);}}
+
+  /* progress pips for banking 5 slugs */
+  .pips{display:flex;gap:4px;}
+  .pip{width:7px;height:7px;border-radius:2px;background:var(--steel);transition:background .2s, box-shadow .2s;}
+  .pip.on{background:var(--gold);box-shadow:0 0 6px rgba(255,207,77,.7);}
+
+  /* banked readout under boiler */
+  .banked-box{
+    flex:0 0 auto;
+    width:100%;max-width:230px;
+    background:var(--panel2);
+    border:1px solid #34344e;
+    border-radius:10px;
+    padding:6px 10px;
+    display:flex;justify-content:space-between;align-items:center;
+  }
+  .banked-box .bl{font-size:9px;letter-spacing:2px;color:var(--dim);}
+  .banked-box .bv{font-size:20px;font-weight:800;color:var(--gold);text-shadow:0 0 8px rgba(255,207,77,.4);}
+  .banked-box .pot{font-size:10px;color:var(--teal);}
+  .banked-box .pot b{font-size:13px;}
+
+  /* shake on rupture */
+  @keyframes shake{
+    0%,100%{transform:translate(0,0) rotate(0);}
+    20%{transform:translate(-6px,2px) rotate(-1deg);}
+    40%{transform:translate(6px,-2px) rotate(1deg);}
+    60%{transform:translate(-5px,1px) rotate(-1deg);}
+    80%{transform:translate(5px,-1px) rotate(.5deg);}
+  }
+  .ruptured{animation:shake .5s;}
+
+  /* bottom controls */
+  .controls{
+    flex:0 0 auto;
+    background:var(--panel);
+    border-top:1px solid #2c2c42;
+    padding:8px 12px 10px;
+    display:flex;flex-direction:column;gap:7px;
+  }
+  .msg{
+    text-align:center;font-size:12px;min-height:16px;
+    color:var(--text);letter-spacing:.3px;
+    transition:color .2s;
+  }
+  .msg.win{color:var(--gold);font-weight:700;text-shadow:0 0 8px rgba(255,207,77,.4);}
+  .msg.bad{color:var(--neon);font-weight:700;}
+  .msg.heat{color:var(--gold);font-weight:700;}
+  .msg.teal{color:var(--teal);}
+
+  .row{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;}
+  .bet-ctl{
+    display:flex;align-items:center;gap:6px;
+    background:var(--panel2);border:1px solid #34344e;border-radius:10px;
+    padding:4px 6px;
+  }
+  .bet-ctl .lbl{font-size:9px;color:var(--dim);letter-spacing:1px;}
+  .stepbtn{
+    width:30px;height:30px;border-radius:8px;border:1px solid var(--steel);
+    background:#2c2c42;color:var(--text);font-size:18px;font-weight:700;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;line-height:1;
+  }
+  .stepbtn:active{background:#3a3a55;}
+  .stepbtn:disabled{opacity:.35;cursor:default;}
+  .betval{min-width:56px;text-align:center;}
+  .betval .bv{font-size:18px;font-weight:800;color:var(--text);}
+  .betval .bvl{font-size:8px;color:var(--dim);letter-spacing:1px;}
+
+  .btn{
+    border:none;border-radius:10px;cursor:pointer;
+    font-family:inherit;font-weight:700;letter-spacing:1px;
+    padding:9px 14px;font-size:13px;
+    transition:transform .05s, filter .12s;
+  }
+  .btn:active{transform:scale(.96);}
+  .btn.start{
+    background:linear-gradient(180deg,#ff6e92,#ff3e6e);color:#fff;
+    box-shadow:0 0 16px rgba(255,62,110,.5);flex:1 1 auto;max-width:260px;font-size:15px;
+  }
+  .btn.cashout{background:linear-gradient(180deg,#5ffad0,#3ef0c0);color:#08231c;}
+  .btn.test{background:#2c2c42;color:var(--gold);border:1px solid var(--gold);font-size:11px;}
+  .btn.reset{background:#2c2c42;color:var(--dim);border:1px solid var(--steel);font-size:11px;}
+  .btn:disabled{opacity:.4;cursor:default;filter:grayscale(.4);}
+
+  /* ticket / overlay */
+  .overlay{
+    position:absolute;inset:0;z-index:20;
+    display:none;align-items:center;justify-content:center;
+    background:rgba(10,10,18,.82);backdrop-filter:blur(2px);
+    padding:16px;
+  }
+  .overlay.show{display:flex;}
+  .ticket{
+    background:#f4f1e8;color:#1a1a1a;
+    width:min(86%,300px);
+    border-radius:6px;
+    padding:16px 18px 18px;
+    font-family:ui-monospace,monospace;
+    box-shadow:0 10px 40px rgba(0,0,0,.7);
+    position:relative;
+    text-align:center;
+    /* torn edges */
+    -webkit-mask:
+      radial-gradient(circle at 6px 0, transparent 5px, #000 6px) 0 0/14px 100%;
+    mask:
+      radial-gradient(circle at 6px 0, transparent 5px, #000 6px) 0 0/14px 100%;
+    animation:ticketIn .4s cubic-bezier(.2,1.2,.3,1);
+  }
+  @keyframes ticketIn{from{transform:translateY(30px) scale(.9);opacity:0;}to{transform:none;opacity:1;}}
+  .ticket h2{margin:0 0 2px;font-size:15px;letter-spacing:3px;}
+  .ticket .tsub{font-size:9px;letter-spacing:2px;color:#666;margin-bottom:10px;}
+  .ticket .dline{border-top:1px dashed #999;margin:8px 0;}
+  .ticket .trow{display:flex;justify-content:space-between;font-size:12px;margin:3px 0;}
+  .ticket .trow.big{font-size:22px;font-weight:800;}
+  .ticket .verdict{font-size:13px;font-weight:800;margin:6px 0;letter-spacing:1px;}
+  .ticket .verdict.burst{color:#c01e3c;}
+  .ticket .verdict.walk{color:#1c7a55;}
+  .ticket .left{
+    margin-top:8px;background:#2a2a3e;color:#ffcf4d;
+    border-radius:4px;padding:6px;font-size:11px;line-height:1.3;
+  }
+  .ticket .left .lv{font-size:18px;font-weight:800;}
+  .ticket .barcode{
+    height:26px;margin-top:10px;
+    background:repeating-linear-gradient(90deg,#1a1a1a 0 2px, transparent 2px 4px, #1a1a1a 4px 5px, transparent 5px 9px);
+  }
+  .ticket .tbtn{
+    margin-top:12px;width:100%;
+    background:#1e1e2e;color:#fff;border:none;border-radius:6px;
+    padding:11px;font-size:13px;font-weight:700;letter-spacing:1px;cursor:pointer;
+    font-family:inherit;
+  }
+  .ticket .tbtn:active{transform:scale(.97);}
+
+  /* floating win pop */
+  .floatpop{
+    position:absolute;z-index:15;pointer-events:none;
+    font-weight:800;font-size:18px;color:var(--gold);
+    text-shadow:0 0 10px rgba(255,207,77,.6),0 1px 2px #000;
+    animation:floatUp 1s ease-out forwards;
+    white-space:nowrap;
+  }
+  @keyframes floatUp{
+    0%{transform:translateY(0) scale(.7);opacity:0;}
+    15%{opacity:1;transform:translateY(-4px) scale(1.1);}
+    100%{transform:translateY(-46px) scale(1);opacity:0;}
+  }
+
+  /* screen flash */
+  .flashfx{position:absolute;inset:0;z-index:18;pointer-events:none;opacity:0;}
+  .flashfx.go{animation:flashGo .4s ease-out;}
+  @keyframes flashGo{0%{opacity:.55;}100%{opacity:0;}}
+
+  @media (max-height:520px){
+    .gauge-num{font-size:26px;}
+    .pad .icon{font-size:24px;}
+    .credits{font-size:17px;}
+  }
+</style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="title">THE TAP <span class="sub">PRESSURE-STILL</span></div>
+    <div class="credits-wrap">
+      <div class="credits-label">CREDITS</div>
+      <div class="credits" id="credits">1000</div>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+
+    <!-- FEED pad -->
+    <div class="pad feed disabled" id="feedPad">
+      <div class="icon">🔥</div>
+      <div class="plabel">FEED</div>
+      <div class="phint">HOLD to<br>pump pressure</div>
+    </div>
+
+    <!-- boiler -->
+    <div class="boiler-col">
+      <div class="lamp-row">
+        <div class="lamp" id="lamp"><span class="bulb"></span>SUPER-HEAT</div>
+        <div class="pips" id="pips"></div>
+      </div>
+
+      <div class="boiler" id="boiler">
+        <div class="liquid" id="liquid"><div class="surface"></div></div>
+        <div class="scale" id="scale"></div>
+        <div class="burstline" id="burstline"><span class="blbadge" id="blbadge">BURST 90</span></div>
+        <div class="belly">
+          <div class="gauge-num" id="gaugeNum">0</div>
+          <div class="gauge-lbl">PRESSURE</div>
+          <div class="mult-badge"><span id="multNum">0.0</span><span class="x">× MULT</span></div>
+        </div>
+      </div>
+
+      <div class="banked-box">
+        <div>
+          <div class="bl">BANKED (SAFE)</div>
+          <div class="bv" id="bankedNum">0</div>
+        </div>
+        <div class="pot" id="potBox">slug <b id="slugNum">5</b></div>
+      </div>
+    </div>
+
+    <!-- BLEED pad -->
+    <div class="pad bleed disabled" id="bleedPad">
+      <div class="icon">💧</div>
+      <div class="plabel">BLEED</div>
+      <div class="phint">TAP to bank<br>a slug</div>
+    </div>
+
+    <div class="flashfx" id="flashfx"></div>
+
+    <!-- ticket overlay -->
+    <div class="overlay" id="overlay">
+      <div class="ticket" id="ticket">
+        <h2>PRESSURE-STILL</h2>
+        <div class="tsub">— PAYOUT TICKET —</div>
+        <div class="verdict" id="tVerdict">RUPTURED</div>
+        <div class="dline"></div>
+        <div class="trow"><span>Slugs banked</span><span id="tSlugs">0</span></div>
+        <div class="trow"><span>Stake</span><span id="tStake">0</span></div>
+        <div class="dline"></div>
+        <div class="trow big"><span>PAID</span><span id="tPaid">0</span></div>
+        <div class="left" id="tLeftBox">
+          LEFT IN THE TANK<br>
+          <span class="lv" id="tLeft">0</span>
+        </div>
+        <div class="barcode"></div>
+        <button class="tbtn" id="tBtn">COLLECT TICKET</button>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="controls">
+    <div class="msg" id="msg">Set your slug, then START to charge the boiler.</div>
+    <div class="row">
+      <div class="bet-ctl">
+        <span class="lbl">SLUG</span>
+        <button class="stepbtn" id="betDown">–</button>
+        <div class="betval">
+          <div class="bv" id="betVal">5</div>
+          <div class="bvl">/ TAP</div>
+        </div>
+        <button class="stepbtn" id="betUp">+</button>
+      </div>
+      <button class="btn start" id="mainBtn">▶ START</button>
+    </div>
+    <div class="row">
+      <button class="btn test" id="testBtn">⚡ TEST FEATURE</button>
+      <button class="btn cashout" id="walkBtn" disabled>✋ WALK (stop)</button>
+      <button class="btn reset" id="resetBtn">↻ Reset</button>
+    </div>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ============ CONFIG ============ */
+  var TICK_MS        = 380;     // ~0.4s tick
+  var BASE_CREEP     = 1.15;    // pressure rise per tick on its own
+  var FEED_EXTRA     = 2.7;     // extra rise per tick while FEED held
+  var MULT_CONST     = 0.10;    // MULT = pressure * const  (gauge 50 -> 5.0x)
+  var SH_MULT_CONST  = 0.20;    // doubled during super-heat
+  var START_BURST    = 90;      // visible burst line start
+  var BURST_DROP     = 3.0;     // burst line falls this much per bleed
+  var BURST_MIN      = 22;      // burst line can't fall below this
+  var SH_BURST_REPAIR= 1.6;     // super-heat FEED pushes burst line UP per tick
+  var BURST_CEIL     = 99;      // repaired burst line ceiling
+  var SLUGS_TO_HEAT  = 5;       // bank this many clean to light super-heat
+  var GAUGE_MAX      = 100;
+  var BET_STEPS      = [1,2,5,10,25,50];
+
+  /* burst-risk model:
+     hidden burst point = burstLine - random margin.
+     We don't fix it once; each tick we roll: if pressure is within the
+     "danger band" below the line, there's a chance to rupture, scaled by
+     how deep into the band we are. Crossing the visible line => near-certain.
+     For TESTING we keep the band generous so ruptures are visible but the
+     game stays playable. */
+  var DANGER_BAND    = 16;      // pressure within this of burstLine = at risk
+  var BASE_RISK      = 0.16;    // peak per-tick rupture chance at the line
+
+  /* ============ STATE ============ */
+  var S = {
+    credits: 1000,
+    slug: 5,
+    inRound: false,
+    pressure: 0,
+    burstLine: START_BURST,
+    banked: 0,          // credits locked safe this round (already paid into credits? no — added at end)
+    slugsBanked: 0,
+    superHeat: false,
+    feedHeld: false,
+    forceHeat: false,   // test-feature: jump to heat fast
+    ruptured: false,
+    tickHandle: null
+  };
+
+  /* ============ DOM ============ */
+  var $ = function(id){ return document.getElementById(id); };
+  var el = {
+    credits:$("credits"), boiler:$("boiler"), liquid:$("liquid"),
+    burstline:$("burstline"), blbadge:$("blbadge"), scale:$("scale"),
+    gaugeNum:$("gaugeNum"), multNum:$("multNum"),
+    bankedNum:$("bankedNum"), potBox:$("potBox"), slugNum:$("slugNum"),
+    lamp:$("lamp"), pips:$("pips"),
+    feedPad:$("feedPad"), bleedPad:$("bleedPad"),
+    msg:$("msg"), betVal:$("betVal"), betUp:$("betUp"), betDown:$("betDown"),
+    mainBtn:$("mainBtn"), walkBtn:$("walkBtn"), testBtn:$("testBtn"), resetBtn:$("resetBtn"),
+    stage:$("stage"), flashfx:$("flashfx"),
+    overlay:$("overlay"), ticket:$("ticket"),
+    tVerdict:$("tVerdict"), tSlugs:$("tSlugs"), tStake:$("tStake"),
+    tPaid:$("tPaid"), tLeft:$("tLeft"), tLeftBox:$("tLeftBox"), tBtn:$("tBtn")
+  };
+
+  /* build scale ticks + pips once */
+  (function buildScale(){
+    try{
+      for(var v=0; v<=100; v+=10){
+        var d=document.createElement("div");
+        d.className="tk"+(v%20===0?" major":"");
+        d.style.bottom=v+"%";
+        if(v%20===0){
+          var n=document.createElement("span");
+          n.className="num"; n.textContent=v;
+          d.appendChild(n);
+        }
+        el.scale.appendChild(d);
+      }
+      for(var i=0;i<SLUGS_TO_HEAT;i++){
+        var p=document.createElement("div");
+        p.className="pip"; p.setAttribute("data-i",i);
+        el.pips.appendChild(p);
+      }
+    }catch(e){ /* non-fatal */ }
+  })();
+
+  function fmt(n){ return Math.max(0,Math.round(n)).toLocaleString("en-US"); }
+
+  /* ============ RENDER ============ */
+  function render(){
+    try{
+      el.credits.textContent = fmt(S.credits);
+      el.betVal.textContent  = S.slug;
+      el.slugNum.textContent = S.slug;
+
+      var p = Math.max(0, Math.min(GAUGE_MAX, S.pressure));
+      el.gaugeNum.textContent = Math.round(p);
+      el.liquid.style.height = p + "%";
+
+      var mc = S.superHeat ? SH_MULT_CONST : MULT_CONST;
+      var mult = p * mc;
+      el.multNum.textContent = mult.toFixed(1);
+
+      // liquid heat class
+      var lc = "liquid";
+      var ratioToLine = S.burstLine>0 ? (p / S.burstLine) : 0;
+      if(ratioToLine>=0.97) lc+=" crit";
+      else if(ratioToLine>=0.82) lc+=" hot";
+      else if(ratioToLine>=0.6) lc+=" warm";
+      el.liquid.className = lc;
+
+      // burst line position (% of boiler height)
+      el.burstline.style.bottom = S.burstLine + "%";
+      el.blbadge.textContent = "BURST " + Math.round(S.burstLine);
+
+      el.bankedNum.textContent = fmt(S.banked);
+
+      // pot info: what a bleed would bank right now
+      if(S.inRound){
+        var would = Math.round(mult * S.slug);
+        el.potBox.innerHTML = "bleed = <b>"+would+"</b>";
+      } else {
+        el.potBox.innerHTML = "slug <b>"+S.slug+"</b>";
+      }
+
+      // lamp + pips
+      if(S.superHeat){ el.lamp.classList.add("lit"); }
+      else { el.lamp.classList.remove("lit"); }
+      var pips = el.pips.children;
+      for(var i=0;i<pips.length;i++){
+        if(i < S.slugsBanked) pips[i].classList.add("on");
+        else pips[i].classList.remove("on");
+      }
+
+      // feed visual super-heat tint
+      if(S.superHeat) el.feedPad.classList.add("superheat");
+      else el.feedPad.classList.remove("superheat");
+    }catch(e){ /* never crash render */ }
+  }
+
+  function setMsg(txt, cls){
+    el.msg.className = "msg" + (cls?(" "+cls):"");
+    el.msg.textContent = txt;
+  }
+
+  function floatPop(text, color){
+    try{
+      var f=document.createElement("div");
+      f.className="floatpop"; f.textContent=text;
+      if(color) f.style.color=color;
+      var br = el.boiler.getBoundingClientRect();
+      var sr = el.stage.getBoundingClientRect();
+      f.style.left = (br.left - sr.left + br.width/2 - 30) + "px";
+      f.style.top  = (br.top  - sr.top  + br.height*0.34) + "px";
+      el.stage.appendChild(f);
+      setTimeout(function(){ if(f.parentNode) f.parentNode.removeChild(f); }, 1000);
+    }catch(e){}
+  }
+
+  function screenFlash(color){
+    try{
+      el.flashfx.style.background = color || "#fff";
+      el.flashfx.classList.remove("go");
+      void el.flashfx.offsetWidth;
+      el.flashfx.classList.add("go");
+    }catch(e){}
+  }
+
+  /* ============ ROUND CONTROL ============ */
+  function startRound(){
+    if(S.inRound) return;
+    if(S.credits <= 0){ setMsg("Out of credits — Reset to play.","bad"); return; }
+    // stake = slug acts as the working stake; we don't pre-charge a pot,
+    // banking pays mult*slug from the house, ruptures cost nothing extra
+    // beyond the entry. Entry cost = one slug to charge the boiler.
+    if(S.credits < S.slug){ setMsg("Need at least "+S.slug+" to charge.","bad"); return; }
+
+    S.credits   -= S.slug;          // pay to fire up the still
+    S.inRound    = true;
+    S.pressure   = 6 + Math.random()*5;
+    S.burstLine  = START_BURST;
+    S.banked     = 0;
+    S.slugsBanked= 0;
+    S.superHeat  = false;
+    S.ruptured   = false;
+    S.feedHeld   = false;
+
+    if(S.forceHeat){
+      // test-feature: spot the player most of the way to heat instantly
+      S.slugsBanked = SLUGS_TO_HEAT - 1;
+      setMsg("⚡ TEST: one clean bleed lights SUPER-HEAT!","heat");
+    } else {
+      setMsg("Boiler live. HOLD FEED to grow MULT, TAP BLEED to bank.","teal");
+    }
+    S.forceHeat = false;
+
+    el.feedPad.classList.remove("disabled");
+    el.bleedPad.classList.remove("disabled");
+    el.mainBtn.disabled = true;
+    el.walkBtn.disabled = false;
+    el.testBtn.disabled = true;
+    el.betUp.disabled = true;
+    el.betDown.disabled = true;
+
+    hideTicket();
+    render();
+    loopStart();
+  }
+
+  function loopStart(){
+    loopStop();
+    S.tickHandle = setInterval(tick, TICK_MS);
+  }
+  function loopStop(){
+    if(S.tickHandle){ clearInterval(S.tickHandle); S.tickHandle=null; }
+  }
+
+  function tick(){
+    if(!S.inRound){ loopStop(); return; }
+    try{
+      // 1) pressure creeps
+      var rise = BASE_CREEP;
+      if(S.feedHeld){
+        rise += FEED_EXTRA;
+        // super-heat: FEED also repairs (raises) the burst line
+        if(S.superHeat && S.burstLine < BURST_CEIL){
+          S.burstLine = Math.min(BURST_CEIL, S.burstLine + SH_BURST_REPAIR);
+        }
+      }
+      S.pressure += rise;
+
+      // clamp pressure to gauge max; if it pins at max it's extremely volatile
+      if(S.pressure > GAUGE_MAX) S.pressure = GAUGE_MAX;
+
+      // 2) rupture check (probabilistic danger band, hard above line)
+      if(checkBurst()){
+        rupture();
+        return;
+      }
+
+      render();
+    }catch(e){
+      // on any tick error, fail safe by walking the player out with banked $
+      safeEnd("error");
+    }
+  }
+
+  function checkBurst(){
+    var p = S.pressure;
+    var line = S.burstLine;
+    if(p >= line){
+      // crossed the visible burst line: near-certain rupture
+      return Math.random() < 0.92;
+    }
+    var dist = line - p;              // how far below the line
+    if(dist > DANGER_BAND) return false;
+    // closer to line => higher chance. quadratic ramp feels fair.
+    var t = 1 - (dist / DANGER_BAND); // 0..1
+    var risk = BASE_RISK * t * t;
+    return Math.random() < risk;
+  }
+
+  function doBleed(){
+    if(!S.inRound || S.ruptured) return;
+    try{
+      var mc = S.superHeat ? SH_MULT_CONST : MULT_CONST;
+      var mult = S.pressure * mc;
+      var gain = Math.round(mult * S.slug);
+      if(gain < 1) gain = 1;
+
+      S.banked += gain;
+
+      // bleeding drains a slug of pressure and wears the relief valve
+      S.pressure = Math.max(0, S.pressure - S.slug);
+      S.burstLine = Math.max(BURST_MIN, S.burstLine - BURST_DROP);
+
+      // count toward super-heat (only pre-heat banks count toward lighting it)
+      if(!S.superHeat){
+        S.slugsBanked++;
+        if(S.slugsBanked >= SLUGS_TO_HEAT){
+          igniteSuperHeat();
+        }
+      }
+
+      el.bleedPad.classList.add("flash");
+      setTimeout(function(){ el.bleedPad.classList.remove("flash"); }, 130);
+      floatPop("+"+fmt(gain), "#3ef0c0");
+
+      if(!S.superHeat){
+        setMsg("Banked +"+fmt(gain)+"  ·  valve wears (burst "+Math.round(S.burstLine)+")  ·  "+S.slugsBanked+"/"+SLUGS_TO_HEAT, "teal");
+      } else {
+        setMsg("SUPER-HEAT bleed +"+fmt(gain)+"  ·  ride it or WALK!", "heat");
+      }
+      render();
+    }catch(e){ /* ignore */ }
+  }
+
+  function igniteSuperHeat(){
+    S.superHeat = true;
+    screenFlash("#ffcf4d");
+    floatPop("SUPER-HEAT!", "#ffcf4d");
+    setMsg("🔥 SUPER-HEAT LIT! FEED now REPAIRS the burst line & DOUBLES mult growth.","heat");
+    try{
+      el.lamp.classList.add("lit");
+      el.boiler.classList.remove("ruptured");
+    }catch(e){}
+  }
+
+  function rupture(){
+    S.ruptured = true;
+    S.inRound = false;
+    S.feedHeld = false;
+    loopStop();
+    try{
+      el.feedPad.classList.remove("held");
+      el.boiler.classList.add("ruptured");
+      screenFlash("#ff3e6e");
+      el.liquid.style.height = "100%";
+      el.liquid.className = "liquid crit";
+    }catch(e){}
+    // pay only banked
+    finalize(true);
+  }
+
+  // player chose to stop
+  function walk(){
+    if(!S.inRound) return;
+    S.inRound = false;
+    S.feedHeld = false;
+    loopStop();
+    try{ el.feedPad.classList.remove("held"); }catch(e){}
+    finalize(false);
+  }
+
+  // safety net
+  function safeEnd(reason){
+    S.inRound = false; S.feedHeld=false; loopStop();
+    try{ el.feedPad.classList.remove("held"); }catch(e){}
+    finalize(false);
+  }
+
+  function finalize(burst){
+    var paid = Math.round(S.banked);
+    S.credits += paid;                 // banked is safe -> into wallet
+    var leftInTank = Math.round(S.pressure);
+    var couldHave = Math.round((S.superHeat?SH_MULT_CONST:MULT_CONST) * S.pressure * S.slug);
+
+    // reset pads
+    el.feedPad.classList.add("disabled");
+    el.bleedPad.classList.add("disabled");
+    el.feedPad.classList.remove("held");
+    el.mainBtn.disabled = false;
+    el.walkBtn.disabled = true;
+    el.testBtn.disabled = false;
+    el.betUp.disabled = false;
+    el.betDown.disabled = false;
+
+    showTicket(burst, paid, leftInTank, couldHave);
+    render();
+
+    if(S.credits <= 0){
+      setMsg("Boiler dry & wallet empty — hit Reset.","bad");
+    }
+  }
+
+  /* ============ TICKET ============ */
+  function showTicket(burst, paid, leftInTank, couldHave){
+    try{
+      el.tVerdict.textContent = burst ? "💥 RUPTURED" : "✋ WALKED CLEAN";
+      el.tVerdict.className = "verdict " + (burst?"burst":"walk");
+      el.tSlugs.textContent = S.slugsBanked + (S.superHeat?" +HEAT":"");
+      el.tStake.textContent = S.slug + " /tap";
+      el.tPaid.textContent  = fmt(paid);
+      el.tLeft.textContent  = leftInTank + " psi";
+      // honest near-miss: show the next bleed value you abandoned
+      el.tLeftBox.innerHTML =
+        "LEFT IN THE TANK<br><span class='lv'>"+leftInTank+" psi</span><br>"+
+        "<span style='font-size:10px'>(a final bleed was worth ~"+fmt(couldHave)+")</span>";
+      el.overlay.classList.add("show");
+    }catch(e){
+      // if ticket fails, at least re-enable start
+      el.overlay.classList.remove("show");
+    }
+  }
+  function hideTicket(){ el.overlay.classList.remove("show"); }
+
+  function collectTicket(){
+    hideTicket();
+    try{ el.boiler.classList.remove("ruptured"); }catch(e){}
+    // soft reset of the visible boiler for next charge
+    S.pressure=0; S.burstLine=START_BURST; S.banked=0; S.slugsBanked=0; S.superHeat=false;
+    render();
+    if(S.credits>0){
+      setMsg("Ticket collected. Set your slug and START again.","");
+    } else {
+      setMsg("Out of credits — Reset to refill to 1000.","bad");
+    }
+  }
+
+  /* ============ INPUT WIRING ============ */
+  // FEED: hold (pointer + touch + keyboard)
+  function feedDown(e){ if(e&&e.preventDefault)e.preventDefault(); if(S.inRound){ S.feedHeld=true; el.feedPad.classList.add("held"); } }
+  function feedUp(e){ if(e&&e.preventDefault)e.preventDefault(); S.feedHeld=false; el.feedPad.classList.remove("held"); }
+
+  el.feedPad.addEventListener("pointerdown", feedDown);
+  el.feedPad.addEventListener("pointerup", feedUp);
+  el.feedPad.addEventListener("pointerleave", feedUp);
+  el.feedPad.addEventListener("pointercancel", feedUp);
+  // fallback touch
+  el.feedPad.addEventListener("touchstart", feedDown, {passive:false});
+  el.feedPad.addEventListener("touchend", feedUp, {passive:false});
+
+  // BLEED: tap
+  function bleedTap(e){ if(e&&e.preventDefault)e.preventDefault(); doBleed(); }
+  el.bleedPad.addEventListener("pointerdown", bleedTap);
+
+  // keyboard: SPACE=feed hold, ENTER/B=bleed, S=start
+  var spaceHeld=false;
+  document.addEventListener("keydown", function(e){
+    if(e.repeat) {
+      if(e.code==="Space") e.preventDefault();
+      return;
+    }
+    if(e.code==="Space"){
+      e.preventDefault();
+      if(S.inRound && !spaceHeld){ spaceHeld=true; S.feedHeld=true; el.feedPad.classList.add("held"); }
+    } else if(e.code==="Enter" || e.key==="b" || e.key==="B"){
+      e.preventDefault();
+      if(S.inRound) doBleed();
+      else if(!el.mainBtn.disabled) startRound();
+    } else if(e.key==="r" || e.key==="R"){
+      doReset();
+    }
+  });
+  document.addEventListener("keyup", function(e){
+    if(e.code==="Space"){ e.preventDefault(); spaceHeld=false; S.feedHeld=false; el.feedPad.classList.remove("held"); }
+  });
+
+  // bet steps
+  function changeBet(dir){
+    if(S.inRound) return;
+    var idx = BET_STEPS.indexOf(S.slug);
+    if(idx<0) idx=0;
+    idx = Math.max(0, Math.min(BET_STEPS.length-1, idx+dir));
+    S.slug = BET_STEPS[idx];
+    render();
+  }
+  el.betUp.addEventListener("click", function(){ changeBet(1); });
+  el.betDown.addEventListener("click", function(){ changeBet(-1); });
+
+  // main buttons
+  el.mainBtn.addEventListener("click", startRound);
+  el.walkBtn.addEventListener("click", walk);
+  el.tBtn.addEventListener("click", collectTicket);
+
+  el.testBtn.addEventListener("click", function(){
+    // force the signature feature immediately
+    if(S.inRound){
+      // already playing: ignite super-heat right now
+      if(!S.superHeat){
+        S.slugsBanked = SLUGS_TO_HEAT;
+        igniteSuperHeat();
+        render();
+      } else {
+        setMsg("Already in SUPER-HEAT — ride that gauge!","heat");
+      }
+    } else {
+      // not playing: start a round that lights heat on first bleed
+      S.forceHeat = true;
+      startRound();
+    }
+  });
+
+  function doReset(){
+    loopStop();
+    S.credits=1000; S.slug=5; S.inRound=false; S.pressure=0;
+    S.burstLine=START_BURST; S.banked=0; S.slugsBanked=0;
+    S.superHeat=false; S.feedHeld=false; S.forceHeat=false; S.ruptured=false;
+    hideTicket();
+    try{
+      el.boiler.classList.remove("ruptured");
+      el.feedPad.classList.add("disabled");
+      el.bleedPad.classList.add("disabled");
+      el.feedPad.classList.remove("held");
+      el.lamp.classList.remove("lit");
+    }catch(e){}
+    el.mainBtn.disabled=false;
+    el.walkBtn.disabled=true;
+    el.testBtn.disabled=false;
+    el.betUp.disabled=false;
+    el.betDown.disabled=false;
+    setMsg("Reset. 1000 credits. Set your slug and START.","");
+    render();
+  }
+  el.resetBtn.addEventListener("click", doReset);
+
+  // pause loop if tab hidden (avoid runaway ruptures off-screen)
+  document.addEventListener("visibilitychange", function(){
+    if(document.hidden){
+      S.feedHeld=false;
+      try{ el.feedPad.classList.remove("held"); }catch(e){}
+    }
+  });
+
+  /* ============ BOOT ============ */
+  render();
+  setMsg("Set your slug, then START to charge the boiler.","");
+
+})();
+</script>
+</body>
+</html>

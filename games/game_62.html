@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rope Crew</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e;flex:0 0 auto}
+  #top h1{margin:0;font-size:18px;color:#3ef0c0;letter-spacing:1px}
+  #cred{font-size:16px;color:#ffcf4d}
+  #main{flex:1;display:flex;overflow:hidden}
+  #towerwrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;position:relative;padding:10px;overflow:hidden}
+  #multbig{position:absolute;top:8px;left:50%;transform:translateX(-50%);font-size:42px;color:#ffcf4d;text-shadow:0 0 16px #ff3e6e;z-index:5}
+  #tower{position:relative;width:120px;flex:1;display:flex;flex-direction:column-reverse;justify-content:flex-start;gap:2px;margin-top:60px}
+  .rung{height:18px;background:#1e1e2e;border:1px solid #2a2a3e;border-radius:3px;position:relative;transition:background .2s}
+  .rung.summit{border-color:#ffcf4d;background:#2a2200}
+  .rung.cur{background:#ff3e6e;box-shadow:0 0 12px #ff3e6e}
+  .climbers{position:absolute;left:-6px;width:132px;display:flex;justify-content:space-around;font-size:18px;transition:bottom .25s;z-index:3}
+  #side{width:230px;background:#1e1e2e;border-left:2px solid #ff3e6e;padding:10px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+  .slack{display:flex;gap:5px;align-items:center}
+  .seg{width:34px;height:14px;border-radius:3px;background:#0d0d16;border:1px solid #3ef0c0}
+  .seg.full{background:#3ef0c0}
+  .station{background:#0d0d16;border:1px solid #2a2a3e;border-radius:6px;padding:6px}
+  .station.you{border-color:#3ef0c0}
+  .station h4{margin:0 0 3px;font-size:12px;color:#3ef0c0}
+  .carab{font-size:14px;color:#ffcf4d}
+  .take{font-size:11px;color:#9a9ab0}
+  button{background:#2a2a3e;color:#e8e8f0;border:1px solid #ff3e6e;border-radius:5px;padding:7px 10px;font-family:inherit;font-size:12px;cursor:pointer}
+  button:hover:not(:disabled){background:#ff3e6e;color:#14141f}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button.accent{border-color:#3ef0c0}
+  button.gold{border-color:#ffcf4d}
+  button.rip{border-color:#ffcf4d;background:#3a1a1a;font-weight:bold;width:100%}
+  #controls{display:flex;gap:8px;padding:8px 14px;background:#1e1e2e;border-top:2px solid #ff3e6e;flex:0 0 auto;flex-wrap:wrap;align-items:center}
+  #msg{flex:1;min-width:160px;color:#3ef0c0;font-size:13px}
+  .small{font-size:11px;color:#9a9ab0}
+  .botcrew{display:flex;gap:4px}
+</style>
+</head>
+<body>
+<div id="top">
+  <h1>🧗 ROPE CREW</h1>
+  <div id="cred">CREDITS <b id="credv">1000</b></div>
+</div>
+<div id="main">
+  <div id="towerwrap">
+    <div id="multbig">x1.00</div>
+    <div id="tower"></div>
+    <div class="climbers" id="climbers">🧗‍♂️🧗‍♀️🧗🧗‍♂️</div>
+  </div>
+  <div id="side">
+    <div class="small">SHARED SLACK (survive slips)</div>
+    <div class="slack" id="slack"><div class="seg full"></div><div class="seg full"></div><div class="seg full"></div></div>
+    <div class="small" id="poolinfo">Pooled stake: —</div>
+    <div id="stations"></div>
+    <button class="rip" id="ripcord">⏚ RIPCORD — BANK ALL</button>
+  </div>
+</div>
+<div id="controls">
+  <button class="accent" id="start">POOL STAKE &amp; START CLIMB</button>
+  <button class="accent" id="climbBtn" disabled>CLIMB (You, Seat 1)</button>
+  <div class="botcrew" id="botcrew"></div>
+  <button class="gold" id="test">⚡ TEST FEATURE</button>
+  <button id="reset">Reset</button>
+  <div id="msg">Pool one stake, climb one rope. Anyone can RIPCORD the whole table out.</div>
+</div>
+<script>
+(function(){
+  "use strict";
+  var RUNGS=14, SUMMIT_RUNG=11;
+  var credits=1000;
+  var stakePer=40; // each contributes
+  var SEATS=4;
+  var contrib=[]; // per seat
+  var carab=[]; // carabiners per seat
+  var totalStake=0, mult=1, rung=0, slack=3, running=false;
+
+  function $(id){return document.getElementById(id);}
+  function msg(t){$("msg").textContent=t;}
+
+  function buildTower(){
+    var t=$("tower");t.innerHTML="";
+    for(var i=0;i<RUNGS;i++){
+      var d=document.createElement("div");
+      d.className="rung"+(i===SUMMIT_RUNG?" summit":"");
+      d.dataset.i=i;
+      t.appendChild(d);
+    }
+  }
+
+  function multForRung(r){
+    // escalating
+    return 1+ r*0.35 + Math.pow(r,1.6)*0.04;
+  }
+
+  function holdProb(r){
+    // ~68% falling with height
+    return Math.max(0.30, 0.68 - r*0.028);
+  }
+
+  function renderTower(){
+    var rungs=$("tower").children;
+    for(var i=0;i<rungs.length;i++){
+      rungs[i].classList.toggle("cur",i===rung);
+    }
+    // position climbers at current rung from bottom
+    var rh=20; // rung height + gap approx
+    $("climbers").style.bottom=(rung*rh+2)+"px";
+    $("multbig").textContent="x"+mult.toFixed(2);
+  }
+
+  function renderSlack(){
+    var segs=$("slack").children;
+    for(var i=0;i<3;i++)segs[i].classList.toggle("full",i<slack);
+  }
+
+  function renderStations(){
+    var s=$("stations");s.innerHTML="";
+    for(var i=0;i<SEATS;i++){
+      var div=document.createElement("div");
+      div.className="station"+(i===0?" you":"");
+      var take = totalStake>0 ? Math.round(mult*totalStake*(contrib[i]/totalStake)) : 0;
+      div.innerHTML="<h4>Seat "+(i+1)+(i===0?" (YOU)":"")+"</h4>"+
+        "<div class='carab'>🪝 carabiners: "+carab[i]+"</div>"+
+        "<div class='take'>take if ripcord now: "+take+"</div>";
+      s.appendChild(div);
+    }
+    $("poolinfo").textContent="Pooled stake: "+totalStake+" ("+SEATS+" × "+stakePer+")";
+  }
+
+  function updTop(){$("credv").textContent=credits;}
+
+  function start(){
+    if(running)return;
+    if(credits<stakePer*SEATS){msg("Not enough credits to pool the stake.");return;}
+    credits-=stakePer*SEATS; // you fund the pool (table)
+    contrib=[];carab=[];
+    for(var i=0;i<SEATS;i++){contrib.push(stakePer);carab.push(3+ (i===0?1:0));}
+    totalStake=stakePer*SEATS;
+    mult=1;rung=0;slack=3;running=true;
+    buildTower();renderTower();renderSlack();renderStations();updTop();
+    $("climbBtn").disabled=false;
+    buildBotBtns();
+    msg("Climb started at x1.00. Spend carabiners to climb. Slips eat SLACK.");
+  }
+
+  function buildBotBtns(){
+    var bc=$("botcrew");bc.innerHTML="";
+    for(var i=1;i<SEATS;i++){
+      var b=document.createElement("button");
+      b.textContent="Climb S"+(i+1);
+      (function(idx){b.onclick=function(){climb(idx);};})(i);
+      bc.appendChild(b);
+    }
+  }
+
+  function climb(seat){
+    if(!running){msg("Pool a stake first.");return;}
+    if(carab[seat]<=0){msg("Seat "+(seat+1)+" is out of carabiners.");return;}
+    carab[seat]--;
+    var p=holdProb(rung);
+    if(Math.random()<p){
+      // HOLD
+      rung=Math.min(RUNGS-1,rung+1);
+      mult=multForRung(rung);
+      msg("Seat "+(seat+1)+" HOLDS! Tower rises to rung "+rung+" — x"+mult.toFixed(2));
+      renderTower();renderStations();
+      if(rung>=SUMMIT_RUNG && slack>0){summitPush();return;}
+      if(rung>=RUNGS-1){autoBankCap();return;}
+    }else{
+      // SLIP
+      if(slack<=0){
+        bust();return;
+      }
+      slack--;
+      rung=Math.max(0,rung-1);
+      mult=multForRung(rung);
+      renderSlack();renderTower();renderStations();
+      msg("⚠️ Seat "+(seat+1)+" SLIPS! Tower drops to rung "+rung+", SLACK now "+slack+".");
+    }
+    checkCarab();
+  }
+
+  function checkCarab(){
+    var any=carab.some(function(c){return c>0;});
+    if(!any && running){
+      msg("All carabiners spent — auto-banking the climb.");
+      bank("auto (no carabiners left)");
+    }
+  }
+
+  function summitPush(){
+    running=false;$("climbBtn").disabled=true;
+    msg("🏔️ SUMMIT PUSH! Every leftover carabiner auto-spent for guaranteed boosts (no slip risk)...");
+    var totalLeft=carab.reduce(function(a,b){return a+b;},0);
+    var i=0;
+    var iv=setInterval(function(){
+      if(i>=totalLeft || rung>=RUNGS-1){
+        clearInterval(iv);
+        for(var k=0;k<SEATS;k++)carab[k]=0;
+        renderStations();
+        running=true; // allow final ripcord-or-gamble
+        $("climbBtn").disabled=false;
+        msg("SUMMIT PUSH done at x"+mult.toFixed(2)+". Final shared choice: RIPCORD to bank, or CLIMB to gamble.");
+        return;
+      }
+      rung=Math.min(RUNGS-1,rung+1);
+      mult=multForRung(rung)+0.3;
+      renderTower();renderStations();
+      i++;
+    },350);
+  }
+
+  function autoBankCap(){
+    msg("🔝 Tower topped out — auto-banking at the cap!");
+    bank("cap");
+  }
+
+  function bank(reason){
+    if(totalStake===0){return;}
+    var payout=Math.round(mult*totalStake);
+    credits+=payout;
+    msg("🎟️ RIPCORD ("+reason+"): banked x"+mult.toFixed(2)+" = "+payout+" — split to tickets pro-rata. Run ends.");
+    endRun();
+    updTop();
+  }
+
+  function ripcord(){
+    if(!running){msg("No active climb.");return;}
+    bank("Seat pulled the cord");
+  }
+
+  function bust(){
+    msg("💥 SLIP with zero SLACK — BUST! The crew loses the climb.");
+    endRun();
+  }
+
+  function endRun(){
+    running=false;
+    $("climbBtn").disabled=true;
+    totalStake=0;mult=1;rung=0;
+    renderStations();renderTower();
+    var rungs=$("tower")?$("tower").children:[];
+  }
+
+  $("start").onclick=start;
+  $("climbBtn").onclick=function(){climb(0);};
+  $("ripcord").onclick=ripcord;
+  $("test").onclick=function(){
+    if(!running){start();}
+    // force the climb up to the summit to demonstrate SUMMIT PUSH
+    if(!running){return;}
+    rung=SUMMIT_RUNG;mult=multForRung(rung);slack=Math.max(1,slack);
+    renderTower();renderSlack();renderStations();
+    msg("⚡ Forcing SUMMIT PUSH...");
+    summitPush();
+  };
+  $("reset").onclick=function(){
+    credits=1000;running=false;totalStake=0;mult=1;rung=0;slack=3;
+    contrib=[];carab=[];
+    buildTower();renderTower();renderSlack();renderStations();
+    $("climbBtn").disabled=true;$("botcrew").innerHTML="";
+    updTop();msg("Reset. Pool a stake to start a new climb.");
+  };
+
+  // init display
+  contrib=[stakePer,stakePer,stakePer,stakePer];carab=[0,0,0,0];
+  buildTower();renderTower();renderSlack();renderStations();updTop();
+})();
+</script>
+</body>
+</html>

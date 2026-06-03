@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PIT BOSS</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#bar{display:flex;justify-content:space-between;align-items:center;background:#1e1e2e;padding:10px 16px;border-bottom:2px solid #ff3e6e}
+#bar h1{font-size:18px;margin:0;color:#ff3e6e;letter-spacing:2px}
+#cred{font-size:16px;color:#ffcf4d}
+#main{flex:1;display:flex;overflow:hidden}
+#bracket{flex:1;padding:10px;overflow:auto}
+.rounds{display:flex;flex-direction:column;gap:8px}
+.rowlbl{font-size:11px;color:#9a9ab0;margin:4px 0 2px}
+.bouts{display:flex;flex-wrap:wrap;gap:8px}
+.fighter{background:#1e1e2e;border:2px solid #2a2a3a;border-radius:8px;padding:8px;width:140px;cursor:pointer;position:relative;transition:.2s}
+.fighter:hover{border-color:#3ef0c0}
+.fighter.dead{opacity:.25;border-style:dashed;cursor:default}
+.fighter.dead:hover{border-color:#2a2a3a}
+.fighter.mine{border-color:#ffcf4d;box-shadow:0 0 12px #ffcf4d}
+.fighter.rage{animation:rage .6s infinite alternate}
+@keyframes rage{from{box-shadow:0 0 6px #ff3e6e}to{box-shadow:0 0 18px #ff3e6e}}
+.fighter .face{font-size:26px;text-align:center}
+.fighter .nm{font-size:11px;text-align:center;margin:2px 0;white-space:nowrap;overflow:hidden}
+.fighter .sb{height:6px;background:#0d0d16;border-radius:3px;overflow:hidden;margin:3px 0}
+.fighter .sb i{display:block;height:100%;background:linear-gradient(90deg,#ff3e6e,#ffcf4d)}
+.fighter .odd{font-size:10px;color:#9a9ab0;text-align:center}
+.fighter .tk{position:absolute;top:-8px;right:-8px;font-size:16px}
+#side{width:200px;background:#1e1e2e;border-left:2px solid #2a2a3a;padding:12px;display:flex;flex-direction:column;gap:8px;flex:none}
+.ladder{font-size:12px}
+.ladder .step{padding:4px 8px;border-radius:4px;background:#0d0d16;margin:3px 0;display:flex;justify-content:space-between}
+.ladder .step.on{background:#ffcf4d;color:#222;font-weight:bold}
+#ctrl{background:#1e1e2e;padding:10px 16px;border-top:2px solid #2a2a3a;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button{background:#2a2a3a;color:#e8e8f0;border:1px solid #444;border-radius:6px;padding:8px 14px;font-family:inherit;font-size:13px;cursor:pointer}
+button:hover{background:#37374a}
+button:disabled{opacity:.4;cursor:default}
+#fight{background:#ff3e6e;border-color:#ff3e6e;color:#fff;font-weight:bold}
+#cash{background:#3ef0c0;border-color:#3ef0c0;color:#04201a;font-weight:bold}
+#test{background:#ffcf4d;border-color:#ffcf4d;color:#222;font-weight:bold}
+.betbox{display:flex;align-items:center;gap:6px;font-size:13px}
+#msg{padding:8px 16px;background:#101019;font-size:13px;color:#9a9ab0;min-height:18px;border-top:1px solid #2a2a3a}
+#flash{position:fixed;inset:0;background:radial-gradient(circle,rgba(255,62,110,.95),rgba(20,20,31,.92));display:none;align-items:center;justify-content:center;flex-direction:column;z-index:50;text-align:center}
+#flash h2{font-size:40px;color:#fff;text-shadow:0 0 20px #ffcf4d;margin:0}
+#flash .amt{font-size:56px;color:#ffcf4d;text-shadow:0 0 24px #ffcf4d}
+.grudge{color:#3ef0c0;font-weight:bold}
+</style>
+</head>
+<body>
+<div id="bar"><h1>PIT BOSS</h1><div id="cred">CREDITS <span id="credv">1000</span></div></div>
+<div id="main">
+<div id="bracket"><div class="rounds" id="rounds"></div></div>
+<div id="side">
+  <div style="font-size:12px;color:#ff3e6e">PAYOUT LADDER</div>
+  <div class="ladder" id="ladder"></div>
+  <div style="font-size:12px;margin-top:6px">STAKE: <span id="stakev">—</span></div>
+  <div style="font-size:12px">BACKING: <span id="backv">—</span></div>
+  <div id="grudgev" class="grudge"></div>
+</div>
+</div>
+<div id="msg">Set bet, then click a fighter to back. Underdog (lowest strength) win = GRUDGE MATCH longshot. 🔥 RAGE = guaranteed next win.</div>
+<div id="ctrl">
+  <div class="betbox">BET <button id="bdn">−</button><span id="betv">20</span><button id="bup">+</button></div>
+  <button id="fight" disabled>FIGHT ROUND ▸</button>
+  <button id="cash" disabled>CASH OUT</button>
+  <button id="rage">🔥 SPEND RAGE</button>
+  <button id="test">⚡ TEST FEATURE</button>
+  <button id="reset">Reset</button>
+</div>
+<div id="flash"><h2 id="flashh">CHAMPION!</h2><div class="amt" id="flashamt"></div></div>
+<script>
+const NAMES=['GORE','VEX','KRUSH','ZILT','BRAAK','MOTH','SNARL','PIKE'];
+const FACES=['👹','👽','🤖','👺','💀','🦾','🐲','🦂'];
+const LADDER=[1.8,4,9,20]; // R1,R2,R3,champ
+let credits=1000, bet=20;
+let fighters=[], myIdx=-1, mult=1, round=0, awaiting=false, started=false, underdogBack=false, grudge=false, rageHeld=false, rageTarget=-1;
+const cred=document.getElementById('credv'), betv=document.getElementById('betv');
+const roundsEl=document.getElementById('rounds'), ladderEl=document.getElementById('ladder'), msg=document.getElementById('msg');
+const fightBtn=document.getElementById('fight'), cashBtn=document.getElementById('cash'), rageBtn=document.getElementById('rage');
+function fmt(n){return Math.round(n).toLocaleString();}
+function newGame(){
+  fighters=[]; let minS=99,minI=0;
+  for(let i=0;i<8;i++){ const s=2+Math.random()*6; fighters.push({id:i,name:NAMES[i],face:FACES[i],str:s,alive:true,pos:i}); if(s<minS){minS=s;minI=i;} }
+  fighters.forEach(f=>f.underdog=false); fighters[minI].underdog=true;
+  myIdx=-1; mult=1; round=0; awaiting=false; started=false; underdogBack=false; grudge=false; rageHeld=false; rageTarget=-1;
+  document.getElementById('grudgev').textContent='';
+  render();
+}
+function odds(f){ const alive=fighters.filter(x=>x.alive); const tot=alive.reduce((a,b)=>a+b.str,0); return (tot/f.str).toFixed(1); }
+function render(){
+  cred.textContent=fmt(credits); betv.textContent=bet;
+  // group alive fighters into current bracket display by pos
+  const alive=fighters.filter(f=>f.alive).sort((a,b)=>a.pos-b.pos);
+  let rname = alive.length>=8?'ROUND 1 — 8 fighters':alive.length===4?'ROUND 2 — quarterfinal':alive.length===2?'TITLE BOUT':'CHAMPION';
+  roundsEl.innerHTML='<div class="rowlbl">'+rname+'</div>';
+  const bouts=document.createElement('div'); bouts.className='bouts';
+  fighters.filter(f=>f.alive||started).sort((a,b)=>a.pos-b.pos).forEach(f=>{
+    if(!f.alive && !started) return;
+    const d=document.createElement('div');
+    d.className='fighter'+(f.alive?'':' dead')+(f.id===myIdx?' mine':'')+(f.id===rageTarget&&rageHeld?' rage':'');
+    d.innerHTML='<div class="face">'+f.face+'</div><div class="nm">'+f.name+(f.underdog?' 🐶':'')+'</div>'+
+      '<div class="sb"><i style="width:'+Math.min(100,f.str*10)+'%"></i></div>'+
+      '<div class="odd">'+(f.alive?'odds '+odds(f)+':1':'OUT')+'</div>'+
+      (f.id===myIdx?'<div class="tk">⭐</div>':'');
+    if(f.alive){
+      d.onclick=()=>pick(f.id);
+    }
+    bouts.appendChild(d);
+  });
+  roundsEl.appendChild(bouts);
+  // ladder
+  ladderEl.innerHTML='';
+  LADDER.forEach((m,i)=>{
+    const eff = grudge? m*2.2 : m;
+    const step=document.createElement('div'); step.className='step'+((round===i+1)?' on':'');
+    const lbl=['R1 survive','R2 survive','R3 survive','CHAMPION'][i];
+    step.innerHTML='<span>'+lbl+'</span><span>'+eff.toFixed(1)+'x</span>';
+    ladderEl.appendChild(step);
+  });
+  document.getElementById('stakev').textContent = myIdx>=0? (mult.toFixed(1)+'x · '+fmt(bet*mult)+' cr') : '—';
+  const mf=fighters[myIdx];
+  document.getElementById('backv').textContent = myIdx>=0? mf.name : '—';
+  fightBtn.disabled = !(myIdx>=0 && !awaiting && fighters.filter(f=>f.alive).length>1);
+  cashBtn.disabled = !(myIdx>=0 && mult>1 && awaiting===false && started);
+  rageBtn.disabled = !rageHeld;
+}
+function pick(id){
+  if(!started){
+    // initial pick - place ante
+    if(credits<bet){msg.textContent='Not enough credits to ante.';return;}
+    credits-=bet; myIdx=id; started=true; mult=1; round=0;
+    const f=fighters[id]; underdogBack=f.underdog;
+    if(underdogBack) document.getElementById('grudgev').textContent='Backed UNDERDOG 🐶 — win R1 to open GRUDGE';
+    // small chance of rage offered
+    if(Math.random()<0.5){ rageHeld=true; rageTarget=id; msg.textContent='You backed '+f.name+'. 🔥 RAGE available — spend to guarantee a win!'; }
+    else msg.textContent='You backed '+f.name+' for '+fmt(bet)+'. Fight the round!';
+    render(); return;
+  }
+  // reinvest phase: move token onto a survivor
+  if(awaiting){
+    myIdx=id; awaiting=false;
+    const f=fighters[id]; underdogBack=f.underdog && underdogBack; // keep grudge only if still on underdog lineage
+    msg.textContent='Reinvested '+mult.toFixed(1)+'x onto '+f.name+'. Fight on!';
+    render();
+  }
+}
+function resolveRound(){
+  if(awaiting){msg.textContent='Choose CASH OUT or click a surviving fighter to REINVEST first.';return;}
+  if(myIdx<0)return;
+  awaiting=false;
+  const alive=fighters.filter(f=>f.alive).sort((a,b)=>a.pos-b.pos);
+  // pair adjacent
+  const winners=[];
+  let myWon=false, myDead=false;
+  for(let i=0;i<alive.length;i+=2){
+    const a=alive[i], b=alive[i+1];
+    if(!b){ winners.push(a); continue; }
+    let wa = Math.random() < a.str/(a.str+b.str);
+    // rage override
+    if(rageHeld){
+      if(rageTarget===a.id){wa=true;rageHeld=false;rageTarget=-1;}
+      else if(rageTarget===b.id){wa=false;rageHeld=false;rageTarget=-1;}
+    }
+    const win = wa?a:b, lose=wa?b:a;
+    win.str += lose.str*0.5; // inherit strength
+    lose.alive=false;
+    winners.push(win);
+    if(lose.id===myIdx) myDead=true;
+    if(win.id===myIdx) myWon=true;
+  }
+  // re-seat winners
+  winners.sort((a,b)=>a.pos-b.pos).forEach((f,i)=>f.pos=i);
+  round++;
+  if(myDead){
+    msg.textContent='💀 Your fighter was knocked out. You lose your stake. New bracket loading...';
+    render();
+    setTimeout(newGame,1600);
+    return;
+  }
+  // my fighter won -> ladder step
+  mult = grudge? LADDER[round-1]*2.2 : LADDER[round-1];
+  // grudge activation
+  if(underdogBack && fighters[myIdx].underdog && round===1){ grudge=true; document.getElementById('grudgev').textContent='🔥 GRUDGE MATCH! Ladder inflated.'; }
+  if(winners.length===1){
+    champion();
+    return;
+  }
+  awaiting=true;
+  msg.textContent='✅ '+fighters[myIdx].name+' survives R'+round+'! Now '+mult.toFixed(1)+'x. CASH OUT, or click a survivor to REINVEST.';
+  render();
+}
+function champion(){
+  const win=Math.round(bet*mult);
+  credits+=win;
+  const f=document.getElementById('flash');
+  document.getElementById('flashh').textContent = grudge?'GRUDGE JACKPOT!':'CHAMPION!';
+  document.getElementById('flashh').className = grudge?'grudge':'';
+  document.getElementById('flashamt').textContent='+'+fmt(win);
+  f.style.display='flex';
+  msg.textContent=(grudge?'🐶🔥 UNDERDOG took the title — GRUDGE jackpot! ':'🏆 Your champion took it all! ')+'+'+fmt(win)+' credits.';
+  setTimeout(()=>{f.style.display='none';newGame();},2400);
+  render();
+}
+function cashOut(){
+  if(myIdx<0||mult<=1)return;
+  const win=Math.round(bet*mult); credits+=win;
+  msg.textContent='💰 Cashed out '+mult.toFixed(1)+'x for +'+fmt(win)+' credits. New bracket loading...';
+  awaiting=false; render(); setTimeout(newGame,1400);
+}
+document.getElementById('fight').onclick=resolveRound;
+document.getElementById('cash').onclick=cashOut;
+rageBtn.onclick=()=>{ if(!rageHeld)return; msg.textContent='🔥 RAGE armed on '+fighters[rageTarget>=0?rageTarget:myIdx].name+' — guaranteed to win next bout!'; if(rageTarget<0)rageTarget=myIdx; render(); };
+document.getElementById('bup').onclick=()=>{const s=[20,50,100,250];let i=s.indexOf(bet);if(i<s.length-1&&!started)bet=s[i+1];render();};
+document.getElementById('bdn').onclick=()=>{const s=[20,50,100,250];let i=s.indexOf(bet);if(i>0&&!started)bet=s[i-1];render();};
+document.getElementById('test').onclick=()=>{
+  newGame();
+  // force backing the underdog and arm grudge + rage so it's easy to ride to jackpot
+  const ud=fighters.find(f=>f.underdog);
+  if(credits<bet)credits=bet;
+  credits-=bet; myIdx=ud.id; started=true; mult=1; round=0; underdogBack=true;
+  rageHeld=true; rageTarget=ud.id; grudge=false;
+  ud.str=9; // make survivable
+  document.getElementById('grudgev').textContent='⚡ TEST: backing UNDERDOG with RAGE. Fight rounds — win R1 to fire GRUDGE!';
+  msg.textContent='⚡ TEST: you back the underdog 🐶 with 🔥 RAGE armed. Press FIGHT ROUND to ride to the GRUDGE jackpot.';
+  render();
+};
+document.getElementById('reset').onclick=()=>{credits=1000;bet=20;newGame();msg.textContent='Reset. Click a fighter to back.';};
+newGame();
+</script>
+</body>
+</html>

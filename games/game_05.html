@@ -1,0 +1,1100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Witchwater</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#262638; --text:#e8e8f0;
+    --neon:#ff3e6e; --aqua:#3ef0c0; --gold:#ffcf4d; --dim:#8a8aa0;
+    --soil:#3a2c20; --soil2:#46362a; --crack:#241a12; --water:#1f7fa8;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;
+    display:flex; flex-direction:column; min-height:100%;
+    overflow:hidden; user-select:none; -webkit-user-select:none;
+  }
+  /* top bar */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:8px 14px; background:linear-gradient(180deg,#23233a,#1a1a28);
+    border-bottom:1px solid #34344e; flex:0 0 auto; gap:10px;
+  }
+  .title{
+    font-weight:800; letter-spacing:1px; font-size:clamp(16px,3.6vw,22px);
+    color:var(--aqua); text-shadow:0 0 8px rgba(62,240,192,.45);
+    white-space:nowrap;
+  }
+  .title .drop{color:var(--neon); text-shadow:0 0 8px rgba(255,62,110,.5);}
+  .credits{ text-align:right; line-height:1.05; white-space:nowrap; }
+  .credits .lbl{ font-size:10px; color:var(--dim); letter-spacing:2px; }
+  .credits .val{ font-size:clamp(16px,4vw,24px); font-weight:800; color:var(--gold);
+    text-shadow:0 0 8px rgba(255,207,77,.4); }
+
+  /* main wrap */
+  .wrap{ flex:1 1 auto; display:flex; flex-direction:column; align-items:center;
+    padding:8px; gap:8px; overflow:hidden; min-height:0; }
+
+  .stage{ width:100%; max-width:640px; display:flex; flex-direction:column;
+    gap:8px; min-height:0; flex:1 1 auto; }
+
+  /* tug + readouts row */
+  .meters{ display:flex; gap:8px; align-items:stretch; }
+  .tug{
+    flex:1 1 auto; background:var(--panel); border:1px solid #34344e;
+    border-radius:10px; padding:6px 10px; position:relative; overflow:hidden;
+  }
+  .tug .tlabel{ font-size:10px; letter-spacing:2px; color:var(--dim); display:flex;
+    justify-content:space-between; }
+  .tug .tlabel b{ color:var(--aqua); }
+  .bar{ height:16px; margin-top:5px; border-radius:8px; background:#101018;
+    border:1px solid #2a2a40; overflow:hidden; position:relative; }
+  .fill{ position:absolute; left:0; top:0; bottom:0; width:0%;
+    background:linear-gradient(90deg,#2b6,#7d6,#ffcf4d,#ff8a3e,#ff3e6e);
+    transition:width .05s linear; }
+  .needle{ position:absolute; top:-2px; bottom:-2px; width:3px; background:#fff;
+    box-shadow:0 0 6px #fff; transform:translateX(-50%); transition:left .05s linear; }
+  .arte{ position:absolute; right:8px; top:6px; font-size:11px; font-weight:800;
+    color:var(--neon); opacity:0; transition:opacity .15s; letter-spacing:1px;
+    text-shadow:0 0 8px rgba(255,62,110,.7); }
+  .arte.on{ opacity:1; animation:pulse .6s infinite alternate; }
+  @keyframes pulse{ from{transform:scale(1)} to{transform:scale(1.12)} }
+
+  .digbox{ flex:0 0 auto; background:var(--panel); border:1px solid #34344e;
+    border-radius:10px; padding:6px 12px; text-align:center; min-width:84px;
+    display:flex; flex-direction:column; justify-content:center; }
+  .digbox .lbl{ font-size:10px; letter-spacing:2px; color:var(--dim); }
+  .digbox .num{ font-size:26px; font-weight:800; color:var(--aqua);
+    text-shadow:0 0 8px rgba(62,240,192,.4); line-height:1; }
+
+  /* field */
+  .fieldwrap{ position:relative; width:100%; flex:1 1 auto; min-height:0;
+    display:flex; align-items:center; justify-content:center; }
+  #field{
+    background:#0c0c12; border:2px solid #34344e; border-radius:12px;
+    touch-action:none; max-width:100%; max-height:100%;
+    box-shadow:inset 0 0 40px rgba(0,0,0,.6); cursor:crosshair;
+    image-rendering:auto;
+  }
+  .floodbanner{
+    position:absolute; top:8px; left:50%; transform:translateX(-50%);
+    background:rgba(31,127,168,.92); color:#eaffff; padding:6px 16px;
+    border-radius:20px; font-weight:800; letter-spacing:1px; font-size:14px;
+    border:1px solid var(--aqua); box-shadow:0 0 18px rgba(62,240,192,.6);
+    pointer-events:none; opacity:0; transition:opacity .2s; z-index:5;
+    text-align:center; white-space:nowrap;
+  }
+  .floodbanner.on{ opacity:1; }
+  .floodbanner small{ display:block; font-weight:600; font-size:11px; opacity:.9; }
+
+  /* controls */
+  .controls{ display:flex; gap:8px; align-items:stretch; flex-wrap:wrap;
+    justify-content:center; }
+  .betbox{ display:flex; align-items:center; gap:4px; background:var(--panel);
+    border:1px solid #34344e; border-radius:10px; padding:4px 8px; }
+  .betbox .lbl{ font-size:10px; letter-spacing:1px; color:var(--dim); }
+  .betval{ font-weight:800; color:var(--gold); min-width:46px; text-align:center; font-size:15px;}
+  .betval small{ display:block; font-size:9px; color:var(--dim); font-weight:500; letter-spacing:0;}
+  button{
+    font-family:inherit; cursor:pointer; border:none; border-radius:10px;
+    color:var(--text); background:var(--panel2); border:1px solid #3a3a55;
+    padding:9px 12px; font-weight:700; font-size:14px; letter-spacing:.5px;
+    transition:transform .06s, filter .15s; -webkit-tap-highlight-color:transparent;
+  }
+  button:active{ transform:translateY(1px) scale(.98); }
+  button:disabled{ opacity:.4; cursor:not-allowed; }
+  .btn-step{ padding:9px 12px; font-size:18px; line-height:1; }
+  .btn-dig{
+    background:linear-gradient(180deg,#ff5a82,#d61f4c); border-color:#ff7a9a;
+    color:#fff; font-size:18px; padding:11px 26px; flex:1 1 auto; max-width:240px;
+    text-shadow:0 1px 2px rgba(0,0,0,.4); box-shadow:0 0 16px rgba(255,62,110,.35);
+  }
+  .btn-dig:hover{ filter:brightness(1.08); }
+  .btn-new{ background:linear-gradient(180deg,#36d6b4,#1f9c82); border-color:#5cf0d0; color:#06241d;}
+  .btn-test{ background:linear-gradient(180deg,#ffd96a,#e0a92a); border-color:#ffe08a; color:#3a2c00;}
+  .btn-reset{ background:var(--panel2); }
+
+  .msg{
+    width:100%; max-width:640px; text-align:center; min-height:22px;
+    font-size:14px; color:var(--text); padding:4px 8px; border-radius:8px;
+    background:rgba(255,255,255,.03); border:1px solid #2a2a40;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .msg b{ color:var(--gold); }
+  .msg .aq{ color:var(--aqua); }
+  .msg .ne{ color:var(--neon); }
+  .hint{ font-size:11px; color:var(--dim); text-align:center; max-width:640px; line-height:1.3;}
+
+  /* game over overlay */
+  .overlay{
+    position:absolute; inset:0; background:rgba(10,10,18,.86);
+    display:none; flex-direction:column; align-items:center; justify-content:center;
+    gap:14px; z-index:20; text-align:center; padding:20px;
+  }
+  .overlay.on{ display:flex; }
+  .overlay h2{ margin:0; color:var(--neon); font-size:26px; letter-spacing:1px;
+    text-shadow:0 0 12px rgba(255,62,110,.5); }
+  .overlay p{ margin:0; color:var(--dim); max-width:300px; }
+
+  @media (max-width:430px){
+    .btn-dig{ font-size:16px; padding:10px 18px; }
+    .hint{ display:none; }
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="title">WITCH<span class="drop">WATER</span> <span style="font-size:13px;opacity:.7">⚲</span></div>
+    <div class="credits"><div class="lbl">CREDITS</div><div class="val" id="credits">1000</div></div>
+  </div>
+
+  <div class="wrap" style="position:relative">
+    <div class="stage">
+      <div class="meters">
+        <div class="tug">
+          <div class="tlabel"><span>TUG &nbsp;·&nbsp; <b id="tugTxt">— faint —</b></span><span id="tonHz">♪</span></div>
+          <div class="bar"><div class="fill" id="tugFill"></div><div class="needle" id="tugNeedle"></div></div>
+          <div class="arte" id="arteSig">⚡ ARTESIAN RESONANCE</div>
+        </div>
+        <div class="digbox"><div class="lbl">DIGS</div><div class="num" id="digsNum">0</div></div>
+      </div>
+
+      <div class="fieldwrap">
+        <canvas id="field" width="500" height="500"></canvas>
+        <div class="floodbanner" id="floodBanner">FLOOD! sweep the water<small id="floodSub">raking tiles…</small></div>
+      </div>
+    </div>
+
+    <div class="msg" id="msg">Set your bet, then <b>NEW FIELD</b> to bury fresh springs.</div>
+
+    <div class="controls">
+      <div class="betbox">
+        <button class="btn-step" id="betDown" aria-label="lower bet">−</button>
+        <div class="betval" id="betVal">20<small id="betSub">10 digs</small></div>
+        <button class="btn-step" id="betUp" aria-label="raise bet">+</button>
+      </div>
+      <button class="btn-new" id="newBtn">⛏ NEW FIELD</button>
+      <button class="btn-dig" id="digBtn" disabled>DIG ▼</button>
+    </div>
+    <div class="controls">
+      <button class="btn-test" id="testBtn">⚡ TEST FEATURE</button>
+      <button class="btn-reset" id="resetBtn">↻ Reset</button>
+    </div>
+    <div class="hint">Move the forked rod with mouse / touch / arrow keys. The tug rises near buried springs (honest, with a little wobble). Press DIG over a spring. A near-miss taps it and points you dead-on for a follow-up dig.</div>
+
+    <div class="overlay" id="overlay">
+      <h2 id="ovTitle">OUT OF CREDITS</h2>
+      <p id="ovText">The field has run dry. Refill the well and dowse again.</p>
+      <button class="btn-new" id="ovReset">↻ Reset to 1000</button>
+    </div>
+  </div>
+
+<script>
+"use strict";
+(function(){
+  // ---------- safe boot ----------
+  function boot(){ try{ init(); }catch(e){ showFatal(e); } }
+  function showFatal(e){
+    try{
+      var m=document.getElementById('msg');
+      if(m){ m.innerHTML='<span class="ne">Hiccup recovered — press Reset.</span>'; }
+      console&&console.error&&console.error(e);
+    }catch(_){}
+  }
+
+  // ---------- constants ----------
+  var GRID=10;                 // 10x10 field
+  var MIN_BET=10, MAX_BET=100, BET_STEP=10;
+  var START_CREDITS=1000;
+
+  // ---------- DOM ----------
+  var $=function(id){return document.getElementById(id);};
+  var cv,ctx, creditsEl,msgEl,digsEl,betValEl,betSubEl,tugFill,tugNeedle,tugTxt,tonHz,arteSig,
+      digBtn,newBtn,testBtn,resetBtn,betUp,betDown,floodBanner,floodSub,overlay,ovTitle,ovText,ovReset;
+
+  // ---------- state ----------
+  var S=null;
+  function freshState(){
+    return {
+      credits: START_CREDITS,
+      bet: 20,
+      springs: [],        // {r,c,mult,artesian,found,partial}
+      digs: 0,
+      maxDigs: 0,
+      roundActive:false,
+      rod:{x:GRID/2, y:GRID/2},     // continuous grid coords (cell units)
+      target:null,                  // current targeted spring (nearest unfound) for needle
+      guided:null,                  // {r,c} after a partial -> dead-on aim
+      wobblePhase:0,
+      pops:[],            // floating credit texts {x,y,t,txt,col,big}
+      dust:[],            // dust puffs {x,y,t}
+      flood:null,         // {cells:Set, frontier:[], radius, t, raked, total, timer, srcR,srcC, maxR}
+      forceArtesian:false,// next round guarantee an artesian near rod / test
+      tone:null, osc:null, gain:null, audioCtx:null, lastTugForTone:0,
+      roundWin:0,
+      banked:false
+    };
+  }
+
+  // ---------- audio (built-in WebAudio, optional) ----------
+  function ensureAudio(){
+    if(S.audioCtx) return;
+    try{
+      var AC=window.AudioContext||window.webkitAudioContext;
+      if(!AC) return;
+      S.audioCtx=new AC();
+    }catch(e){ S.audioCtx=null; }
+  }
+  function setTone(prox, artesian){
+    // prox 0..1 ; pitch rises with proximity. artesian => lower base resonance + tremolo feel
+    if(!S.audioCtx) return;
+    try{
+      if(!S.osc){
+        S.osc=S.audioCtx.createOscillator();
+        S.gain=S.audioCtx.createGain();
+        S.osc.type= 'sine';
+        S.gain.gain.value=0;
+        S.osc.connect(S.gain); S.gain.connect(S.audioCtx.destination);
+        S.osc.start();
+      }
+      var base = artesian? 90 : 180;
+      var top  = artesian? 360 : 760;
+      var f = base + (top-base)*Math.pow(prox,1.4);
+      S.osc.frequency.setTargetAtTime(f, S.audioCtx.currentTime, 0.03);
+      S.osc.type = artesian? 'triangle':'sine';
+      var vol = prox<=0.02? 0 : (0.015 + 0.05*prox);
+      S.gain.gain.setTargetAtTime(vol, S.audioCtx.currentTime, 0.05);
+    }catch(e){}
+  }
+  function silenceTone(){
+    if(S.gain){ try{ S.gain.gain.setTargetAtTime(0, S.audioCtx.currentTime, 0.05);}catch(e){} }
+  }
+  function blip(freq,dur,type,vol){
+    if(!S.audioCtx) return;
+    try{
+      var o=S.audioCtx.createOscillator(), g=S.audioCtx.createGain();
+      o.type=type||'square'; o.frequency.value=freq;
+      g.gain.value=0; o.connect(g); g.connect(S.audioCtx.destination);
+      var t=S.audioCtx.currentTime;
+      g.gain.setValueAtTime(0,t);
+      g.gain.linearRampToValueAtTime(vol||0.12,t+0.01);
+      g.gain.exponentialRampToValueAtTime(0.0008,t+(dur||0.18));
+      o.start(t); o.stop(t+(dur||0.18)+0.02);
+    }catch(e){}
+  }
+  function gushSound(big){
+    blip(big?220:300,0.05,'sine',0.10);
+    setTimeout(function(){blip(big?440:520,0.18,'sine',0.14);},40);
+    setTimeout(function(){blip(big?660:740,0.22,'triangle',0.10);},120);
+  }
+
+  // ---------- bet / digs ----------
+  function digsForBet(bet){
+    // bigger bet => more digs (and deeper field). 10->5 ... scale.
+    return Math.max(3, Math.round(bet/2)); // 10:5, 20:10, 50:25, 100:50
+  }
+  function fieldDepth(bet){
+    // 0..3 depth tier -> bigger hidden springs at higher bet
+    if(bet>=80) return 3;
+    if(bet>=50) return 2;
+    if(bet>=20) return 1;
+    return 0;
+  }
+
+  // ---------- round setup ----------
+  function buryRound(forceArte){
+    var bet=S.bet;
+    if(S.credits < bet){ gameOverCheck(true); return; }
+    // clear any in-flight flood timer before discarding the old flood
+    if(S.flood && S.flood.intervalId){ try{ clearInterval(S.flood.intervalId); }catch(e){} }
+    floodBanner.classList.remove('on');
+    S.credits -= bet;
+    updateCredits();
+
+    S.maxDigs = digsForBet(bet);
+    S.digs = S.maxDigs;
+    S.springs=[];
+    S.pops=[]; S.dust=[]; S.flood=null; S.guided=null; S.roundWin=0; S.banked=false;
+    S.roundActive=true;
+
+    var depth=fieldDepth(bet);
+    // number of springs scales a bit with digs
+    var nSprings = 2 + Math.floor(S.maxDigs/6); // 5digs->2, 10->3, 25->6, 50->10
+    nSprings=Math.min(nSprings, Math.floor(GRID*GRID*0.12));
+    var occupied={};
+    function key(r,c){return r+','+c;}
+
+    // Artesian odds boosted for testing; forceArte guarantees one
+    var arteChance = 0.42; // generous for visibility
+    var madeArte=false;
+
+    for(var i=0;i<nSprings;i++){
+      var r,c,guard=0;
+      do{
+        r=Math.floor(Math.random()*GRID);
+        c=Math.floor(Math.random()*GRID);
+        guard++;
+      }while(occupied[key(r,c)] && guard<60);
+      occupied[key(r,c)]=true;
+
+      // hidden multiplier scales with depth tier
+      var baseMin=2+depth, baseMax=8+depth*6;
+      var mult = baseMin + Math.floor(Math.random()*(baseMax-baseMin+1));
+      var artesian=false;
+      if((forceArte && !madeArte) || (!madeArte && Math.random()<arteChance)){
+        artesian=true; madeArte=true;
+        mult = Math.max(mult, 12+depth*5); // artesian pays well as the strike, flood adds more
+      }
+      S.springs.push({r:r,c:c,mult:mult,artesian:artesian,found:false,partial:false});
+    }
+    // guarantee at least one artesian on forceArte even if loop missed
+    if(forceArte && !madeArte && S.springs.length){
+      var s=S.springs[0]; s.artesian=true; s.mult=Math.max(s.mult,12+depth*5);
+    }
+
+    // If TEST: drop an artesian close to the rod so the player strikes it fast.
+    if(forceArte){
+      placeArteNearRod(depth);
+    }
+
+    retarget();
+    setMsg('Field seeded with <span class="aq">'+S.springs.length+'</span> spring'+(S.springs.length>1?'s':'')+
+           '. Sweep the rod — dig when the tug screams.'+(madeArte?' <span class="ne">An Artesian hums somewhere…</span>':''));
+    updateDigs();
+    digBtn.disabled=false;
+    draw();
+  }
+
+  function placeArteNearRod(depth){
+    // ensure an artesian exists within ~2 tiles of rod for quick test strike
+    var rr=Math.max(0,Math.min(GRID-1, Math.round(S.rod.y - 0.5)));
+    var cc=Math.max(0,Math.min(GRID-1, Math.round(S.rod.x - 0.5)));
+    // pick an existing artesian and move it near, else convert nearest
+    var a=null;
+    for(var i=0;i<S.springs.length;i++){ if(S.springs[i].artesian){a=S.springs[i];break;} }
+    if(!a){ a=S.springs[0]; if(a){a.artesian=true;} }
+    if(!a) return;
+    // place within radius 1-2 but not exactly on rod
+    var tries=0,nr,nc;
+    do{
+      nr=Math.max(0,Math.min(GRID-1, rr + (Math.floor(Math.random()*5)-2)));
+      nc=Math.max(0,Math.min(GRID-1, cc + (Math.floor(Math.random()*5)-2)));
+      tries++;
+    }while((nr===rr&&nc===cc) && tries<20);
+    // avoid stacking on another spring
+    for(var j=0;j<S.springs.length;j++){
+      if(S.springs[j]!==a && S.springs[j].r===nr && S.springs[j].c===nc){ nc=(nc+1)%GRID; }
+    }
+    a.r=nr; a.c=nc; a.mult=Math.max(a.mult,14+depth*5);
+  }
+
+  function retarget(){
+    // nearest unfound spring to rod
+    var best=null,bd=1e9;
+    var rx=S.rod.x, ry=S.rod.y;
+    for(var i=0;i<S.springs.length;i++){
+      var s=S.springs[i]; if(s.found) continue;
+      var cx=s.c+0.5, cy=s.r+0.5;
+      var d=Math.hypot(cx-rx,cy-ry);
+      if(d<bd){bd=d;best=s;}
+    }
+    S.target=best;
+    return best;
+  }
+
+  // ---------- proximity / tug ----------
+  function nearestUnfound(){
+    var best=null,bd=1e9;
+    var rx=S.rod.x, ry=S.rod.y;
+    for(var i=0;i<S.springs.length;i++){
+      var s=S.springs[i]; if(s.found) continue;
+      var d=Math.hypot((s.c+0.5)-rx,(s.r+0.5)-ry);
+      if(d<bd){bd=d;best=s;}
+    }
+    return {s:best,d:bd};
+  }
+  function proximity01(d){
+    // map distance (in cells) to 0..1 closeness. max meaningful ~ field diag
+    var maxD = Math.hypot(GRID,GRID)*0.62; // tuned so most of field gives gradient
+    var p = 1 - (d/maxD);
+    if(p<0)p=0; if(p>1)p=1;
+    // ease so close hits read sharply
+    return Math.pow(p,1.6);
+  }
+
+  // ---------- digging ----------
+  function doDig(){
+    if(!S.roundActive){ return; }
+    if(S.flood){ return; } // during flood you rake, not dig
+    if(S.digs<=0){ return; }
+    var c=Math.floor(S.rod.x);
+    var r=Math.floor(S.rod.y);
+    r=Math.max(0,Math.min(GRID-1,r)); c=Math.max(0,Math.min(GRID-1,c));
+
+    // guided dead-on aim from a previous partial overrides
+    var aimR=r,aimC=c;
+    // determine result
+    // direct hit if a spring sits on this exact tile and unfound
+    var hit=null, adj=null;
+    for(var i=0;i<S.springs.length;i++){
+      var s=S.springs[i]; if(s.found) continue;
+      if(s.r===r && s.c===c){ hit=s; break; }
+    }
+    if(!hit){
+      // ring-adjacent (8-neighbourhood) partial — pick the closest adjacent spring
+      var bd=1e9;
+      for(var k=0;k<S.springs.length;k++){
+        var sp=S.springs[k]; if(sp.found) continue;
+        var dr=Math.abs(sp.r-r), dc=Math.abs(sp.c-c);
+        if(dr<=1 && dc<=1){
+          var dist=dr+dc;
+          if(dist<bd){bd=dist; adj=sp;}
+        }
+      }
+    }
+
+    S.digs--;
+    updateDigs();
+
+    if(hit){
+      strikeSpring(hit,r,c,false);
+    } else if(adj){
+      // partial: trickle pays fraction, rod now points dead-on
+      var frac=Math.round(hit?0:adj.mult*S.bet*0.18);
+      if(frac<1) frac=Math.max(1,Math.round(S.bet*0.2));
+      adj.partial=true;
+      S.guided={r:adj.r,c:adj.c};
+      payCredits(frac);
+      S.roundWin+=frac;
+      addPop((c+0.5),(r+0.5), '+'+frac, 'var(--aqua)', false, '💧');
+      blip(360,0.12,'sine',0.10);
+      setMsg('<span class="aq">Trickle!</span> Tapped not struck — +<b>'+frac+'</b>. Rod now points <b>dead-on</b>. Dig again.');
+      // mark guided target as the active target so needle points exactly
+      S.target=adj;
+    } else {
+      // dry
+      addDust((c+0.5),(r+0.5));
+      blip(120,0.14,'square',0.06);
+      setMsg('<span class="ne">Dry.</span> Dust puffs, a dig spent. ('+S.digs+' left)');
+    }
+    retargetAfter();
+    afterDigCheck();
+    draw();
+  }
+
+  function strikeSpring(s,r,c,fromFlood){
+    s.found=true;
+    var pay;
+    if(s.partial){
+      // follow-up dig after a partial: pay the remainder (full minus the trickle already given ~ pay ~82%)
+      pay=Math.round(s.mult*S.bet*0.82);
+    } else {
+      pay=Math.round(s.mult*S.bet);
+    }
+    if(pay<1)pay=1;
+    payCredits(pay);
+    S.roundWin+=pay;
+    var big = pay >= S.bet*6;
+    addPop((c+0.5),(r+0.5),'+'+pay, s.artesian?'var(--neon)':'var(--gold)', big, s.artesian?'⛲':'💦');
+    gushSound(big);
+    if(s.artesian){
+      setMsg('<span class="ne">⚡ ARTESIAN STRIKE!</span> +<b>'+pay+'</b> — the field <span class="aq">FLOODS!</span>');
+      startFlood(s,r,c);
+    } else {
+      setMsg((s.partial?'<span class="aq">Follow-up gush!</span> ':'<span class="aq">Direct hit!</span> ')+'Spring pays +<b>'+pay+'</b>. ('+S.digs+' digs left)');
+      S.guided=null;
+    }
+  }
+
+  function retargetAfter(){
+    // after a dig that wasn't a partial-guide, retarget nearest
+    if(S.guided){
+      // keep target on guided spring if still unfound
+      var g=null;
+      for(var i=0;i<S.springs.length;i++){ var s=S.springs[i]; if(!s.found && s.r===S.guided.r && s.c===S.guided.c){g=s;break;} }
+      if(g){ S.target=g; return; }
+      S.guided=null;
+    }
+    retarget();
+  }
+
+  function afterDigCheck(){
+    // all springs found?
+    var remaining=0; for(var i=0;i<S.springs.length;i++){ if(!S.springs[i].found) remaining++; }
+    if(remaining===0 && !S.flood){
+      endRound('<span class="aq">Field cleared!</span> Every spring tapped.');
+      return;
+    }
+    if(S.digs<=0 && !S.flood){
+      endRound('Out of digs. '+(remaining>0?remaining+' spring'+(remaining>1?'s':'')+' stayed hidden.':''));
+    }
+  }
+
+  function endRound(extra){
+    S.roundActive=false;
+    digBtn.disabled=true;
+    var reveal=S.springs.length;
+    setMsg((extra||'Round over.')+' Round take: <b>'+S.roundWin+'</b>. Press <span class="aq">NEW FIELD</span>.');
+    draw(); // will reveal
+    gameOverCheck(false);
+  }
+
+  // ---------- FLOOD feature ----------
+  function startFlood(srcSpring,r,c){
+    // spreads from strike across cracks; sweep rod through water to rake free tiles
+    var depth=fieldDepth(S.bet);
+    var f={
+      cells:{},           // "r,c" -> {wet:true, raked:false, val:n}
+      frontier:[[r,c]],
+      t:0, dur:0,
+      total:0, rakedCount:0,
+      maxRadius: 3 + depth + Math.floor(Math.random()*3), // how far water reaches
+      srcR:r, srcC:c,
+      hold: 3.0,          // seconds the fully-spread flood stays at full strength
+      window: 1.0,        // then this drains (slow soak-away) before banking
+      spreadAcc:0
+    };
+    f.cells[r+','+c]={wet:true,raked:false,val:tileFloodVal(depth)};
+    f.intervalId=null;
+    S.flood=f;
+    floodBanner.classList.add('on');
+    floodSub.textContent='sweep the rod through the water!';
+    blip(80,0.4,'sine',0.12);
+    setTimeout(function(){blip(160,0.5,'triangle',0.10);},120);
+    digBtn.disabled=true;
+    // Drive flood progression off a timer, NOT requestAnimationFrame: rAF pauses
+    // when the iframe/tab is backgrounded, which would freeze the flood window open
+    // forever and soft-lock the round. setInterval keeps firing while hidden.
+    var FIXED=0.06; // simulated seconds per step
+    f.intervalId=setInterval(function(){
+      try{ floodStep(FIXED); }catch(e){ try{ finishFlood(); }catch(_){} }
+    }, 55);
+  }
+  function tileFloodVal(depth){
+    // each raked tile shallow-pays a small amount scaled by bet
+    var base=Math.max(1, Math.round(S.bet*0.12));
+    return base + Math.floor(Math.random()*(2+depth*2));
+  }
+  function floodStep(dt){
+    var f=S.flood; if(!f) return;
+    f.t+=dt;
+    // spread water outward in waves until maxRadius, then window drains
+    f.spreadAcc+=dt;
+    var spreadEvery=0.10; // seconds per ring expansion
+    while(f.spreadAcc>=spreadEvery && f.frontier.length){
+      f.spreadAcc-=spreadEvery;
+      var next=[];
+      for(var i=0;i<f.frontier.length;i++){
+        var cell=f.frontier[i]; var cr=cell[0], cc=cell[1];
+        var dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+        for(var d=0;d<dirs.length;d++){
+          var nr=cr+dirs[d][0], nc=cc+dirs[d][1];
+          if(nr<0||nc<0||nr>=GRID||nc>=GRID) continue;
+          var key=nr+','+nc;
+          if(f.cells[key]) continue;
+          var rad=Math.abs(nr-f.srcR)+Math.abs(nc-f.srcC);
+          if(rad>f.maxRadius) continue;
+          // small honest randomness so the flood edge is organic
+          if(Math.random()<0.82){
+            f.cells[key]={wet:true,raked:false,val:tileFloodVal(fieldDepth(S.bet))};
+            next.push([nr,nc]);
+          } else {
+            next.push([nr,nc]); // try again next ring
+          }
+        }
+      }
+      f.frontier=next;
+    }
+    // once fully spread: hold the window open a while (so there's time to sweep),
+    // then let it soak away. Generous timing so the rake is easy to feel/demo.
+    if(!f.frontier.length){
+      if(f.hold>0){ f.hold -= dt; }      // full-strength window
+      else { f.window -= dt*0.11; }      // ~9s slow soak-away after the hold
+      if(f.window<0)f.window=0;
+    }
+    // rake any wet tiles within the rod's reach (sweeping a forked rod through water)
+    rakeUnderRod();
+    // update banner
+    var phase = f.frontier.length? 'water spreading…' : (f.hold>0? 'SWEEP! rake the water' : 'soaking away — sweep fast!');
+    floodSub.textContent='raked '+f.rakedCount+' · +'+f.total+'  ·  '+phase;
+    if(f.window<=0){
+      finishFlood();
+    }
+  }
+  function rakeUnderRod(){
+    var f=S.flood; if(!f) return;
+    var rr=Math.floor(S.rod.y), rc=Math.floor(S.rod.x);
+    // reach: the tile under the rod plus its 4-neighbours, so a sweep drags
+    // water in like a real dowsing rod through a puddle (forgiving to demo)
+    var reach=[[0,0],[1,0],[-1,0],[0,1],[0,-1]];
+    for(var i=0;i<reach.length;i++){
+      var cr=rr+reach[i][0], cc=rc+reach[i][1];
+      if(cr<0||cc<0||cr>=GRID||cc>=GRID) continue;
+      var t=f.cells[cr+','+cc];
+      if(t && t.wet && !t.raked){
+        t.raked=true;
+        f.rakedCount++;
+        var v=t.val;
+        f.total+=v;
+        payCredits(v);
+        S.roundWin+=v;
+        addPop(cc+0.5, cr+0.5, '+'+v, '#bff', false, '');
+        blip(520+Math.min(600,f.rakedCount*18),0.05,'sine',0.06);
+      }
+    }
+  }
+  function finishFlood(){
+    var f=S.flood; if(!f) return;
+    if(f.intervalId){ try{ clearInterval(f.intervalId); }catch(e){} f.intervalId=null; }
+    var total=f.total, n=f.rakedCount;
+    floodBanner.classList.remove('on');
+    S.flood=null;
+    // big combined splash tally
+    if(n>0){
+      addPop(f.srcC+0.5, f.srcR+0.5, 'FLOOD +'+total, 'var(--aqua)', true, '');
+      setMsg('<span class="aq">Flood soaked away.</span> Raked <b>'+n+'</b> tiles for +<b>'+total+'</b>.');
+    } else {
+      setMsg('<span class="aq">Flood soaked away.</span> (sweep the rod through the water next time!)');
+    }
+    // resume normal play if digs/springs remain, else end
+    var remaining=0; for(var i=0;i<S.springs.length;i++){ if(!S.springs[i].found) remaining++; }
+    if(remaining>0 && S.digs>0){
+      S.roundActive=true; digBtn.disabled=false; retarget();
+    } else {
+      endRound('<span class="aq">Flood banked.</span>');
+    }
+    draw();
+  }
+
+  // ---------- credits / pops ----------
+  function payCredits(n){ S.credits+=n; updateCredits(); }
+  function updateCredits(){ creditsEl.textContent=Math.round(S.credits); }
+  function updateDigs(){ digsEl.textContent=S.digs; }
+  function setMsg(html){ msgEl.innerHTML=html; }
+
+  function addPop(gx,gy,txt,col,big,icon){
+    S.pops.push({x:gx,y:gy,txt:(icon?icon+' ':'')+txt,col:col||'var(--gold)',t:0,big:!!big});
+    if(S.pops.length>40)S.pops.shift();
+  }
+  function addDust(gx,gy){
+    for(var i=0;i<8;i++){
+      S.dust.push({x:gx,y:gy,t:0, vx:(Math.random()-0.5)*0.9, vy:-Math.random()*0.8-0.2});
+    }
+  }
+
+  // ---------- bet UI ----------
+  function changeBet(dir){
+    if(S.roundActive) return; // lock bet mid-round
+    var b=S.bet + dir*BET_STEP;
+    if(b<MIN_BET)b=MIN_BET; if(b>MAX_BET)b=MAX_BET;
+    S.bet=b; refreshBet();
+  }
+  function refreshBet(){
+    betValEl.firstChild ? null : null;
+    betValEl.childNodes[0].nodeValue = S.bet;
+    betSubEl.textContent = digsForBet(S.bet)+' digs · T'+(fieldDepth(S.bet)+1);
+  }
+
+  // ---------- game over ----------
+  function gameOverCheck(force){
+    if(S.credits < MIN_BET && !S.roundActive){
+      ovTitle.textContent='OUT OF CREDITS';
+      ovText.textContent='The well ran dry. Refill and dowse again.';
+      overlay.classList.add('on');
+      return true;
+    }
+    if(force){
+      overlay.classList.add('on');
+      return true;
+    }
+    overlay.classList.remove('on');
+    return false;
+  }
+  function resetAll(){
+    var bet = S? S.bet : 20;
+    // kill any in-flight flood timer so it doesn't leak onto the fresh state
+    if(S && S.flood && S.flood.intervalId){ try{ clearInterval(S.flood.intervalId); }catch(e){} }
+    S=freshState();
+    S.bet=bet;
+    overlay.classList.remove('on');
+    floodBanner.classList.remove('on');
+    updateCredits(); updateDigs(); refreshBet();
+    digBtn.disabled=true;
+    setMsg('Fresh well, <b>1000</b> credits. Press <span class="aq">NEW FIELD</span> to bury springs.');
+    draw();
+  }
+
+  // ---------- rod movement ----------
+  function setRodFromClient(clientX,clientY){
+    var rect=cv.getBoundingClientRect();
+    var px=(clientX-rect.left)/rect.width;   // 0..1
+    var py=(clientY-rect.top)/rect.height;
+    px=Math.max(0,Math.min(0.9999,px));
+    py=Math.max(0,Math.min(0.9999,py));
+    S.rod.x = px*GRID;
+    S.rod.y = py*GRID;
+  }
+  var pointerDown=false;
+  function onPointer(e){
+    var t = (e.touches&&e.touches[0])? e.touches[0] : e;
+    setRodFromClient(t.clientX,t.clientY);
+    ensureAudio();
+    draw();
+  }
+
+  // ---------- main loop ----------
+  var lastT=0;
+  function loop(ts){
+    try{
+      if(!lastT)lastT=ts;
+      var dt=(ts-lastT)/1000; lastT=ts;
+      if(dt>0.05)dt=0.05;
+      S.wobblePhase += dt;
+
+      // advance pops
+      for(var i=S.pops.length-1;i>=0;i--){ S.pops[i].t+=dt; if(S.pops[i].t>1.4)S.pops.splice(i,1); }
+      for(var j=S.dust.length-1;j>=0;j--){ var d=S.dust[j]; d.t+=dt; d.x+=d.vx*dt; d.y+=d.vy*dt; d.vy+=1.4*dt; if(d.t>0.7)S.dust.splice(j,1); }
+
+      // NB: flood progression is driven by its own setInterval (see startFlood),
+      // not here — rAF pauses when the tab/iframe is hidden and would soft-lock it.
+
+      // live tug + tone
+      updateTug();
+
+      draw();
+    }catch(e){ showFatal(e); }
+    requestAnimationFrame(loop);
+  }
+
+  function updateTug(){
+    var info=nearestUnfound();
+    var prox=0, artesianNear=false;
+    if(info.s){
+      prox=proximity01(info.d);
+      // honest wobble jitter in the *displayed* signal
+      var jitter = Math.sin(S.wobblePhase*7.3)*0.035 + Math.sin(S.wobblePhase*3.1+1.7)*0.025 + (Math.random()-0.5)*0.02;
+      prox = Math.max(0,Math.min(1,prox+jitter));
+      // artesian resonance kicks in when fairly close to an artesian spring
+      // find nearest artesian specifically
+      var ad=1e9;
+      for(var i=0;i<S.springs.length;i++){
+        var s=S.springs[i]; if(s.found||!s.artesian) continue;
+        var dd=Math.hypot((s.c+0.5)-S.rod.x,(s.r+0.5)-S.rod.y);
+        if(dd<ad)ad=dd;
+      }
+      if(ad<3.2) artesianNear=true;
+    }
+    var pct=Math.round(prox*100);
+    tugFill.style.width=pct+'%';
+    tugNeedle.style.left=pct+'%';
+    // text label
+    var lbl;
+    if(!info.s) lbl='— none —';
+    else if(prox>0.85) lbl='SCREAMING';
+    else if(prox>0.62) lbl='strong';
+    else if(prox>0.38) lbl='warmer';
+    else if(prox>0.16) lbl='faint';
+    else lbl='cold';
+    tugTxt.textContent=lbl;
+    tonHz.textContent = info.s ? ('♪'.repeat(1+Math.min(3,Math.floor(prox*4)))) : '·';
+
+    if(artesianNear){ arteSig.classList.add('on'); } else { arteSig.classList.remove('on'); }
+
+    // drive tone (only if audio unlocked)
+    if(S.audioCtx){
+      if(S.roundActive && info.s){ setTone(prox, artesianNear); }
+      else { silenceTone(); }
+    }
+  }
+
+  // ---------- drawing ----------
+  function cellPx(){ return cv.width/GRID; }
+  function draw(){
+    if(!ctx) return;
+    var W=cv.width, H=cv.height, cs=W/GRID;
+    ctx.clearRect(0,0,W,H);
+
+    // base soil
+    for(var r=0;r<GRID;r++){
+      for(var c=0;c<GRID;c++){
+        var x=c*cs, y=r*cs;
+        var wet = S.flood && S.flood.cells[r+','+c];
+        if(wet){
+          drawWaterTile(x,y,cs,wet);
+        } else {
+          drawSoilTile(x,y,cs,r,c);
+        }
+      }
+    }
+
+    // reveal springs when round not active (end of round) OR found
+    var revealAll = !S.roundActive && S.springs.length>0;
+    for(var i=0;i<S.springs.length;i++){
+      var s=S.springs[i];
+      var sx=s.c*cs, sy=s.r*cs;
+      if(s.found){
+        drawFoundSpring(sx,sy,cs,s);
+      } else if(revealAll){
+        drawHiddenReveal(sx,sy,cs,s);
+      }
+    }
+
+    // guided target marker (dead-on aim ring)
+    if(S.guided){
+      var gx=S.guided.c*cs, gy=S.guided.r*cs;
+      ctx.save();
+      ctx.strokeStyle='rgba(62,240,192,0.9)';
+      ctx.lineWidth=Math.max(2,cs*0.06);
+      ctx.setLineDash([6,5]);
+      ctx.strokeRect(gx+2,gy+2,cs-4,cs-4);
+      ctx.restore();
+    }
+
+    // dust puffs
+    for(var d=0;d<S.dust.length;d++){
+      var du=S.dust[d];
+      var a=1-du.t/0.7;
+      ctx.save();
+      ctx.globalAlpha=Math.max(0,a*0.7);
+      ctx.fillStyle='#b9a98a';
+      ctx.beginPath();
+      ctx.arc(du.x*cs, du.y*cs, (3+du.t*10), 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // rod cursor (forked stick)
+    drawRod(S.rod.x*cs, S.rod.y*cs, cs);
+
+    // floating pops
+    for(var p=0;p<S.pops.length;p++){
+      var po=S.pops[p];
+      var t=po.t;
+      var a=t<0.15? t/0.15 : (t>1.0? Math.max(0,1-(t-1.0)/0.4):1);
+      var rise=Math.min(t,1.0);
+      ctx.save();
+      ctx.globalAlpha=a;
+      var fs=(po.big? cs*0.42 : cs*0.30);
+      ctx.font='800 '+fs+'px ui-monospace, monospace';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.lineWidth=Math.max(3,fs*0.18);
+      ctx.strokeStyle='rgba(0,0,0,0.85)';
+      ctx.fillStyle=po.col;
+      var ty=po.y*cs - rise*cs*1.3;
+      ctx.strokeText(po.txt, po.x*cs, ty);
+      ctx.fillText(po.txt, po.x*cs, ty);
+      ctx.restore();
+    }
+  }
+
+  function drawSoilTile(x,y,cs,r,c){
+    // dry cracked soil, subtle per-tile variation
+    var n=((r*7+c*13)%5);
+    var base = (n%2===0)? '#3c2d21':'#352719';
+    ctx.fillStyle=base;
+    ctx.fillRect(x,y,cs,cs);
+    // crack lines
+    ctx.strokeStyle='rgba(20,14,8,0.8)';
+    ctx.lineWidth=Math.max(1,cs*0.02);
+    ctx.beginPath();
+    var seed=(r*31+c*17);
+    ctx.moveTo(x+cs*0.15, y+cs*((seed%4)/8+0.1));
+    ctx.lineTo(x+cs*0.55, y+cs*((seed%3)/6+0.4));
+    ctx.lineTo(x+cs*0.9, y+cs*((seed%5)/8+0.3));
+    ctx.stroke();
+    // tile border
+    ctx.strokeStyle='rgba(0,0,0,0.35)';
+    ctx.lineWidth=1;
+    ctx.strokeRect(x+0.5,y+0.5,cs-1,cs-1);
+    // faint top highlight
+    ctx.fillStyle='rgba(120,90,60,0.10)';
+    ctx.fillRect(x+1,y+1,cs-2,cs*0.18);
+  }
+
+  function drawWaterTile(x,y,cs,cell){
+    // animated-ish water
+    var ph=S.wobblePhase*3 + x*0.05 + y*0.04;
+    var b=0.5+0.5*Math.sin(ph);
+    var g=Math.round(120+30*b), bl=Math.round(150+40*b);
+    ctx.fillStyle='rgb(28,'+g+','+bl+')';
+    ctx.fillRect(x,y,cs,cs);
+    // ripple lines
+    ctx.strokeStyle='rgba(255,255,255,'+(0.10+0.10*b)+')';
+    ctx.lineWidth=Math.max(1,cs*0.03);
+    ctx.beginPath();
+    ctx.moveTo(x, y+cs*0.4+Math.sin(ph)*cs*0.1);
+    ctx.lineTo(x+cs, y+cs*0.5+Math.cos(ph)*cs*0.1);
+    ctx.stroke();
+    // raked sparkle marker
+    if(cell.raked){
+      ctx.fillStyle='rgba(255,255,255,0.85)';
+      ctx.beginPath();
+      ctx.arc(x+cs*0.5,y+cs*0.5,cs*0.10,0,Math.PI*2);
+      ctx.fill();
+    }
+    ctx.strokeStyle='rgba(255,255,255,0.18)';
+    ctx.lineWidth=1; ctx.strokeRect(x+0.5,y+0.5,cs-1,cs-1);
+  }
+
+  function drawFoundSpring(x,y,cs,s){
+    // a gushing hole
+    ctx.fillStyle='#10131a';
+    ctx.beginPath();
+    ctx.arc(x+cs/2,y+cs/2,cs*0.30,0,Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle = s.artesian? 'rgba(255,62,110,0.9)':'rgba(62,240,192,0.85)';
+    ctx.font='800 '+(cs*0.5)+'px ui-monospace, monospace';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(s.artesian?'⛲':'💧', x+cs/2, y+cs/2);
+  }
+
+  function drawHiddenReveal(x,y,cs,s){
+    // show what was missed at round end
+    ctx.save();
+    ctx.globalAlpha=0.7;
+    ctx.fillStyle= s.artesian? 'rgba(255,62,110,0.25)':'rgba(62,240,192,0.18)';
+    ctx.fillRect(x+2,y+2,cs-4,cs-4);
+    ctx.globalAlpha=0.9;
+    ctx.fillStyle= s.artesian?'#ff8aab':'#bfeede';
+    ctx.font='700 '+(cs*0.28)+'px ui-monospace, monospace';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText((s.artesian?'A×':'×')+s.mult, x+cs/2, y+cs/2);
+    ctx.restore();
+  }
+
+  function drawRod(px,py,cs){
+    // forked divining rod that 'tugs' toward target. Rotate to point at nearest spring,
+    // scaled by proximity (stronger tug = more pull-down lean).
+    var info=nearestUnfound();
+    var ang=-Math.PI/2; // default points up
+    var pull=0;
+    if(info.s){
+      var dx=(info.s.c+0.5)-S.rod.x, dy=(info.s.r+0.5)-S.rod.y;
+      ang=Math.atan2(dy,dx);
+      pull=proximity01(info.d);
+    }
+    var size=cs*0.62;
+    ctx.save();
+    ctx.translate(px,py);
+    // highlight cell under rod
+    var cc=Math.floor(S.rod.x), cr=Math.floor(S.rod.y);
+    ctx.strokeStyle='rgba(255,255,255,0.85)';
+    ctx.lineWidth=Math.max(2,cs*0.05);
+    ctx.strokeRect(cc*cs-px+0.5, cr*cs-py+0.5, cs-1, cs-1);
+
+    // rod shape: a 'Y' fork. The tip leans toward target proportional to pull.
+    var lean = ang; // radians, where the fork tip points
+    ctx.rotate(lean+Math.PI/2); // orient so fork "tip" goes toward target
+    // glow grows with pull
+    ctx.shadowColor = info.s && info.s.artesian && pull>0.5 ? 'rgba(255,62,110,0.9)':'rgba(62,240,192,0.8)';
+    ctx.shadowBlur = 6+pull*16;
+    ctx.strokeStyle = info.s && info.s.artesian && pull>0.45 ? '#ff6e90' : '#caa472';
+    ctx.lineWidth=Math.max(3,cs*0.10);
+    ctx.lineCap='round';
+    // handle (downward)
+    ctx.beginPath();
+    ctx.moveTo(0,size*0.55);
+    ctx.lineTo(0,0);
+    ctx.stroke();
+    // two forks (upward V)
+    var spread=size*0.42*(0.7+0.5*pull);
+    ctx.beginPath();
+    ctx.moveTo(0,0);
+    ctx.lineTo(-spread,-size*0.6);
+    ctx.moveTo(0,0);
+    ctx.lineTo(spread,-size*0.6);
+    ctx.stroke();
+    // tip nub glows on strong tug
+    ctx.shadowBlur=4+pull*10;
+    ctx.fillStyle = pull>0.6 ? (info.s&&info.s.artesian?'#ff3e6e':'#3ef0c0') : '#caa472';
+    ctx.beginPath(); ctx.arc(0,-size*0.62,Math.max(2,cs*0.07*(0.6+pull)),0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+
+  // ---------- canvas sizing ----------
+  function fitCanvas(){
+    // keep canvas square, fit within fieldwrap
+    var wrap=cv.parentElement;
+    var rect=wrap.getBoundingClientRect();
+    var size=Math.max(160, Math.min(rect.width, rect.height));
+    // device pixel ratio crisp
+    var dpr=Math.min(2, window.devicePixelRatio||1);
+    cv.style.width=size+'px';
+    cv.style.height=size+'px';
+    var px=Math.round(size*dpr);
+    if(cv.width!==px){ cv.width=px; cv.height=px; }
+    draw();
+  }
+
+  // ---------- init ----------
+  function init(){
+    cv=$('field'); ctx=cv.getContext('2d');
+    creditsEl=$('credits'); msgEl=$('msg'); digsEl=$('digsNum');
+    betValEl=$('betVal'); betSubEl=$('betSub');
+    tugFill=$('tugFill'); tugNeedle=$('tugNeedle'); tugTxt=$('tugTxt'); tonHz=$('tonHz'); arteSig=$('arteSig');
+    digBtn=$('digBtn'); newBtn=$('newBtn'); testBtn=$('testBtn'); resetBtn=$('resetBtn');
+    betUp=$('betUp'); betDown=$('betDown');
+    floodBanner=$('floodBanner'); floodSub=$('floodSub');
+    overlay=$('overlay'); ovTitle=$('ovTitle'); ovText=$('ovText'); ovReset=$('ovReset');
+
+    S=freshState();
+    updateCredits(); updateDigs(); refreshBet();
+
+    // pointer / touch movement over canvas
+    cv.addEventListener('mousemove', function(e){ onPointer(e); });
+    cv.addEventListener('mousedown', function(e){ pointerDown=true; onPointer(e); });
+    window.addEventListener('mouseup', function(){ pointerDown=false; });
+    cv.addEventListener('touchstart', function(e){ e.preventDefault(); ensureAudio(); onPointer(e); }, {passive:false});
+    cv.addEventListener('touchmove', function(e){ e.preventDefault(); onPointer(e); }, {passive:false});
+    // double-tap / click on canvas to dig at that tile (convenience)
+    cv.addEventListener('click', function(e){ onPointer(e); if(S.roundActive && !S.flood) doDig(); });
+
+    // keyboard rod movement + space to dig
+    window.addEventListener('keydown', function(e){
+      var step=0.5;
+      var k=e.key;
+      if(k==='ArrowLeft'){ S.rod.x=Math.max(0.01,S.rod.x-step); e.preventDefault(); }
+      else if(k==='ArrowRight'){ S.rod.x=Math.min(GRID-0.01,S.rod.x+step); e.preventDefault(); }
+      else if(k==='ArrowUp'){ S.rod.y=Math.max(0.01,S.rod.y-step); e.preventDefault(); }
+      else if(k==='ArrowDown'){ S.rod.y=Math.min(GRID-0.01,S.rod.y+step); e.preventDefault(); }
+      else if(k===' '||k==='Enter'){ if(S.roundActive && !S.flood){ doDig(); } else if(!S.roundActive){ buryRound(false); } e.preventDefault(); }
+      else return;
+      ensureAudio();
+      draw();
+    });
+
+    // buttons
+    digBtn.addEventListener('click', function(){ ensureAudio(); doDig(); });
+    newBtn.addEventListener('click', function(){ ensureAudio(); if(S.credits<MIN_BET){gameOverCheck(true);return;} buryRound(false); });
+    testBtn.addEventListener('click', function(){
+      ensureAudio();
+      // force an artesian round and bury immediately so the designer can strike & flood fast
+      if(S.credits<MIN_BET){ gameOverCheck(true); return; }
+      buryRound(true);
+      setMsg('<span class="ne">⚡ TEST:</span> an <b>Artesian</b> is buried near your rod. Sweep 1–2 tiles, then DIG to trigger the <span class="aq">flood</span>.');
+    });
+    resetBtn.addEventListener('click', function(){ resetAll(); });
+    ovReset.addEventListener('click', function(){ resetAll(); });
+    betUp.addEventListener('click', function(){ changeBet(1); });
+    betDown.addEventListener('click', function(){ changeBet(-1); });
+
+    window.addEventListener('resize', fitCanvas);
+    // initial sizing after layout settles
+    fitCanvas();
+    setTimeout(fitCanvas, 60);
+    setTimeout(fitCanvas, 250);
+
+    requestAnimationFrame(loop);
+  }
+
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded', boot);
+  } else { boot(); }
+})();
+</script>
+</body>
+</html>

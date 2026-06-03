@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Crew Vault — Mutiny Hold'em</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #top{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+  #title{font-weight:bold;font-size:18px;color:#ff3e6e;letter-spacing:1px}
+  #title small{display:block;color:#8a8aa0;font-weight:normal;font-size:11px}
+  #credits{font-size:18px;color:#ffcf4d}
+  #wrap{flex:1;display:flex;flex-direction:column;padding:10px;gap:10px;overflow:auto}
+  #haul{background:#1e1e2e;border-radius:10px;padding:10px;text-align:center}
+  #haulVal{font-size:28px;color:#ffcf4d;font-weight:bold}
+  #alarm{height:10px;background:#2a2a3a;border-radius:5px;margin-top:8px;overflow:hidden}
+  #alarmFill{height:100%;width:0;background:linear-gradient(90deg,#3ef0c0,#ff3e6e);transition:width .2s}
+  #mid{display:flex;gap:10px;flex:1;min-height:0}
+  #gridWrap{background:#1e1e2e;border-radius:10px;padding:10px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  #grid{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+  .tumbler{width:38px;height:38px;border-radius:6px;background:#26263a;border:1px solid #33334a;display:flex;align-items:center;justify-content:center;font-size:14px;color:#555;transition:all .2s}
+  .tumbler.locked{background:#10362e;border-color:#3ef0c0;color:#3ef0c0;box-shadow:0 0 8px #3ef0c055}
+  .tumbler.mult{background:#3a2a10;border-color:#ffcf4d;color:#ffcf4d;box-shadow:0 0 8px #ffcf4d66}
+  #stations{flex:1;display:flex;flex-direction:column;gap:8px;min-width:0}
+  .station{background:#1e1e2e;border-radius:10px;padding:8px 10px;border:1px solid #2a2a3a}
+  .station.you{border-color:#3ef0c0}
+  .station h3{margin:0 0 4px;font-size:13px;display:flex;justify-content:space-between}
+  .reel{display:inline-block;width:34px;height:30px;line-height:30px;text-align:center;background:#26263a;border-radius:5px;font-size:18px;margin-right:6px}
+  .gauge{height:8px;background:#2a2a3a;border-radius:4px;overflow:hidden;margin-top:4px}
+  .gauge>div{height:100%;background:#3ef0c0;width:0;transition:width .2s}
+  .choiceTag{font-size:11px;padding:2px 6px;border-radius:4px;background:#2a2a3a}
+  .choiceTag.split{background:#10362e;color:#3ef0c0}
+  .choiceTag.mutiny{background:#3a0e1e;color:#ff3e6e}
+  button{background:#ff3e6e;color:#fff;border:none;border-radius:6px;padding:8px 12px;font-family:inherit;font-weight:bold;cursor:pointer;font-size:13px}
+  button:hover{filter:brightness(1.1)}button:disabled{opacity:.4;cursor:default}
+  button.sec{background:#2a2a3a;color:#e8e8f0}
+  button.gold{background:#3a2a1a;color:#ffcf4d}
+  #controls{background:#1e1e2e;border-radius:10px;padding:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  #msg{background:#0e0e16;border-radius:8px;padding:8px 12px;color:#3ef0c0;font-size:13px;min-height:18px}
+  .trust{font-size:11px;color:#8a8aa0}
+  #overlay{position:absolute;inset:0;background:#0b0b12f0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:20;padding:20px}
+  #overlay h1{font-size:42px;margin:0;color:#ff3e6e;text-shadow:0 0 24px #ff3e6e}
+  #overlay.clean h1{color:#3ef0c0;text-shadow:0 0 24px #3ef0c0}
+  #shutters{display:flex;gap:10px;margin:16px 0}
+  .shutter{width:90px;padding:12px 6px;border-radius:8px;background:#1e1e2e;border:2px solid #33334a}
+  .shutter.you{border-color:#3ef0c0}
+  .shutter .ch{font-size:16px;font-weight:bold}
+  .shutter .pay{font-size:18px;margin-top:6px;color:#ffcf4d}
+  #voteBox{position:absolute;inset:0;background:#0b0b12f5;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:15}
+  #voteBox h1{color:#ff3e6e;margin:0 0 6px}
+  #vTimer{font-size:40px;color:#ffcf4d;margin:10px}
+  #vBtns{display:flex;gap:20px;margin-top:10px}
+  #vBtns button{font-size:18px;padding:18px 30px}
+  .small{font-size:11px;color:#8a8aa0}
+</style>
+</head>
+<body>
+<div id="top">
+  <div id="title">THE CREW VAULT <small>hold-and-win... then someone can betray you</small></div>
+  <div id="credits">CREDITS <span id="cr">1000</span></div>
+</div>
+<div id="wrap">
+  <div id="haul">
+    <div class="small">SHARED HAUL</div>
+    <div id="haulVal">0</div>
+    <div class="small" id="alarmTxt">Alarm</div>
+    <div id="alarm"><div id="alarmFill"></div></div>
+  </div>
+  <div id="mid">
+    <div id="gridWrap"><div class="small" style="margin-bottom:6px">VAULT DOOR</div><div id="grid"></div></div>
+    <div id="stations"></div>
+  </div>
+  <div id="controls">
+    <button id="btnStart">START HEIST (buy-in 60)</button>
+    <button id="btnDrill" disabled>DRILL</button>
+    <button id="btnFence" class="sec" disabled>FENCE (-15)</button>
+    <button id="btnTest" class="gold">⚡ TEST FEATURE</button>
+    <button id="btnReset" class="sec">Reset</button>
+    <span class="trust" id="trust"></span>
+  </div>
+  <div id="msg">Buy in to start cracking the vault.</div>
+</div>
+
+<div id="voteBox">
+  <h1>THE CRACK — LOCK IN</h1>
+  <div class="small">Choose now. No take-backs. Bots decide simultaneously.</div>
+  <div id="vTimer">3</div>
+  <div id="vBtns">
+    <button id="vSplit" style="background:#10362e;color:#3ef0c0">SPLIT</button>
+    <button id="vMutiny" style="background:#3a0e1e;color:#ff3e6e">MUTINY</button>
+  </div>
+</div>
+
+<div id="overlay">
+  <h1 id="ovTitle"></h1>
+  <div id="shutters"></div>
+  <p id="ovBody"></p>
+  <button id="ovBtn" style="margin-top:10px">CONTINUE</button>
+</div>
+
+<script>
+(function(){
+  var SEATS=4, BUYIN=60, GRID=25, FENCE_COST=15;
+  var credits=1000, trustStreak=0;
+  var state=null, drillTimer=null, voteTimer=null;
+  var $=function(i){return document.getElementById(i)};
+  var rnd=function(n){return Math.floor(Math.random()*n)};
+  function setCredits(v){credits=Math.max(0,Math.round(v));$('cr').textContent=credits;}
+
+  function newHeist(){
+    if(credits<BUYIN){msg('Out of credits! Reset.');return;}
+    setCredits(credits-BUYIN);
+    var tumblers=[];
+    for(var i=0;i<GRID;i++){
+      var mult=Math.random()<0.16;
+      tumblers.push({locked:false,value:10+rnd(40),mult:mult?(2+rnd(2)):1,isMult:mult});
+    }
+    state={tumblers:tumblers,haul:0,multTotal:1,alarm:0,alarmMax:8,
+      choices:[null,null,null,null],fenceSpent:[0,0,0,0],over:false,cracking:false};
+    msg('Heist on! DRILL to crack tumblers. Fill the grid before the alarm maxes.');
+    $('btnDrill').disabled=false; $('btnFence').disabled=false; $('btnStart').disabled=true;
+    renderGrid(); renderStations(); updateHaul();
+    startDrillLoop();
+  }
+
+  function openTumblers(){var o=[];state.tumblers.forEach(function(t,i){if(!t.locked)o.push(i);});return o;}
+
+  function lockOne(addAlarm){
+    var open=openTumblers();
+    if(!open.length) return false;
+    var idx=open[rnd(open.length)];
+    var t=state.tumblers[idx]; t.locked=true;
+    state.haul+=t.value;
+    if(t.isMult) state.multTotal+=(t.mult-1);
+    return true;
+  }
+
+  // Each drill tick: you + bots attempt
+  function startDrillLoop(){
+    clearInterval(drillTimer);
+    drillTimer=setInterval(function(){
+      if(!state||state.over||state.cracking) return;
+      var anyProgress=false;
+      // bots drill
+      for(var s=1;s<SEATS;s++){
+        if(Math.random()<0.45){ if(lockOne()) anyProgress=true; }
+        else if(Math.random()<0.15){ /* bot fences occasionally - just helps */ if(lockOne()) anyProgress=true; }
+      }
+      if(!anyProgress) state.alarm++;
+      else if(Math.random()<0.3) state.alarm++; // pressure
+      renderGrid(); renderStations(); updateHaul();
+      if(openTumblers().length===0){ beginCrack(false); return; }
+      if(state.alarm>=state.alarmMax){ beginCrack(true); return; }
+    },700);
+  }
+
+  function youDrill(){
+    if(!state||state.over||state.cracking) return;
+    // your mini-reel: ~55% hit a 'pick'
+    var hit=Math.random()<0.55;
+    state.lastReel = hit?'🔓':['💀','⛏','🔒'][rnd(3)];
+    if(hit){ lockOne(); msg('🔓 PICK! You locked a tumbler.'); }
+    else { state.alarm++; msg('Drill slipped... alarm ticks up.'); }
+    renderGrid(); renderStations(); updateHaul();
+    if(openTumblers().length===0){ beginCrack(false); return; }
+    if(state.alarm>=state.alarmMax){ beginCrack(true); }
+  }
+
+  function youFence(){
+    if(!state||state.over||state.cracking) return;
+    if(credits<FENCE_COST){msg('Not enough to FENCE.');return;}
+    setCredits(credits-FENCE_COST);
+    state.fenceSpent[0]+=FENCE_COST;
+    // convert a near-miss into a lock (guaranteed) and bump haul
+    if(lockOne()){ state.haul+=20; msg('FENCED — forced a lock + bonus into the Haul.'); }
+    renderGrid(); renderStations(); updateHaul();
+    if(openTumblers().length===0){ beginCrack(false); }
+  }
+
+  function beginCrack(forced){
+    if(state.cracking) return;
+    state.cracking=true; clearInterval(drillTimer);
+    $('btnDrill').disabled=true; $('btnFence').disabled=true;
+    if(forced){ msg('⚠ ALARM MAXED — vault seals! Cracking with Haul so far.'); }
+    else { msg('Grid full! THE CRACK begins...'); }
+    // apply multiplier-loaded final haul
+    state.finalHaul = Math.round(state.haul * state.multTotal * (1+trustStreak*0.1));
+    setTimeout(showVote,700);
+  }
+
+  function showVote(){
+    $('voteBox').style.display='flex';
+    var t=3; $('vTimer').textContent=t;
+    voteTimer=setInterval(function(){
+      t--; $('vTimer').textContent=t;
+      if(t<=0){ clearInterval(voteTimer); if(state.choices[0]===null){ state.choices[0]='SPLIT'; } resolveVote(); }
+    },1000);
+  }
+  function youVote(ch){
+    if(state.choices[0]!==null) return;
+    state.choices[0]=ch;
+    $('vSplit').disabled=true; $('vMutiny').disabled=true;
+    $('vTimer').textContent='✓';
+  }
+
+  function resolveVote(){
+    $('voteBox').style.display='none';
+    $('vSplit').disabled=false; $('vMutiny').disabled=false;
+    // bot choices: mostly split, but mutiny tempts on big hauls / broken trust
+    for(var s=1;s<SEATS;s++){
+      var greed = (state.finalHaul>400?0.28:0.12) - trustStreak*0.04;
+      state.choices[s]= Math.random()<greed ? 'MUTINY':'SPLIT';
+    }
+    settle();
+  }
+
+  function settle(){
+    state.over=true;
+    var mutineers=[]; for(var s=0;s<SEATS;s++) if(state.choices[s]==='MUTINY') mutineers.push(s);
+    var H=state.finalHaul, pays=[0,0,0,0], headline, body, clean=false;
+    if(mutineers.length===0){
+      var each=H/SEATS; for(var s=0;s<SEATS;s++) pays[s]=each;
+      headline='CLEAN GETAWAY'; clean=true;
+      body='Everyone chose SPLIT. Haul '+H+' divided evenly: +'+Math.round(each)+' each. Trust streak grows.';
+      trustStreak++;
+    } else if(mutineers.length===1){
+      var tr=mutineers[0]; pays[tr]=H*0.70;
+      headline= tr===0?'YOU BETRAYED THE CREW':'BETRAYED!';
+      body='Seat '+tr+' alone chose MUTINY — takes 70% ('+Math.round(H*0.70)+'). Everyone else: 0. Remaining 30% burns.';
+      trustStreak=0;
+    } else {
+      var share=(H*0.40)/mutineers.length; mutineers.forEach(function(m){pays[m]=share;});
+      headline='BOOBY-TRAP! MULTIPLE MUTINY';
+      body=mutineers.length+' mutineers split only 40% ('+Math.round(share)+' each). Loyalists get nothing.';
+      trustStreak=0;
+    }
+    setCredits(credits+pays[0]);
+    showReveal(headline,body,pays,clean);
+  }
+
+  function showReveal(headline,body,pays,clean){
+    var sh=$('shutters'); sh.innerHTML='';
+    for(var s=0;s<SEATS;s++){
+      var d=document.createElement('div'); d.className='shutter'+(s===0?' you':'');
+      var c=state.choices[s];
+      d.innerHTML='<div class="small">Seat '+s+(s===0?' (you)':'')+'</div>'+
+        '<div class="ch" style="color:'+(c==='MUTINY'?'#ff3e6e':'#3ef0c0')+'">'+c+'</div>'+
+        '<div class="pay">+'+Math.round(pays[s])+'</div>';
+      sh.appendChild(d);
+    }
+    $('ovTitle').textContent=headline; $('ovBody').textContent=body;
+    $('overlay').className=clean?'clean':''; $('overlay').style.display='flex';
+  }
+
+  function updateHaul(){
+    $('haulVal').textContent=Math.round(state.haul)+'  ×'+state.multTotal.toFixed(1);
+    $('alarmFill').style.width=(100*state.alarm/state.alarmMax)+'%';
+    $('alarmTxt').textContent='Alarm '+state.alarm+'/'+state.alarmMax;
+    $('trust').textContent='TRUST STREAK: '+trustStreak+' (×'+(1+trustStreak*0.1).toFixed(1)+' future bonus)';
+  }
+  function renderGrid(){
+    var g=$('grid'); if(g.children.length!==GRID){g.innerHTML='';for(var i=0;i<GRID;i++){var c=document.createElement('div');c.className='tumbler';g.appendChild(c);}}
+    state.tumblers.forEach(function(t,i){
+      var c=g.children[i]; c.className='tumbler'+(t.locked?(t.isMult?' mult':' locked'):'');
+      c.textContent=t.locked?(t.isMult?'×'+t.mult:'🔒'):'';
+    });
+  }
+  function renderStations(){
+    var st=$('stations'); st.innerHTML='';
+    for(var s=0;s<SEATS;s++){
+      var d=document.createElement('div'); d.className='station'+(s===0?' you':'');
+      var reel= s===0 ? (state.lastReel||'⛏') : ['🔓','⛏','🔒','💀'][rnd(4)];
+      var locks=0; state.tumblers.forEach(function(t){if(t.locked)locks++;});
+      d.innerHTML='<h3>Seat '+s+(s===0?' (you)':' (bot)')+' <span class="small">fenced '+state.fenceSpent[s]+'</span></h3>'+
+        '<span class="reel">'+reel+'</span>'+
+        '<span class="small">'+(s===0?'your drill station':'drilling...')+'</span>'+
+        '<div class="gauge"><div style="width:'+(100*locks/GRID)+'%"></div></div>';
+      st.appendChild(d);
+    }
+  }
+
+  function msg(t){$('msg').textContent=t;}
+
+  function testFeature(){
+    newHeist();
+    // jam the haul high and near-full so the crack triggers fast
+    var locked=0;
+    for(var i=0;i<GRID-3;i++){ var t=state.tumblers[i]; t.locked=true; state.haul+=t.value; if(t.isMult)state.multTotal+=(t.mult-1); locked++; }
+    state.haul+=600; state.multTotal+=2;
+    renderGrid(); renderStations(); updateHaul();
+    msg('⚡ TEST: Vault nearly full + multiplier-loaded. DRILL a few times to trigger THE CRACK vote.');
+  }
+
+  $('btnStart').onclick=newHeist;
+  $('btnDrill').onclick=youDrill;
+  $('btnFence').onclick=youFence;
+  $('btnTest').onclick=testFeature;
+  $('btnReset').onclick=function(){clearInterval(drillTimer);clearInterval(voteTimer);setCredits(1000);trustStreak=0;$('overlay').style.display='none';$('voteBox').style.display='none';state=null;$('btnStart').disabled=false;$('btnDrill').disabled=true;$('btnFence').disabled=true;msg('Buy in to start cracking the vault.');$('haulVal').textContent='0';$('grid').innerHTML='';$('stations').innerHTML='';};
+  $('vSplit').onclick=function(){youVote('SPLIT');};
+  $('vMutiny').onclick=function(){youVote('MUTINY');};
+  $('ovBtn').onclick=function(){$('overlay').style.display='none';$('btnStart').disabled=false;if(credits<BUYIN)msg('Out of credits! Reset.');else msg('Buy in for another heist.');};
+
+  setCredits(1000);
+})();
+</script>
+</body>
+</html>

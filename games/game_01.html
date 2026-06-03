@@ -1,0 +1,886 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Black Box Foundry</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#26263a; --text:#e8e8f0;
+    --accent:#ff3e6e; --accent2:#3ef0c0; --gold:#ffcf4d; --dim:#8a8aa8;
+    --danger:#ff5a4d; --line:#34344e;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;}
+  body{
+    background:
+      radial-gradient(1200px 600px at 50% -10%, #20203a 0%, transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family: ui-monospace, "Segoe UI", system-ui, sans-serif;
+    display:flex; flex-direction:column; min-height:100%;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{
+    width:100%; max-width:560px; margin:0 auto; padding:10px 12px 18px;
+    display:flex; flex-direction:column; gap:10px; flex:1;
+  }
+  /* top bar */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    gap:8px; padding:8px 12px; background:var(--panel);
+    border:1px solid var(--line); border-radius:12px;
+  }
+  .title{
+    font-weight:700; letter-spacing:.5px; font-size:15px; line-height:1.1;
+    display:flex; align-items:center; gap:8px;
+  }
+  .title .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);
+    box-shadow:0 0 10px var(--accent);}
+  .title small{display:block;color:var(--dim);font-weight:500;font-size:10px;letter-spacing:1px;}
+  .credits{text-align:right;font-size:11px;color:var(--dim);letter-spacing:1px;}
+  .credits b{display:block;font-size:20px;color:var(--gold);letter-spacing:.5px;
+    text-shadow:0 0 12px rgba(255,207,77,.35);}
+
+  /* box */
+  .stage{position:relative;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;padding:12px;}
+  .boxshell{
+    position:relative; border-radius:14px; padding:12px;
+    background:
+      linear-gradient(180deg,#23233a,#191926);
+    border:2px solid #3a3a58;
+    box-shadow: inset 0 0 0 2px #0e0e18, 0 8px 24px rgba(0,0,0,.4);
+    transition:transform .08s, box-shadow .25s, border-color .25s;
+  }
+  .boxshell.shake{animation:shake .35s linear;}
+  @keyframes shake{
+    0%,100%{transform:translate(0,0)}
+    20%{transform:translate(-4px,2px)}
+    40%{transform:translate(4px,-2px)}
+    60%{transform:translate(-3px,-1px)}
+    80%{transform:translate(3px,2px)}
+  }
+  .boxshell.danger{border-color:var(--danger);box-shadow:inset 0 0 0 2px #0e0e18, 0 0 28px rgba(255,90,77,.45);}
+  .boxshell.burst{border-color:var(--danger);background:linear-gradient(180deg,#3a1414,#1c0e0e);}
+  .rivets{position:absolute;inset:0;pointer-events:none;border-radius:14px;}
+  .rivets i{position:absolute;width:6px;height:6px;border-radius:50%;
+    background:radial-gradient(circle at 30% 30%, #6a6a8a, #2a2a40);}
+  .rivets i:nth-child(1){top:8px;left:8px}
+  .rivets i:nth-child(2){top:8px;right:8px}
+  .rivets i:nth-child(3){bottom:8px;left:8px}
+  .rivets i:nth-child(4){bottom:8px;right:8px}
+
+  .boxhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
+  .boxhead .tag{font-size:10px;letter-spacing:2px;color:var(--dim);}
+  .boxhead .state{font-size:11px;letter-spacing:1px;color:var(--accent2);font-weight:700;}
+
+  /* contents needle gauge */
+  .needlewrap{
+    position:relative;height:96px;border-radius:10px;margin-bottom:10px;
+    background:radial-gradient(120% 140% at 50% 120%, #1c1c2e 0%, #101019 70%);
+    border:1px solid #2c2c44;overflow:hidden;
+  }
+  .needlewrap .face{position:absolute;inset:0;}
+  .ndlabel{position:absolute;top:6px;left:8px;font-size:9px;letter-spacing:2px;color:var(--dim);}
+  .ndval{position:absolute;top:6px;right:8px;font-size:11px;letter-spacing:1px;color:var(--gold);font-weight:700;}
+  .ndval.hidden-mode{color:var(--dim);font-weight:500;}
+  /* ticks */
+  .needle{position:absolute;left:50%;bottom:8px;width:3px;height:62px;
+    background:linear-gradient(#fff,var(--accent));transform-origin:bottom center;
+    border-radius:3px;box-shadow:0 0 8px var(--accent);transition:transform .18s ease;}
+  .needle::after{content:"";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);
+    width:16px;height:16px;border-radius:50%;background:#2a2a40;border:2px solid #4a4a68;}
+  .arc{position:absolute;left:8px;right:8px;bottom:8px;height:60px;border-top-left-radius:100px;
+    border-top-right-radius:100px;border:2px solid #2c2c44;border-bottom:none;opacity:.5;}
+
+  /* pressure bar */
+  .pbarwrap{margin-bottom:10px;}
+  .pbarlabels{display:flex;justify-content:space-between;font-size:9px;letter-spacing:1.5px;
+    color:var(--dim);margin-bottom:4px;}
+  .pbarlabels b{color:var(--text);font-weight:700;}
+  .pbar{height:16px;border-radius:8px;background:#101019;border:1px solid #2c2c44;overflow:hidden;position:relative;}
+  .pfill{height:100%;width:0%;border-radius:8px;
+    background:linear-gradient(90deg,var(--accent2),var(--gold) 55%,var(--danger));
+    transition:width .25s ease;box-shadow:0 0 12px rgba(255,90,77,.4);}
+  .pbar.frozen .pfill{filter:saturate(.4) brightness(1.2);}
+  .pmark{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff;opacity:.25;}
+
+  /* module slots */
+  .slots{display:flex;gap:6px;margin-bottom:4px;}
+  .slot{
+    flex:1;min-height:52px;border-radius:10px;border:1px dashed #3a3a58;
+    background:#15151f;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:2px;padding:4px;text-align:center;
+  }
+  .slot.filled{border-style:solid;border-color:var(--accent2);background:#161e22;}
+  .slot.core{border-color:#4a3a18;background:#1f1a10;}
+  .slot.core.filled{border-color:var(--gold);background:#241d0f;box-shadow:0 0 14px rgba(255,207,77,.25);}
+  .slot .ic{font-size:20px;line-height:1;}
+  .slot .nm{font-size:8.5px;letter-spacing:.5px;color:var(--text);font-weight:700;}
+  .slot .empty{font-size:9px;color:var(--dim);letter-spacing:1px;}
+  .slot.coreheader .empty{color:var(--gold);}
+
+  /* tray */
+  .tray{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;min-height:96px;}
+  .trayhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
+  .trayhead .t{font-size:10px;letter-spacing:2px;color:var(--dim);}
+  .trayhead .sub{font-size:10px;color:var(--accent2);letter-spacing:1px;}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;}
+  .chip{
+    flex:1 1 0;min-width:120px;border-radius:12px;border:1px solid #34344e;background:var(--panel2);
+    padding:9px;cursor:pointer;transition:transform .08s,border-color .15s,box-shadow .15s;
+    display:flex;flex-direction:column;gap:3px;text-align:left;
+  }
+  .chip:hover{transform:translateY(-2px);border-color:var(--accent2);box-shadow:0 6px 18px rgba(62,240,192,.12);}
+  .chip:active{transform:translateY(0);}
+  .chip.corechip{border-color:#5a4a1a;}
+  .chip.corechip:hover{border-color:var(--gold);box-shadow:0 6px 18px rgba(255,207,77,.18);}
+  .chip .ch-top{display:flex;align-items:center;gap:6px;}
+  .chip .ch-ic{font-size:18px;}
+  .chip .ch-nm{font-size:11px;font-weight:700;letter-spacing:.5px;}
+  .chip.corechip .ch-nm{color:var(--gold);}
+  .chip .ch-desc{font-size:9.5px;color:var(--dim);line-height:1.3;}
+  .traymsg{font-size:10px;color:var(--dim);letter-spacing:.5px;padding:6px 2px;}
+
+  /* controls */
+  .controls{display:flex;flex-direction:column;gap:8px;}
+  .betrow{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:8px 10px;}
+  .betrow .lbl{font-size:10px;letter-spacing:1.5px;color:var(--dim);}
+  .betbtns{display:flex;gap:6px;margin-left:auto;}
+  .bbtn{width:30px;height:30px;border-radius:8px;border:1px solid #3a3a58;background:var(--panel2);
+    color:var(--text);font-size:16px;cursor:pointer;line-height:1;}
+  .bbtn:hover{border-color:var(--accent2);}
+  .betval{min-width:64px;text-align:center;font-size:16px;font-weight:700;color:var(--gold);letter-spacing:1px;}
+  .actions{display:flex;gap:8px;}
+  .btn{
+    flex:1;border:none;border-radius:12px;padding:13px 10px;font-weight:800;letter-spacing:1px;
+    font-size:14px;cursor:pointer;font-family:inherit;transition:transform .07s,filter .15s,opacity .15s;
+    color:#101019;
+  }
+  .btn:active{transform:translateY(1px);}
+  .btn:disabled{opacity:.4;cursor:not-allowed;}
+  .btn.feed{background:linear-gradient(180deg,#5affd0,var(--accent2));box-shadow:0 4px 0 #1d8a72;}
+  .btn.crack{background:linear-gradient(180deg,#ff7a9c,var(--accent));color:#fff;box-shadow:0 4px 0 #a31f43;}
+  .btn.feed:disabled,.btn.crack:disabled{box-shadow:none;}
+  .toolrow{display:flex;gap:8px;}
+  .tbtn{flex:1;border:1px solid #3a3a58;background:var(--panel);color:var(--dim);border-radius:10px;
+    padding:9px 6px;font-size:11px;letter-spacing:.5px;cursor:pointer;font-family:inherit;font-weight:700;}
+  .tbtn:hover{color:var(--text);border-color:var(--accent2);}
+  .tbtn.test{color:var(--gold);border-color:#5a4a1a;}
+  .tbtn.test:hover{border-color:var(--gold);}
+
+  /* message log */
+  .log{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;
+    font-size:12px;letter-spacing:.3px;min-height:38px;display:flex;align-items:center;gap:8px;}
+  .log .pill{font-size:9px;font-weight:800;letter-spacing:1px;padding:2px 6px;border-radius:6px;
+    background:var(--panel2);color:var(--accent2);flex-shrink:0;}
+  .log.win .pill{background:rgba(255,207,77,.15);color:var(--gold);}
+  .log.bad .pill{background:rgba(255,90,77,.15);color:var(--danger);}
+  .log .msg{color:var(--text);}
+
+  /* result overlay */
+  .overlay{position:absolute;inset:0;border-radius:14px;display:none;flex-direction:column;
+    align-items:center;justify-content:center;gap:8px;text-align:center;padding:16px;
+    background:rgba(10,10,18,.92);backdrop-filter:blur(2px);z-index:5;}
+  .overlay.show{display:flex;animation:pop .25s ease;}
+  @keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+  .overlay .big{font-size:30px;}
+  .overlay .head{font-size:18px;font-weight:800;letter-spacing:1px;}
+  .overlay.good .head{color:var(--gold);text-shadow:0 0 16px rgba(255,207,77,.4);}
+  .overlay.bad .head{color:var(--danger);}
+  .ticket{background:#15151f;border:1px solid #34344e;border-radius:10px;padding:10px 14px;
+    font-size:12px;line-height:1.7;color:var(--text);min-width:220px;}
+  .ticket .row{display:flex;justify-content:space-between;gap:18px;}
+  .ticket .row b{color:var(--gold);}
+  .ticket .tot{border-top:1px dashed #34344e;margin-top:5px;padding-top:5px;font-weight:800;}
+  .ovbtn{margin-top:4px;border:none;border-radius:10px;padding:11px 22px;font-weight:800;letter-spacing:1px;
+    font-size:13px;cursor:pointer;background:linear-gradient(180deg,#5affd0,var(--accent2));color:#101019;
+    font-family:inherit;}
+  .ovbtn.again{background:linear-gradient(180deg,#ff7a9c,var(--accent));color:#fff;}
+
+  .help{font-size:10px;color:var(--dim);line-height:1.5;text-align:center;padding:0 4px;}
+  .help b{color:var(--accent2);}
+  .flash-gold{animation:fg .5s ease;}
+  @keyframes fg{0%{color:var(--gold)}50%{color:#fff;text-shadow:0 0 18px var(--gold)}100%{color:var(--gold)}}
+  @media (max-width:420px){
+    .credits b{font-size:17px;} .title{font-size:13px;}
+    .chip{min-width:100%;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="title">
+      <span class="dot"></span>
+      <span>BLACK BOX FOUNDRY<small>CLANDESTINE ALIEN FABRICATOR · #01</small></span>
+    </div>
+    <div class="credits">CREDITS<b id="credits">1000</b></div>
+  </div>
+
+  <!-- STAGE / BOX -->
+  <div class="stage">
+    <div class="boxshell" id="boxshell">
+      <div class="rivets"><i></i><i></i><i></i><i></i></div>
+
+      <div class="boxhead">
+        <div class="tag">SEALED FABRICATOR</div>
+        <div class="state" id="boxstate">IDLE</div>
+      </div>
+
+      <!-- contents needle -->
+      <div class="needlewrap">
+        <div class="arc"></div>
+        <div class="ndlabel">CONTENTS (HIDDEN)</div>
+        <div class="ndval hidden-mode" id="ndval">??? </div>
+        <div class="needle" id="needle" style="transform:rotate(-78deg)"></div>
+      </div>
+
+      <!-- rupture pressure -->
+      <div class="pbarwrap">
+        <div class="pbarlabels"><span>RUPTURE PRESSURE</span><b id="pressuretxt">0%</b></div>
+        <div class="pbar" id="pbar"><div class="pfill" id="pfill"></div></div>
+      </div>
+
+      <!-- module slots -->
+      <div class="slots" id="slots">
+        <div class="slot" data-slot="0"><div class="empty">SLOT 1</div></div>
+        <div class="slot" data-slot="1"><div class="empty">SLOT 2</div></div>
+        <div class="slot" data-slot="2"><div class="empty">SLOT 3</div></div>
+        <div class="slot core coreheader" data-slot="core"><div class="empty">LOCKED</div></div>
+      </div>
+
+      <!-- result overlay -->
+      <div class="overlay" id="overlay">
+        <div class="big" id="ov-big">📦</div>
+        <div class="head" id="ov-head">—</div>
+        <div class="ticket" id="ov-ticket"></div>
+        <button class="ovbtn" id="ov-btn">NEW BOX</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODULE TRAY -->
+  <div class="tray">
+    <div class="trayhead">
+      <div class="t">MODULE TRAY</div>
+      <div class="sub" id="traysub">—</div>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="traymsg" id="traymsg">Press FEED to start a run. Modules eject every few ticks.</div>
+  </div>
+
+  <!-- LOG -->
+  <div class="log" id="log"><span class="pill" id="logpill">READY</span><span class="msg" id="logmsg">Feed the box to grow the hidden pile. Crack it before it ruptures.</span></div>
+
+  <!-- CONTROLS -->
+  <div class="controls">
+    <div class="betrow">
+      <span class="lbl">FEED STAKE</span>
+      <div class="betbtns">
+        <button class="bbtn" id="betdown">–</button>
+        <span class="betval" id="betval">10</span>
+        <button class="bbtn" id="betup">+</button>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn feed" id="feedbtn">⚙ FEED</button>
+      <button class="btn crack" id="crackbtn" disabled>💥 CRACK OPEN</button>
+    </div>
+    <div class="toolrow">
+      <button class="tbtn test" id="testbtn">⚡ TEST FEATURE</button>
+      <button class="tbtn" id="resetbtn">↺ RESET CREDITS</button>
+    </div>
+  </div>
+
+  <div class="help">
+    <b>FEED</b> grows the hidden pot but raises pressure · bolt on <b>MODULES</b> to reshape the run ·
+    3 modules unlocks a <b>CORE</b> · <b>CRACK</b> to bank before it bursts. Siphoned credits survive a rupture.
+  </div>
+</div>
+
+<script>
+"use strict";
+(function(){
+  /* ---------- safe DOM helper ---------- */
+  function $(id){ return document.getElementById(id); }
+  function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+  function fmt(n){ return Math.round(n).toLocaleString("en-US"); }
+
+  /* ---------- module catalogue ---------- */
+  // mult fields are multiplicative on the per-tick coefficients.
+  // siphonPct = fraction of CURRENT contents quietly banked each tick.
+  var MODULES = {
+    stabiliser:{ id:"stabiliser", name:"STABILISER", ic:"🛡️",
+      desc:"Lowers rupture rise & roll, but slows cash growth.",
+      growth:0.62, pressure:0.55, ruptureRoll:0.55 },
+    accelerant:{ id:"accelerant", name:"ACCELERANT", ic:"🔥",
+      desc:"Faster cash growth, but bursts get hotter.",
+      growth:1.85, pressure:1.55, ruptureRoll:1.4 },
+    siphon:{ id:"siphon", name:"SIPHON", ic:"💧",
+      desc:"Banks a guaranteed 8% of contents each tick — survives a burst.",
+      siphonPct:0.08 },
+    tinted:{ id:"tinted", name:"TINTED GLASS", ic:"🔍",
+      desc:"Reveals the TRUE contents for 6 ticks.",
+      revealTicks:6 },
+    gamble:{ id:"gamble", name:"GAMBLE COIL", ic:"🎲",
+      desc:"If you SURVIVE the next rupture roll, contents DOUBLE.",
+      gamble:true }
+  };
+  var CORES = {
+    jackpot:{ id:"jackpot", name:"JACKPOT GLASS", ic:"❄️", core:true,
+      desc:"Freezes rupture chance at 0% for 5 ticks.",
+      freezeTicks:5 },
+    overclock:{ id:"overclock", name:"OVERCLOCK CORE", ic:"⚡", core:true,
+      desc:"Triples cash growth — but doubles rupture pressure & roll.",
+      growth:3.0, pressure:2.0, ruptureRoll:2.0 },
+    vault:{ id:"vault", name:"VAULT CORE", ic:"🏦", core:true,
+      desc:"Siphons a fat 22% each tick AND reveals true contents.",
+      siphonPct:0.22, revealForever:true }
+  };
+
+  /* ---------- game state ---------- */
+  var S = null;
+  function freshState(){
+    return {
+      running:false,
+      ended:false,
+      bet:10,
+      credits:1000,
+      contents:0,        // hidden pot
+      safeBank:0,        // siphoned floor (also subtracted from credits at feed? no—staked already)
+      pressure:0,        // 0..1 visible
+      tick:0,
+      modules:[null,null,null],
+      core:null,
+      offer:null,        // current tray offer {type:'module'|'core', items:[...]}
+      offerType:null,
+      revealLeft:0,      // ticks of true-contents visibility
+      revealForever:false,
+      freezeLeft:0,      // jackpot glass
+      gambleArmed:false, // gamble coil pending
+      gambleUsed:false,
+      forcedTest:false,
+      needleJitter:0
+    };
+  }
+
+  /* ---------- derived coefficients ---------- */
+  function coeffs(){
+    var g=1, p=1, r=1, siphon=0;
+    var parts = S.modules.concat([S.core]);
+    for(var i=0;i<parts.length;i++){
+      var m=parts[i]; if(!m) continue;
+      if(m.growth) g*=m.growth;
+      if(m.pressure) p*=m.pressure;
+      if(m.ruptureRoll) r*=m.ruptureRoll;
+      if(m.siphonPct) siphon+=m.siphonPct;
+    }
+    return {growth:g, pressure:p, ruptureRoll:r, siphon:siphon};
+  }
+  function installedCount(){
+    var c=0; for(var i=0;i<3;i++){ if(S.modules[i]) c++; } return c;
+  }
+  function freeSlot(){
+    for(var i=0;i<3;i++){ if(!S.modules[i]) return i; } return -1;
+  }
+  function isReveal(){ return S.revealForever || S.revealLeft>0; }
+
+  /* ---------- tuning ----------
+     Base growth: contents += bet * BASE_GROWTH * growthMult.
+     Base pressure rise per tick, scaled by pressureMult.
+     Rupture roll: chance = pressure * RUPTURE_K * ruptureRoll  (per tick).
+     NOTE: bonus/feature triggers FAST for testing (3 modules quickly),
+     and rupture pressure climbs visibly. */
+  var BASE_GROWTH = 0.9;     // contents per feed relative to bet
+  var GROW_COMPOUND = 0.045; // contents also self-compounds a bit (excitement)
+  var BASE_PRESSURE = 0.085; // pressure added per tick (pre-mult)
+  var RUPTURE_K = 0.85;      // converts pressure into burst probability
+  var OFFER_EVERY = 2;       // tray refreshes every N ticks (fast for testing)
+
+  /* ---------- start / reset run ---------- */
+  function startRun(staked){
+    S.running=true; S.ended=false;
+    S.contents=0; S.pressure=0; S.tick=0; S.safeBank=0;
+    S.modules=[null,null,null]; S.core=null;
+    S.revealLeft=0; S.revealForever=false; S.freezeLeft=0;
+    S.gambleArmed=false; S.gambleUsed=false;
+    S.offer=null; S.offerType=null;
+    hideOverlay();
+    renderSlots();
+    setState("FEEDING");
+  }
+
+  /* ---------- FEED (advance one tick) ---------- */
+  function feed(){
+    if(S.ended) return;
+    var bet = S.bet;
+    if(!S.running){
+      if(S.credits < bet){ msg("bad","NO CREDITS","Not enough credits to feed. Lower the stake or reset."); return; }
+      S.credits -= bet;
+      startRun(bet);
+    } else {
+      if(S.credits < bet){
+        // can't add more fuel; can still ride/crack what's there
+        msg("bad","EMPTY","Out of credits for more fuel — CRACK to bank what you've got.");
+      } else {
+        S.credits -= bet;
+      }
+    }
+    S.tick++;
+    var c = coeffs();
+
+    // 1) contents grow (feed fuel + small compounding) — only if we actually fed,
+    //    but even a 'dry' tick advances pressure/rolls. We grow on every tick
+    //    using current bet as the fuel measure; if broke, growth halves.
+    var fuel = (S.credits>=0 ? bet : 0);
+    var grow = (bet * BASE_GROWTH + S.contents*GROW_COMPOUND) * c.growth;
+    S.contents += grow;
+
+    // 2) siphon a guaranteed slice to safe bank (before any rupture)
+    if(c.siphon>0){
+      var drained = S.contents * c.siphon;
+      S.contents -= drained;
+      S.safeBank += drained;
+    }
+
+    // 3) pressure rises (unless frozen)
+    if(S.freezeLeft>0){
+      S.freezeLeft--;
+    } else {
+      S.pressure += BASE_PRESSURE * c.pressure;
+      S.pressure = clamp(S.pressure, 0, 1.2);
+    }
+
+    // 4) reveal countdown
+    if(S.revealLeft>0) S.revealLeft--;
+
+    // 5) rupture roll
+    var burstChance = S.freezeLeft>0 ? 0 : clamp(S.pressure * RUPTURE_K * c.ruptureRoll, 0, 0.97);
+    var rolled = Math.random();
+    var burst = rolled < burstChance;
+
+    // animate
+    bumpBox();
+
+    if(burst){
+      // gamble coil: surviving doesn't apply on a burst; gamble only pays if you survive a roll.
+      // A burst means you did NOT survive -> gamble lost with the pot.
+      rupture();
+      return;
+    } else {
+      // survived a roll — resolve gamble coil
+      if(S.gambleArmed && !S.gambleUsed){
+        S.gambleArmed=false; S.gambleUsed=true;
+        S.contents *= 2;
+        flashNeedle();
+        msg("win","GAMBLE PAID","Survived the roll — Gamble Coil DOUBLED the hidden pot!");
+      }
+    }
+
+    // 6) module offers
+    maybeOffer();
+
+    enableCrack(true);
+    render();
+    if(!S.offer){
+      // ambient feedback about pressure
+      ambientMsg(burstChance);
+    }
+  }
+
+  function ambientMsg(bc){
+    var pct = Math.round(S.pressure*100);
+    if(pct>=85) msg("bad","CRITICAL","The shell is groaning — rupture is very likely. CRACK now?");
+    else if(pct>=60) msg("","RISING","Pressure climbing fast. Bank soon or bolt on a Stabiliser.");
+    else msg("","FEEDING","Pile growing. Keep feeding or crack to bank.");
+  }
+
+  /* ---------- offers ---------- */
+  function maybeOffer(){
+    if(S.offer) return; // already an open offer awaiting pick
+    // CORE unlock once 3 modules installed and no core yet
+    if(installedCount()>=3 && !S.core){
+      openCoreOffer();
+      return;
+    }
+    if(S.core) return; // after core, no more module offers (build locked)
+    if(freeSlot()<0) return;
+    if(S.tick % OFFER_EVERY === 0){
+      openModuleOffer();
+    }
+  }
+
+  function pickN(pool, n){
+    var p = pool.slice();
+    var out=[];
+    while(out.length<n && p.length){
+      var i = Math.floor(Math.random()*p.length);
+      out.push(p.splice(i,1)[0]);
+    }
+    return out;
+  }
+
+  function openModuleOffer(){
+    // pool of modules not already installed (allow duplicates of siphon/accelerant? keep simple: no dup)
+    var installedIds = {};
+    for(var i=0;i<3;i++){ if(S.modules[i]) installedIds[S.modules[i].id]=true; }
+    var pool=[];
+    for(var k in MODULES){ if(!installedIds[k]) pool.push(MODULES[k]); }
+    if(!pool.length) return;
+    var n = pool.length>=3 ? (Math.random()<0.55?3:2) : pool.length;
+    S.offer = pickN(pool, n);
+    S.offerType="module";
+    setState("MODULE EJECTED");
+    renderTray();
+    msg("","CHOOSE","The tray ejected modules — bolt one on to reshape the run.");
+  }
+
+  function openCoreOffer(){
+    var pool=[CORES.jackpot, CORES.overclock, CORES.vault];
+    S.offer = pool;
+    S.offerType="core";
+    unlockCoreSlot();
+    setState("CORE SLOT OPEN");
+    renderTray();
+    msg("win","CORE READY","3 modules bolted in — the CORE SLOT cracked open. Pick your endgame core.");
+  }
+
+  function installModule(mod){
+    if(S.offerType==="core"){
+      S.core = mod;
+      applyOnInstall(mod);
+      S.offer=null; S.offerType=null;
+      renderSlots(); renderTray();
+      msg("win","CORE BOLTED",mod.name+" online — "+mod.desc);
+      setState("ARMED");
+      render();
+      return;
+    }
+    var slot = freeSlot();
+    if(slot<0){ S.offer=null; S.offerType=null; renderTray(); return; }
+    S.modules[slot]=mod;
+    applyOnInstall(mod);
+    S.offer=null; S.offerType=null;
+    renderSlots(); renderTray();
+    msg("","BOLTED IN",mod.name+" installed — "+mod.desc);
+    // immediately maybe unlock core
+    if(installedCount()>=3 && !S.core){
+      // open after a short beat so the player sees the slot fill
+      setTimeout(function(){ if(S.running && !S.ended && !S.offer && !S.core){ openCoreOffer(); render(); } }, 350);
+    }
+    render();
+  }
+
+  function applyOnInstall(mod){
+    if(mod.revealTicks){ S.revealLeft = Math.max(S.revealLeft, mod.revealTicks); }
+    if(mod.revealForever){ S.revealForever = true; }
+    if(mod.freezeTicks){ S.freezeLeft = Math.max(S.freezeLeft, mod.freezeTicks); }
+    if(mod.gamble){ S.gambleArmed = true; S.gambleUsed=false; }
+    // siphon / growth / pressure handled live via coeffs()
+    flashNeedle();
+  }
+
+  /* ---------- CRACK ---------- */
+  function crack(){
+    if(!S.running || S.ended) return;
+    S.ended=true; S.running=false;
+    var pot = S.contents;
+    var safe = S.safeBank;
+    var total = pot + safe;
+    S.credits += total;
+    setState("CRACKED");
+    bumpBox();
+    showResult(true, pot, safe, total);
+    render();
+  }
+
+  /* ---------- RUPTURE ---------- */
+  function rupture(){
+    S.ended=true; S.running=false;
+    var lost = S.contents;
+    var safe = S.safeBank;
+    S.credits += safe; // only siphoned floor survives
+    S.contents = 0;
+    setState("RUPTURED");
+    var box=$("boxshell");
+    if(box){ box.classList.add("shake"); box.classList.add("burst");
+      setTimeout(function(){ box.classList.remove("shake"); }, 360); }
+    showResult(false, lost, safe, safe);
+    render();
+  }
+
+  /* ---------- result overlay ---------- */
+  function showResult(good, pot, safe, total){
+    var ov=$("overlay"), big=$("ov-big"), head=$("ov-head"), tk=$("ov-ticket"), btn=$("ov-btn");
+    if(!ov) return;
+    ov.classList.remove("good","bad");
+    ov.classList.add("show", good?"good":"bad");
+    if(good){
+      big.textContent = total>=S.bet*40 ? "💰" : "📭";
+      head.textContent = "BOX CRACKED";
+      tk.innerHTML =
+        '<div class="row"><span>Contents banked</span><b>'+fmt(pot)+'</b></div>'+
+        '<div class="row"><span>Siphoned safe bank</span><b>'+fmt(safe)+'</b></div>'+
+        '<div class="row tot"><span>TOTAL PAID</span><b>'+fmt(total)+'</b></div>';
+      btn.textContent="NEW BOX";
+      btn.className="ovbtn";
+      msg("win","PAID OUT","Cracked the box for "+fmt(total)+" credits.");
+    } else {
+      big.textContent="💥";
+      head.textContent="RUPTURE!";
+      tk.innerHTML =
+        '<div class="row"><span>Contents lost</span><b style="color:var(--danger)">'+fmt(pot)+'</b></div>'+
+        '<div class="row"><span>Siphoned (survived)</span><b>'+fmt(safe)+'</b></div>'+
+        '<div class="row tot"><span>SALVAGED</span><b>'+fmt(safe)+'</b></div>';
+      btn.textContent="REBUILD";
+      btn.className="ovbtn again";
+      msg("bad","RUPTURED","The shell blew — lost "+fmt(pot)+". Salvaged "+fmt(safe)+" from the siphon.");
+    }
+    enableCrack(false);
+    updateCredits(true);
+    // if broke, force reset prompt
+    if(S.credits < S.bet && S.credits < 10){
+      setTimeout(checkBroke, 400);
+    }
+  }
+
+  function hideOverlay(){
+    var ov=$("overlay"); if(ov) ov.classList.remove("show","good","bad");
+    var box=$("boxshell"); if(box) box.classList.remove("burst","danger");
+  }
+
+  /* ---------- TEST FEATURE: force core asap ---------- */
+  function testFeature(){
+    // start a run if needed, then jam 3 modules + open core slot immediately
+    if(!S.running || S.ended){
+      if(S.credits < S.bet){ resetCredits(); }
+      S.credits -= S.bet;
+      startRun(S.bet);
+    }
+    // seed a swingy build so the feature is dramatic
+    S.modules[0]=MODULES.accelerant;
+    S.modules[1]=MODULES.gamble;
+    S.modules[2]=MODULES.siphon;
+    S.gambleArmed=true; S.gambleUsed=false;
+    // give it a juicy starting pot so the core decision matters
+    if(S.contents < S.bet*8){ S.contents = S.bet*8; }
+    S.offer=null; S.offerType=null;
+    renderSlots();
+    openCoreOffer();
+    msg("win","TEST · CORE","Forced the feature: 3 modules bolted, CORE SLOT open. Pick a core!");
+    render();
+  }
+
+  /* ---------- reset ---------- */
+  function resetCredits(){
+    var keepBet = S ? S.bet : 10;
+    S = freshState();
+    S.bet = keepBet;
+    hideOverlay();
+    renderSlots(); renderTray();
+    setState("IDLE");
+    msg("","RESET","Credits restored to 1000. Feed the box to begin.");
+    render();
+  }
+
+  function checkBroke(){
+    if(S.credits < 10){
+      var ov=$("overlay"), big=$("ov-big"), head=$("ov-head"), tk=$("ov-ticket"), btn=$("ov-btn");
+      if(!ov) return;
+      ov.classList.remove("good"); ov.classList.add("show","bad");
+      big.textContent="🪙"; head.textContent="OUT OF CREDITS";
+      tk.innerHTML='<div class="row"><span>Balance</span><b>'+fmt(S.credits)+'</b></div>'+
+        '<div class="row tot"><span>Reset to play on</span><b>1000</b></div>';
+      btn.textContent="RESET"; btn.className="ovbtn again";
+    }
+  }
+
+  /* ---------- bet ---------- */
+  var BETS=[5,10,25,50,100,250];
+  function changeBet(dir){
+    if(S.running && !S.ended){ msg("","LOCKED","Bet is locked mid-run. Crack or rupture first."); return; }
+    var i = BETS.indexOf(S.bet);
+    if(i<0) i=1;
+    i = clamp(i+dir,0,BETS.length-1);
+    S.bet = BETS[i];
+    var bv=$("betval"); if(bv) bv.textContent=S.bet;
+  }
+
+  /* ---------- rendering ---------- */
+  function setState(t){ var e=$("boxstate"); if(e) e.textContent=t; }
+  function msg(kind, pill, text){
+    var l=$("log"), lp=$("logpill"), lm=$("logmsg");
+    if(!l) return;
+    l.classList.remove("win","bad");
+    if(kind==="win") l.classList.add("win");
+    if(kind==="bad") l.classList.add("bad");
+    if(lp) lp.textContent=pill;
+    if(lm) lm.textContent=text;
+  }
+  function updateCredits(flash){
+    var c=$("credits"); if(!c) return;
+    c.textContent=fmt(S.credits);
+    if(flash){ c.classList.remove("flash-gold"); void c.offsetWidth; c.classList.add("flash-gold"); }
+  }
+
+  function render(){
+    try{
+      updateCredits(false);
+      // pressure
+      var pct = Math.round(clamp(S.pressure,0,1)*100);
+      var pf=$("pfill"), pt=$("pressuretxt"), pb=$("pbar");
+      if(pf) pf.style.width = clamp(pct,0,100)+"%";
+      if(pt) pt.textContent = (S.freezeLeft>0? "FROZEN" : pct+"%");
+      if(pb){ pb.classList.toggle("frozen", S.freezeLeft>0); }
+      // danger glow
+      var box=$("boxshell");
+      if(box){ box.classList.toggle("danger", S.running && !S.ended && pct>=70 && S.freezeLeft<=0); }
+
+      // needle — if revealed show true; else a noisy proxy tied to pressure+contents
+      var ndval=$("ndval"), needle=$("needle");
+      var reveal = isReveal();
+      if(ndval){
+        ndval.classList.toggle("hidden-mode", !reveal);
+        if(reveal){ ndval.textContent = fmt(S.contents)+" cr"; }
+        else { ndval.textContent = S.running ? "≈ ???" : "???"; }
+      }
+      if(needle){
+        // angle from -78deg (low) to +78deg (high). Use a log-ish proxy of contents.
+        var proxy;
+        if(reveal){
+          proxy = Math.min(1, Math.log10(1+S.contents)/Math.log10(1+ S.bet*200));
+        } else {
+          // shaky: base on contents but add jitter so it only HINTS
+          var base = Math.min(1, Math.log10(1+S.contents)/Math.log10(1+S.bet*200));
+          var jitter = (Math.random()-0.5)*0.18;
+          proxy = clamp(base + jitter, 0, 1);
+        }
+        var ang = -78 + proxy*156;
+        needle.style.transform = "rotate("+ang.toFixed(1)+"deg)";
+      }
+
+      // crack button
+      enableCrack(S.running && !S.ended);
+      // feed button label
+      var fb=$("feedbtn");
+      if(fb){ fb.textContent = (!S.running||S.ended)? "⚙ FEED (START)" : "⚙ FEED +"; fb.disabled=false; }
+    }catch(e){ /* never crash to blank */ }
+  }
+
+  function enableCrack(on){
+    var cb=$("crackbtn"); if(cb) cb.disabled=!on;
+  }
+
+  function renderSlots(){
+    var wrap=$("slots"); if(!wrap) return;
+    var nodes = wrap.querySelectorAll(".slot");
+    for(var i=0;i<3;i++){
+      var el = nodes[i]; if(!el) continue;
+      var m = S.modules[i];
+      if(m){
+        el.className="slot filled";
+        el.innerHTML='<div class="ic">'+m.ic+'</div><div class="nm">'+m.name+'</div>';
+      } else {
+        el.className="slot";
+        el.innerHTML='<div class="empty">SLOT '+(i+1)+'</div>';
+      }
+    }
+    var coreEl = nodes[3];
+    if(coreEl){
+      if(S.core){
+        coreEl.className="slot core filled";
+        coreEl.innerHTML='<div class="ic">'+S.core.ic+'</div><div class="nm">'+S.core.name+'</div>';
+      } else if(installedCount()>=3){
+        coreEl.className="slot core coreheader";
+        coreEl.innerHTML='<div class="empty">CORE OPEN</div>';
+      } else {
+        coreEl.className="slot core coreheader";
+        coreEl.innerHTML='<div class="empty">'+ installedCount() +'/3</div>';
+      }
+    }
+  }
+
+  function unlockCoreSlot(){
+    var wrap=$("slots"); if(!wrap) return;
+    var nodes = wrap.querySelectorAll(".slot");
+    var coreEl=nodes[3];
+    if(coreEl && !S.core){ coreEl.className="slot core coreheader"; coreEl.innerHTML='<div class="empty">CORE OPEN</div>'; }
+  }
+
+  function renderTray(){
+    var chips=$("chips"), sub=$("traysub"), tm=$("traymsg");
+    if(!chips) return;
+    chips.innerHTML="";
+    if(S.offer && S.offer.length){
+      if(sub) sub.textContent = S.offerType==="core" ? "PICK 1 CORE" : "PICK 1 MODULE";
+      if(tm) tm.textContent = S.offerType==="core"
+        ? "This is your final, build-defining commitment."
+        : "Bolting a module instantly shifts the live gauges.";
+      for(var i=0;i<S.offer.length;i++){
+        (function(mod){
+          var c=document.createElement("button");
+          c.className="chip"+(S.offerType==="core"?" corechip":"");
+          c.innerHTML=
+            '<div class="ch-top"><span class="ch-ic">'+mod.ic+'</span><span class="ch-nm">'+mod.name+'</span></div>'+
+            '<div class="ch-desc">'+mod.desc+'</div>';
+          c.addEventListener("click", function(){ installModule(mod); });
+          chips.appendChild(c);
+        })(S.offer[i]);
+      }
+    } else {
+      if(sub) sub.textContent="—";
+      if(tm){
+        if(!S.running||S.ended) tm.textContent="Press FEED to start a run. Modules eject every few ticks.";
+        else if(S.core) tm.textContent="Build locked with a CORE. Ride the curve and CRACK when ready.";
+        else tm.textContent="Keep feeding — the tray refreshes with new modules soon.";
+      }
+    }
+  }
+
+  /* ---------- animation bumps ---------- */
+  function bumpBox(){
+    var box=$("boxshell"); if(!box) return;
+    box.classList.remove("shake"); void box.offsetWidth; box.classList.add("shake");
+    setTimeout(function(){ box.classList.remove("shake"); }, 360);
+  }
+  function flashNeedle(){
+    var nd=$("ndval"); if(!nd) return;
+    nd.classList.remove("flash-gold"); void nd.offsetWidth; nd.classList.add("flash-gold");
+  }
+
+  /* ---------- wire up ---------- */
+  function bind(id, ev, fn){ var e=$(id); if(e) e.addEventListener(ev, fn); }
+  function init(){
+    S = freshState();
+    bind("feedbtn","click", feed);
+    bind("crackbtn","click", crack);
+    bind("betup","click", function(){ changeBet(1); });
+    bind("betdown","click", function(){ changeBet(-1); });
+    bind("testbtn","click", testFeature);
+    bind("resetbtn","click", resetCredits);
+    bind("ov-btn","click", function(){
+      if(S.credits < 10){ resetCredits(); }
+      else { hideOverlay(); setState("IDLE"); renderTray(); render();
+             msg("","READY","Feed the box to start a fresh run."); }
+    });
+    // keyboard: space=feed, c=crack
+    document.addEventListener("keydown", function(e){
+      if(e.repeat) return;
+      if(e.code==="Space"){ e.preventDefault(); feed(); }
+      else if(e.key==="c"||e.key==="C"){ crack(); }
+    });
+    renderSlots(); renderTray(); render();
+    msg("","READY","Feed the box to grow the hidden pile. Crack it before it ruptures.");
+  }
+
+  if(document.readyState==="loading"){ document.addEventListener("DOMContentLoaded", init); }
+  else { init(); }
+})();
+</script>
+</body>
+</html>

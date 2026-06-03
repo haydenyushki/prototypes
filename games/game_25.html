@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>THE LOADOUT</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  .topbar{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#1e1e2e;border-bottom:1px solid #2c2c40}
+  .title{color:#ff3e6e;font-weight:700;letter-spacing:2px;font-size:17px}
+  .credits{color:#ffcf4d;font-weight:700}
+  .stage{flex:1;display:flex;flex-direction:column;gap:8px;padding:12px;min-height:0}
+  .scrapline{display:flex;gap:18px;align-items:center;font-size:13px}
+  .scrap{color:#3ef0c0;font-weight:700}
+  .oc{color:#ffcf4d}
+  .reelarea{flex:1;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;min-height:0}
+  .reelcol{display:flex;flex-direction:column;gap:4px;min-height:0}
+  .grid{display:grid;grid-template-rows:repeat(4,1fr);gap:4px;flex:1;min-height:0}
+  .cell{display:flex;align-items:center;justify-content:center;font-size:26px;background:#1e1e2e;border-radius:6px;border:1px solid #2c2c40;cursor:default;transition:transform .1s,box-shadow .1s}
+  .cell.weldable{cursor:pointer;box-shadow:0 0 8px #3ef0c0;border-color:#3ef0c0}
+  .cell.win{box-shadow:0 0 10px #ffcf4d}
+  .reelhdr{text-align:center;font-size:9px;color:#9a9ab0;letter-spacing:1px}
+  .reelhdr.ocd{color:#ffcf4d;font-weight:700;text-shadow:0 0 6px #ffcf4d}
+  .strip{display:flex;flex-wrap:wrap;gap:2px;justify-content:center;background:#14141f;border-radius:6px;padding:3px;min-height:42px;align-content:flex-start}
+  .chip{font-size:13px;width:18px;height:18px;display:flex;align-items:center;justify-content:center;border-radius:3px;background:#0d0d16}
+  .chip.junk{opacity:.4}
+  .chip.prem{background:#2a230d;box-shadow:0 0 4px #ffcf4d55}
+  .chip.swap{animation:sw .5s}
+  @keyframes sw{0%{transform:scale(0)}60%{transform:scale(1.4)}100%{transform:scale(1)}}
+  .barwrap{height:5px;background:#0d0d16;border-radius:3px;overflow:hidden}
+  .barfill{height:100%;background:linear-gradient(90deg,#3ef0c0,#ffcf4d);width:0%;transition:width .3s}
+  .controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  button{font-family:inherit;font-weight:700;border:none;border-radius:7px;padding:9px 14px;cursor:pointer;letter-spacing:1px;font-size:13px}
+  .b-spin{background:#ff3e6e;color:#fff;font-size:15px}
+  .b-weld{background:#3ef0c0;color:#0d0d16}
+  .b-test{background:#ffcf4d;color:#0d0d16}
+  .b-reset{background:#2c2c40;color:#e8e8f0}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .betctl{display:flex;align-items:center;gap:6px}
+  .betctl button{padding:3px 10px}
+  .modeb{padding:5px 10px;font-size:11px;background:#2c2c40;color:#e8e8f0}
+  .modeb.on{background:#ff3e6e;color:#fff}
+  .msg{padding:8px 16px;background:#1a1a28;border-top:1px solid #2c2c40;font-size:13px;color:#9a9ab0;min-height:20px}
+  .big{color:#ffcf4d;font-weight:700}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="title">THE LOADOUT</div>
+  <div class="credits">CREDITS <span id="credits">1000</span></div>
+</div>
+<div class="stage">
+  <div class="scrapline">
+    <span>SCRAP <span class="scrap" id="scrap">0</span></span>
+    <span class="oc">OVERCLOCKED <span id="ocCount">0</span>/5</span>
+    <span id="arsenalLbl"></span>
+  </div>
+  <div class="reelarea" id="reelarea"></div>
+  <div class="controls">
+    <button class="b-spin" id="spinBtn">SPIN</button>
+    <div class="betctl">BET <button id="betDown">−</button><span id="bet">10</span><button id="betUp">+</button></div>
+    <button class="modeb on" id="modeBtn">TUNE-UP</button>
+    <button class="b-weld" id="weldBtn" disabled>WELD</button>
+    <button class="b-test" id="testBtn">⚡ TEST FEATURE</button>
+    <button class="b-reset" id="resetBtn">Reset</button>
+  </div>
+</div>
+<div class="msg" id="msg">SPIN for line wins. Win = earn SCRAP. After a win, press WELD then tap a good symbol to bolt it into that reel for good.</div>
+<script>
+(function(){
+  // symbol tiers: junk (low), premium (high), wild
+  var JUNK=['🔩','⚙️','🔧','🪛'];
+  var PREM=['🔫','💣','💥','🎯'];
+  var WILD='⭐';
+  var PAY={'🔩':1,'⚙️':1,'🔧':2,'🪛':2,'🔫':5,'💣':6,'💥':8,'🎯':10,'⭐':12};
+  var STRIP_LEN=8, OC_THRESH=5; // premiums(+wild) needed in a strip to overclock
+  var credits=1000, bet=10, scrap=0;
+  var hotrod=false;
+  var arsenal=false;
+  var grid=[]; // [reel][row] 5x4
+  var strips=[]; // [reel] = array of symbols
+  var overclocked=[false,false,false,false,false];
+  var lastWin=false, weldMode=false;
+  var $=function(id){return document.getElementById(id);};
+  function fmt(n){return Math.floor(n).toLocaleString();}
+  function setCredits(v){credits=Math.max(0,Math.round(v));$('credits').textContent=fmt(credits);}
+  function msg(t,cls){var m=$('msg');m.innerHTML=t;m.className='msg'+(cls?' '+cls:'');}
+  function rnd(a){return a[Math.floor(Math.random()*a.length)];}
+  var cellEls=[]; // [reel][row]
+
+  function initStrips(){
+    strips=[]; overclocked=[false,false,false,false,false];
+    for(var r=0;r<5;r++){
+      var s=[];
+      for(var i=0;i<STRIP_LEN;i++){
+        s.push(i<7?rnd(JUNK):rnd(PREM)); // start junk-heavy (1 premium)
+      }
+      strips.push(s);
+    }
+  }
+
+  function build(){
+    var area=$('reelarea'); area.innerHTML=''; cellEls=[];
+    for(var r=0;r<5;r++){
+      var col=document.createElement('div'); col.className='reelcol';
+      var hdr=document.createElement('div'); hdr.className='reelhdr'; hdr.id='hdr'+r; hdr.textContent='REEL '+(r+1);
+      col.appendChild(hdr);
+      var g=document.createElement('div'); g.className='grid';
+      var rowEls=[];
+      for(var row=0;row<4;row++){
+        var c=document.createElement('div'); c.className='cell';
+        (function(rr,rw){c.onclick=function(){onCellClick(rr,rw);};})(r,row);
+        g.appendChild(c); rowEls.push(c);
+      }
+      cellEls.push(rowEls);
+      col.appendChild(g);
+      var bw=document.createElement('div'); bw.className='barwrap';
+      var bf=document.createElement('div'); bf.className='barfill'; bf.id='bar'+r; bw.appendChild(bf);
+      col.appendChild(bw);
+      var strip=document.createElement('div'); strip.className='strip'; strip.id='strip'+r;
+      col.appendChild(strip);
+      area.appendChild(col);
+    }
+  }
+
+  function premCount(r){
+    var c=0; for(var i=0;i<strips[r].length;i++){var s=strips[r][i];if(PREM.indexOf(s)>=0||s===WILD)c++;}
+    return c;
+  }
+  function renderStrip(r,swapIdx){
+    var el=$('strip'+r); el.innerHTML='';
+    for(var i=0;i<strips[r].length;i++){
+      var s=strips[r][i];
+      var isPrem=PREM.indexOf(s)>=0||s===WILD;
+      var d=document.createElement('div');
+      d.className='chip '+(isPrem?'prem':'junk')+(i===swapIdx?' swap':'');
+      d.textContent=s; el.appendChild(d);
+    }
+    var pc=premCount(r);
+    $('bar'+r).style.width=Math.min(100,(pc/OC_THRESH)*100)+'%';
+    var hdr=$('hdr'+r);
+    if(overclocked[r]){hdr.textContent='⚡OVERCLOCK⚡';hdr.className='reelhdr ocd';}
+    else{hdr.textContent='REEL '+(r+1)+' ('+pc+'/'+OC_THRESH+')';hdr.className='reelhdr';}
+  }
+  function renderAllStrips(){for(var r=0;r<5;r++)renderStrip(r,-1);}
+
+  function drawReel(r){
+    // overclocked reel = stacked wild
+    if(overclocked[r])return [WILD,WILD,WILD,WILD];
+    var out=[];
+    for(var row=0;row<4;row++){
+      if(arsenal){
+        // no junk: draw only premiums/wild from a 'cleaned' strip
+        var prem=strips[r].filter(function(s){return PREM.indexOf(s)>=0||s===WILD;});
+        if(prem.length===0)prem=PREM.slice();
+        out.push(rnd(prem));
+      } else {
+        out.push(rnd(strips[r]));
+      }
+    }
+    return out;
+  }
+
+  function renderGrid(){
+    for(var r=0;r<5;r++)for(var row=0;row<4;row++){
+      cellEls[r][row].textContent=grid[r][row];
+      cellEls[r][row].className='cell';
+    }
+  }
+
+  function isMatch(a,b){return a===b||a===WILD||b===WILD;}
+
+  function evalLines(){
+    // 4 horizontal lines across 5 reels; pay 3+ from left
+    var total=0, winCells=[];
+    for(var row=0;row<4;row++){
+      var line=[grid[0][row],grid[1][row],grid[2][row],grid[3][row],grid[4][row]];
+      var base=line[0]===WILD?(function(){for(var i=0;i<5;i++)if(line[i]!==WILD)return line[i];return WILD;})():line[0];
+      var run=1;
+      for(var c=1;c<5;c++){if(isMatch(line[c],base))run++;else break;}
+      if(run>=3){
+        var sym=base===WILD?WILD:base;
+        var w=(PAY[sym]||1)*run*(bet/10);
+        total+=w;
+        for(var k=0;k<run;k++)winCells.push([k,row]);
+      }
+    }
+    for(var i=0;i<winCells.length;i++)cellEls[winCells[i][0]][winCells[i][1]].classList.add('win');
+    return Math.round(total);
+  }
+
+  function spin(){
+    if(weldMode){msg('Finish or cancel WELD first (tap a glowing symbol, or press WELD again).');return;}
+    if(!arsenal){
+      if(credits<bet){msg('Not enough credits. Press Reset.');return;}
+      setCredits(credits-bet);
+    }
+    grid=[]; for(var r=0;r<5;r++)grid.push(drawReel(r));
+    renderGrid();
+    var win=evalLines();
+    if(win>0){
+      setCredits(credits+win);
+      lastWin=true;
+      var earned=Math.max(1,Math.round(win/ (hotrod?3:5)));
+      scrap+=earned; $('scrap').textContent=scrap;
+      $('weldBtn').disabled=false;
+      msg('Win '+fmt(win)+'! +'+earned+' SCRAP. Press WELD to bolt a symbol into a reel.','big');
+    } else {
+      lastWin=false; $('weldBtn').disabled=true;
+      msg('No win.'+(arsenal?'':' Spin again.'));
+    }
+    if(credits<=0 && win===0 && !arsenal)msg('Out of credits — press Reset.');
+  }
+
+  function weldCost(){return hotrod?3:1;}
+
+  $('weldBtn').onclick=function(){
+    if(!lastWin){return;}
+    if(scrap<weldCost()){msg('Need '+weldCost()+' SCRAP to weld.');return;}
+    weldMode=!weldMode;
+    if(weldMode){
+      // highlight non-junk, non-wild-overclock symbols on grid that aren't already overclocked reel
+      var any=false;
+      for(var r=0;r<5;r++){
+        if(overclocked[r])continue;
+        for(var row=0;row<4;row++){
+          var s=grid[r][row];
+          if(PREM.indexOf(s)>=0||s===WILD){cellEls[r][row].classList.add('weldable');any=true;}
+        }
+      }
+      if(!any){weldMode=false;msg('No premium symbols on the board to weld this spin.');return;}
+      msg('WELD: tap a glowing premium symbol to bolt it permanently into its reel (kicks out a junk).','big');
+    } else {
+      clearWeldHL(); msg('Weld cancelled.');
+    }
+  };
+
+  function clearWeldHL(){for(var r=0;r<5;r++)for(var row=0;row<4;row++)cellEls[r][row].classList.remove('weldable');}
+
+  function onCellClick(r,row){
+    if(!weldMode)return;
+    if(overclocked[r])return;
+    var s=grid[r][row];
+    if(!(PREM.indexOf(s)>=0||s===WILD))return;
+    // spend scrap, swap a junk in strip[r] for s
+    scrap-=weldCost(); $('scrap').textContent=scrap;
+    var junkIdx=-1;
+    for(var i=0;i<strips[r].length;i++){if(JUNK.indexOf(strips[r][i])>=0){junkIdx=i;break;}}
+    if(junkIdx<0)junkIdx=0;
+    strips[r][junkIdx]=s;
+    renderStrip(r,junkIdx);
+    weldMode=false; clearWeldHL();
+    msg('Welded '+s+' into reel '+(r+1)+'! That reel now hits harder.','big');
+    // check overclock
+    if(!overclocked[r] && premCount(r)>=OC_THRESH){
+      overclocked[r]=true;
+      renderStrip(r,-1);
+      msg('⚡ REEL '+(r+1)+' OVERCLOCKED into a stacked-wild reel! ⚡','big');
+      checkArsenal();
+    }
+    var oc=overclocked.filter(Boolean).length;
+    $('ocCount').textContent=oc;
+    if(scrap<weldCost())$('weldBtn').disabled=true;
+  }
+
+  function checkArsenal(){
+    var oc=overclocked.filter(Boolean).length;
+    $('ocCount').textContent=oc;
+    if(oc>=3 && !arsenal){ startArsenal(); }
+    if(oc===5){ $('arsenalLbl').innerHTML='<span class="big">★ Full machine! Land all wilds for GUNSMITH JACKPOT ★</span>'; }
+  }
+
+  function startArsenal(){
+    arsenal=true;
+    var spins=8;
+    $('arsenalLbl').innerHTML='<span class="big">★ ARSENAL FREE SPINS ★</span>';
+    msg('★ 3 reels overclocked — ARSENAL! Junk-free spins begin. ★','big');
+    $('spinBtn').disabled=true; $('weldBtn').disabled=true;
+    var total=0, i=0;
+    var iv=setInterval(function(){
+      if(i>=spins){
+        clearInterval(iv); arsenal=false;
+        $('spinBtn').disabled=false;
+        $('arsenalLbl').innerHTML='';
+        msg('ARSENAL ended — paid '+fmt(total)+' credits total!','big');
+        return;
+      }
+      grid=[]; for(var r=0;r<5;r++)grid.push(drawReel(r));
+      renderGrid();
+      var win=evalLines();
+      // jackpot check: full screen wilds
+      var allWild=true;
+      for(var rr=0;rr<5;rr++)for(var row=0;row<4;row++)if(grid[rr][row]!==WILD)allWild=false;
+      if(allWild && overclocked.filter(Boolean).length===5){
+        win+=Math.round(bet*500);
+        msg('★★ GUNSMITH JACKPOT — full premium screen! ★★','big');
+      }
+      if(win>0){setCredits(credits+win);total+=win;}
+      $('arsenalLbl').innerHTML='<span class="big">★ ARSENAL '+(i+1)+'/'+spins+' · +'+fmt(win)+' · total '+fmt(total)+' ★</span>';
+      i++;
+    },700);
+  }
+
+  $('spinBtn').onclick=spin;
+  $('betUp').onclick=function(){bet=Math.min(50,bet+10);$('bet').textContent=bet;};
+  $('betDown').onclick=function(){bet=Math.max(10,bet-10);$('bet').textContent=bet;};
+  $('modeBtn').onclick=function(){
+    hotrod=!hotrod;
+    $('modeBtn').textContent=hotrod?'HOT-ROD':'TUNE-UP';
+    $('modeBtn').className='modeb'+(hotrod?'':' on');
+    msg(hotrod?'HOT-ROD: welds cost 3 scrap but build faster.':'TUNE-UP: cheap 1-scrap welds, steady build.');
+  };
+  $('testBtn').onclick=function(){
+    // fast-forward: overclock 3 reels then trigger arsenal
+    for(var r=0;r<3;r++){
+      for(var i=0;i<strips[r].length;i++)strips[r][i]=rnd(PREM);
+      overclocked[r]=true; renderStrip(r,-1);
+    }
+    $('ocCount').textContent='3';
+    msg('TEST: 3 reels force-overclocked → ARSENAL!','big');
+    if(!arsenal)startArsenal();
+  };
+  $('resetBtn').onclick=function(){
+    arsenal=false; weldMode=false; scrap=0; bet=10; hotrod=false;
+    setCredits(1000); $('scrap').textContent=0; $('bet').textContent=10;
+    $('modeBtn').textContent='TUNE-UP'; $('modeBtn').className='modeb on';
+    $('ocCount').textContent='0'; $('arsenalLbl').innerHTML='';
+    $('spinBtn').disabled=false; $('weldBtn').disabled=true;
+    initStrips(); renderAllStrips();
+    grid=[]; for(var r=0;r<5;r++)grid.push(['—','—','—','—']); renderGrid();
+    msg('Reset. Fresh junk-heavy machine, 1000 credits.');
+  };
+
+  build(); initStrips(); renderAllStrips();
+  grid=[]; for(var r=0;r<5;r++)grid.push(['—','—','—','—']); renderGrid();
+  setCredits(1000);
+})();
+</script>
+</body>
+</html>

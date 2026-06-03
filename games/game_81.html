@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claimjumper</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+#top h1{margin:0;font-size:18px;color:#ff3e6e;letter-spacing:1px}
+#cred{font-size:16px;color:#ffcf4d}
+#wrap{flex:1;display:flex;min-height:0}
+#side{width:220px;background:#1a1a28;padding:8px;display:flex;flex-direction:column;gap:6px;overflow:auto}
+#main{flex:1;display:flex;flex-direction:column;padding:10px;min-width:0}
+#grid{flex:1;display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(4,1fr);gap:6px;min-height:0}
+.cell{background:#1e1e2e;border:2px solid #2a2a3e;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:clamp(14px,3vw,26px);position:relative;transition:border-color .15s,background .15s;overflow:hidden}
+.cell .val{font-size:13px;font-weight:bold}
+.cell.locked{cursor:pointer}
+.cell .flag{position:absolute;top:2px;right:3px;font-size:12px}
+.seatcard{background:#1e1e2e;border:2px solid #2a2a3e;border-radius:6px;padding:6px}
+.seatcard.active{box-shadow:0 0 0 2px #fff inset}
+.seatcard .nm{font-weight:bold;font-size:13px}
+.seatcard .row{display:flex;justify-content:space-between;font-size:12px;margin-top:2px}
+button{background:#2a2a3e;color:#e8e8f0;border:1px solid #444;border-radius:5px;padding:7px;cursor:pointer;font-family:inherit;font-size:12px}
+button:hover{border-color:#ff3e6e}
+button:disabled{opacity:.4;cursor:default}
+.jbtn{background:#ff3e6e;color:#14141f;border:none;font-weight:bold}
+.cbtn{background:#3ef0c0;color:#14141f;border:none;font-weight:bold}
+#msg{padding:6px 10px;background:#1a1a28;border-radius:5px;margin-top:8px;font-size:13px;min-height:20px}
+#ctrls{display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap}
+.test{background:#ffcf4d;color:#14141f;font-weight:bold;border:none}
+#timer{font-size:14px;color:#3ef0c0}
+.jumpmode .cell.locked.rival{outline:3px dashed #ffcf4d}
+</style>
+</head>
+<body>
+<div id="top"><h1>CLAIMJUMPER</h1><div id="cred">CREDITS: <span id="credv">1000</span></div></div>
+<div id="wrap">
+  <div id="side"></div>
+  <div id="main">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div id="timer">Press DEAL to survey the rock</div>
+      <div id="pointer" style="font-size:13px;color:#888"></div>
+    </div>
+    <div id="grid"></div>
+    <div id="ctrls">
+      <button id="deal" class="jbtn">DEAL (ante 40)</button>
+      <button id="test" class="test">⚡ TEST FEATURE</button>
+      <button id="reset">Reset</button>
+    </div>
+    <div id="msg">You are the YELLOW prospector. Rivals are bots. Lock ore, JUMP their claims, cash out before the buzzer.</div>
+  </div>
+</div>
+<script>
+(function(){
+var COLORS=[{n:"YOU",c:"#ffcf4d",bot:false},{n:"RED",c:"#ff3e6e",bot:true},{n:"CYAN",c:"#3ef0c0",bot:true},{n:"VIOLET",c:"#9d6bff",bot:true}];
+var NP=4;
+var credits=1000;
+var cells=[]; // {locked,owner,val,contested}
+var seats=[]; // {tokens,banked,cashed}
+var running=false, tick=0, pointerSeat=0, jumpMode=false, ROUNDPOOL=0, timerId=null;
+var ANTE=40;
+var credvEl=document.getElementById('credv');
+var gridEl=document.getElementById('grid');
+var sideEl=document.getElementById('side');
+var msgEl=document.getElementById('msg');
+var timerEl=document.getElementById('timer');
+var pointerEl=document.getElementById('pointer');
+
+function setMsg(t){msgEl.textContent=t;}
+function setCred(){credvEl.textContent=credits;}
+
+function buildGrid(){
+  gridEl.innerHTML='';
+  cells=[];
+  for(var i=0;i<24;i++){
+    var d=document.createElement('div');d.className='cell';d.dataset.i=i;
+    d.addEventListener('click',cellClick);
+    gridEl.appendChild(d);
+    cells.push({locked:false,owner:-1,val:0,contested:false,el:d});
+  }
+}
+function buildSeats(){
+  sideEl.innerHTML='';
+  seats=[];
+  for(var p=0;p<NP;p++){
+    var s={tokens:0,banked:0,cashed:false};
+    var card=document.createElement('div');card.className='seatcard';
+    card.innerHTML='<div class="nm" style="color:'+COLORS[p].c+'">'+COLORS[p].n+'</div>'+
+      '<div class="row"><span>Banked</span><span class="bk">0</span></div>'+
+      '<div class="row"><span>Stake</span><span class="tk">0</span></div>';
+    if(!COLORS[p].bot){
+      var btns=document.createElement('div');btns.style.display='flex';btns.style.gap='4px';btns.style.marginTop='4px';
+      var jb=document.createElement('button');jb.className='jbtn';jb.textContent='JUMP';jb.style.flex='1';
+      jb.onclick=function(){toggleJump();};
+      var cb=document.createElement('button');cb.className='cbtn';cb.textContent='CASH-OUT';cb.style.flex='1';
+      cb.onclick=function(){cashOut(0);};
+      btns.appendChild(jb);btns.appendChild(cb);
+      card.appendChild(btns);
+    }
+    s.card=card;sideEl.appendChild(card);
+    seats.push(s);
+  }
+}
+function refreshSeats(){
+  for(var p=0;p<NP;p++){
+    seats[p].card.querySelector('.bk').textContent=seats[p].banked;
+    seats[p].card.querySelector('.tk').textContent=seats[p].cashed?'OUT':seats[p].tokens;
+    seats[p].card.classList.toggle('active',pointerSeat===p&&running);
+  }
+}
+function drawCell(c){
+  var el=c.el;
+  el.classList.toggle('locked',c.locked);
+  el.classList.toggle('rival',c.locked&&c.owner!==0&&!seats[c.owner].cashed);
+  if(!c.locked){
+    el.style.background='#1e1e2e';el.style.borderColor='#2a2a3e';
+    el.innerHTML='<span style="opacity:.5;font-size:20px">'+spinSym()+'</span>';
+  }else if(c.owner===-2){ // cashed/neutral
+    el.style.background='#26262e';el.style.borderColor='#3a3a3a';
+    el.innerHTML='<span style="color:#666">⛏</span>';
+  }else{
+    el.style.background='#1e1e2e';el.style.borderColor=COLORS[c.owner].c;
+    el.innerHTML='<span style="font-size:18px">⛏</span><span class="val" style="color:'+COLORS[c.owner].c+'">'+c.val+'</span>'+
+      (c.contested?'<span class="flag">🚩</span>':'');
+  }
+}
+var SYMS=['◆','●','▲','✦','◇','○'];
+function spinSym(){return SYMS[(Math.random()*SYMS.length)|0];}
+
+function startRound(forceFast){
+  if(running)return;
+  if(credits<ANTE){setMsg("Not enough credits to ante. Reset.");return;}
+  credits-=ANTE;setCred();
+  ROUNDPOOL=ANTE;
+  buildGrid();
+  for(var p=0;p<NP;p++){seats[p].tokens=0;seats[p].cashed=false;}
+  running=true;tick=0;jumpMode=false;gridEl.classList.remove('jumpmode');
+  refreshSeats();
+  setMsg("Surveying! Squares lock when they hit ORE. Yellow=you.");
+  document.getElementById('deal').disabled=true;
+  loopTick();
+}
+function loopTick(){
+  if(!running)return;
+  tick++;
+  pointerSeat=(Math.random()*NP)|0;
+  pointerEl.textContent='Pointer → '+COLORS[pointerSeat].n;
+  timerEl.textContent='Assay tick '+tick+' / 12';
+  // respin unlocked, chance to lock ore
+  var lockedCount=0;
+  for(var i=0;i<cells.length;i++){
+    var c=cells[i];
+    if(c.locked){lockedCount++;continue;}
+    if(Math.random()<0.16){
+      // ore! tag to a non-cashed seat; player whose light is on
+      var ownerSeat=pointerSeat;
+      var tries=0;
+      while(seats[ownerSeat].cashed && tries<NP){ownerSeat=(ownerSeat+1)%NP;tries++;}
+      if(seats[ownerSeat].cashed){c.el && drawCell(c);continue;}
+      c.locked=true;c.owner=ownerSeat;c.val=20+((Math.random()*60)|0);c.contested=false;
+      seats[ownerSeat].tokens++;
+      seats[ownerSeat].banked=ownedTotal(ownerSeat);
+    }
+    drawCell(c);
+  }
+  // redraw locked vals
+  for(var k=0;k<cells.length;k++)if(cells[k].locked)drawCell(cells[k]);
+  // bot actions: maybe jump
+  botActions();
+  refreshSeats();
+  if(allLocked()||tick>=12){endRound();return;}
+  timerId=setTimeout(loopTick,900);
+}
+function ownedTotal(p){
+  var t=0;for(var i=0;i<cells.length;i++)if(cells[i].locked&&cells[i].owner===p)t+=cells[i].val;return t;
+}
+function allLocked(){
+  for(var i=0;i<cells.length;i++)if(!cells[i].locked)return false;return true;
+}
+function botActions(){
+  for(var p=1;p<NP;p++){
+    if(seats[p].cashed)continue;
+    if(seats[p].tokens<1)continue;
+    // chance to jump a rival's fat cell
+    var aggr=tick>=8?0.7:0.3;
+    if(Math.random()<aggr){
+      var best=-1,bv=0;
+      for(var i=0;i<cells.length;i++){
+        var c=cells[i];
+        if(c.locked&&c.owner>=0&&c.owner!==p&&!seats[c.owner].cashed&&c.val>bv){bv=c.val;best=i;}
+      }
+      if(best>=0){doJump(p,best);}
+    }
+    // bots sometimes cash out late if leading
+    if(tick>=10&&Math.random()<0.4&&ownedTotal(p)>0){cashOut(p);}
+  }
+}
+function doJump(p,i){
+  var c=cells[i];
+  if(!c.locked||c.owner===p||c.owner<0)return false;
+  if(seats[p].cashed)return false;
+  if(seats[p].tokens<1)return false;
+  seats[p].tokens--;
+  c.owner=p;c.contested=true;c.val+=1;
+  // recompute banks
+  for(var q=0;q<NP;q++)seats[q].banked=ownedTotal(q);
+  drawCell(c);refreshSeats();
+  return true;
+}
+function cellClick(e){
+  if(!jumpMode||!running)return;
+  var i=+e.currentTarget.dataset.i;var c=cells[i];
+  if(!c.locked||c.owner===0||c.owner<0){setMsg("Pick a RIVAL's locked claim to jump.");return;}
+  if(seats[0].cashed){setMsg("You cashed out — no more steals.");return;}
+  if(seats[0].tokens<1){setMsg("No Stake tokens. Lock ore to earn more.");return;}
+  doJump(0,i);
+  setMsg("JUMPED a "+COLORS[c.owner].n+" claim → now yours, value bumped to "+c.val+"!");
+  toggleJump();
+}
+function toggleJump(){
+  if(!running){return;}
+  if(seats[0].cashed){setMsg("You already cashed out.");return;}
+  jumpMode=!jumpMode;
+  gridEl.classList.toggle('jumpmode',jumpMode);
+  setMsg(jumpMode?"JUMP armed — click a glowing rival claim ("+seats[0].tokens+" Stake).":"Jump cancelled.");
+}
+function cashOut(p){
+  if(!running)return;
+  if(seats[p].cashed)return;
+  var total=ownedTotal(p);
+  // settle: mark their cells neutral/cashed
+  for(var i=0;i<cells.length;i++){
+    if(cells[i].locked&&cells[i].owner===p){cells[i].owner=-2;cells[i].val=0;drawCell(cells[i]);}
+  }
+  seats[p].cashed=true;seats[p].tokens=0;
+  if(p===0){credits+=total;setCred();setMsg("You CASHED OUT "+total+" credits — claims settled, you're safe.");}
+  seats[p].banked=0;
+  refreshSeats();
+  // if all out, end
+  var anyLeft=false;for(var q=0;q<NP;q++)if(!seats[q].cashed)anyLeft=true;
+  if(!anyLeft)endRound();
+}
+function endRound(){
+  if(timerId)clearTimeout(timerId);
+  if(!running)return;
+  running=false;jumpMode=false;gridEl.classList.remove('jumpmode');
+  // pay each non-cashed player owned total
+  var youGain=0;
+  for(var p=0;p<NP;p++){
+    if(seats[p].cashed)continue;
+    var t=ownedTotal(p);
+    if(p===0){youGain=t;credits+=t;}
+  }
+  setCred();
+  timerEl.textContent='ASSAY COMPLETE';pointerEl.textContent='';
+  if(youGain>0)setMsg("BUZZER! You held "+youGain+" credits of claims. Deal again.");
+  else setMsg("BUZZER! You held no claims at the buzzer. Deal again.");
+  document.getElementById('deal').disabled=false;
+  if(credits<ANTE)setMsg(msgEl.textContent+" — Out of credits, press Reset.");
+  refreshSeats();
+}
+document.getElementById('deal').onclick=function(){startRound(false);};
+document.getElementById('test').onclick=function(){
+  // force a round and seed it so rivals have fat claims to jump immediately
+  if(running){setMsg("Round already live — JUMP a rival now!");return;}
+  if(credits<ANTE){setMsg("Reset first.");return;}
+  startRound(true);
+  // immediately seed locks for rivals
+  for(var i=0;i<8;i++){
+    var c=cells[i];var ow=1+((i)%3);
+    c.locked=true;c.owner=ow;c.val=50+((Math.random()*80)|0);c.contested=Math.random()<.4;
+    seats[ow].banked=ownedTotal(ow);
+    drawCell(c);
+  }
+  seats[0].tokens=4;
+  refreshSeats();
+  setMsg("⚡ TEST: rivals seeded with fat claims & you have 4 Stake. Hit JUMP and steal!");
+};
+document.getElementById('reset').onclick=function(){
+  if(timerId)clearTimeout(timerId);
+  running=false;credits=1000;setCred();
+  buildGrid();buildSeats();refreshSeats();
+  timerEl.textContent='Press DEAL to survey the rock';pointerEl.textContent='';
+  document.getElementById('deal').disabled=false;
+  setMsg("Reset. You are the YELLOW prospector.");
+};
+buildGrid();buildSeats();refreshSeats();setCred();
+})();
+</script>
+</body>
+</html>

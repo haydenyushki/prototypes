@@ -1,0 +1,975 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>SPORE EXCHANGE</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#26263a; --text:#e8e8f0;
+    --neon:#ff3e6e; --teal:#3ef0c0; --gold:#ffcf4d; --dim:#7a7a96;
+    --blight:#9a5cff; --good:#3ef0c0; --line:#33334d;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; height:100%; }
+  body{
+    background:
+      radial-gradient(1200px 600px at 50% -10%, #1b1b2c 0%, var(--bg) 60%),
+      var(--bg);
+    color:var(--text);
+    font-family: ui-monospace, "Segoe UI", system-ui, sans-serif;
+    display:flex; flex-direction:column; min-height:100%;
+    -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  }
+  /* ---------- top bar ---------- */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    gap:10px; padding:10px 14px;
+    background:linear-gradient(180deg,#20203200,#1a1a28);
+    border-bottom:1px solid var(--line);
+    position:sticky; top:0; z-index:5; flex-wrap:wrap;
+  }
+  .title{
+    font-weight:800; letter-spacing:1.5px; font-size:clamp(15px,2.6vw,22px);
+    display:flex; align-items:center; gap:8px;
+  }
+  .title .glyph{ filter:drop-shadow(0 0 6px var(--neon)); }
+  .title b{ color:var(--neon); }
+  .title i{ color:var(--teal); font-style:normal; }
+  .credwrap{ display:flex; align-items:center; gap:14px; }
+  .cred{ text-align:right; line-height:1.05; }
+  .cred .lab{ font-size:10px; color:var(--dim); letter-spacing:2px; }
+  .cred .val{ font-size:clamp(18px,3.4vw,26px); font-weight:800; color:var(--gold);
+    text-shadow:0 0 10px rgba(255,207,77,.35); }
+
+  .wrap{ width:100%; max-width:680px; margin:0 auto; padding:12px 12px 26px;
+    flex:1 1 auto; display:flex; flex-direction:column; gap:12px; }
+
+  .panel{ background:linear-gradient(180deg,var(--panel),#191926);
+    border:1px solid var(--line); border-radius:14px; padding:12px; }
+
+  /* ---------- message log ---------- */
+  .log{
+    min-height:22px; text-align:center; font-size:13px; letter-spacing:.4px;
+    padding:8px 10px; border-radius:10px; background:#15151f;
+    border:1px solid var(--line); color:var(--text);
+    transition:color .2s, background .2s;
+  }
+  .log.win{ color:var(--gold); border-color:#5a4a1e; background:#211d10; }
+  .log.bad{ color:var(--blight); border-color:#3a2a5a; background:#1a1424; }
+  .log.good{ color:var(--teal); border-color:#1e4a44; background:#0f201e; }
+
+  /* ---------- base slot ---------- */
+  .slot{ display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+  .reel{
+    background:#12121b; border:1px solid var(--line); border-radius:10px;
+    height:74px; overflow:hidden; position:relative;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .reelStrip{ position:absolute; left:0; right:0; display:flex; flex-direction:column;
+    align-items:center; }
+  .sym{ height:74px; display:flex; align-items:center; justify-content:center;
+    font-size:38px; line-height:1; user-select:none; }
+  .reel.scat{ box-shadow:0 0 0 2px var(--teal) inset, 0 0 14px rgba(62,240,192,.4); }
+  .slotwrap{ position:relative; }
+  .payrow{ display:flex; justify-content:space-between; align-items:center;
+    margin-top:8px; font-size:11px; color:var(--dim); flex-wrap:wrap; gap:6px; }
+  .scatcount{ color:var(--teal); font-weight:700; }
+
+  /* ---------- controls ---------- */
+  .controls{ display:flex; align-items:stretch; gap:10px; flex-wrap:wrap; }
+  .betbox{ display:flex; align-items:center; gap:8px; background:#15151f;
+    border:1px solid var(--line); border-radius:12px; padding:6px 10px; }
+  .betbox .lab{ font-size:10px; color:var(--dim); letter-spacing:2px; }
+  .betbox .bv{ font-size:20px; font-weight:800; color:var(--text); min-width:46px;
+    text-align:center; }
+  .knob{ width:34px; height:34px; border-radius:50%; border:1px solid var(--line);
+    background:radial-gradient(circle at 35% 30%,#34344e,#1c1c2b);
+    color:var(--text); font-size:18px; font-weight:800; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; }
+  .knob:active{ transform:translateY(1px); }
+  button{ font-family:inherit; }
+  .btn{
+    flex:1 1 auto; min-width:120px; border:none; cursor:pointer; border-radius:12px;
+    padding:14px 16px; font-size:16px; font-weight:800; letter-spacing:1px;
+    color:#16121a; background:linear-gradient(180deg,#ff6a90,var(--neon));
+    box-shadow:0 6px 0 #9c2244, 0 10px 18px rgba(255,62,110,.25);
+    transition:transform .05s, box-shadow .05s, filter .15s;
+  }
+  .btn:active{ transform:translateY(4px); box-shadow:0 2px 0 #9c2244; }
+  .btn:disabled{ filter:grayscale(.7) brightness(.7); cursor:not-allowed; }
+  .btn.ghost{ color:var(--text); background:#23233a; box-shadow:0 4px 0 #14141f;
+    font-size:13px; padding:11px 12px; min-width:auto; flex:0 0 auto; }
+  .btn.ghost:active{ box-shadow:0 1px 0 #14141f; }
+  .btn.test{ color:#06241d; background:linear-gradient(180deg,#7df7d8,var(--teal));
+    box-shadow:0 4px 0 #1c8b73; }
+  .btn.harv{ color:#241a06; background:linear-gradient(180deg,#ffe08a,var(--gold));
+    box-shadow:0 6px 0 #a9851f, 0 10px 18px rgba(255,207,77,.25); }
+  .btn.tick{ color:#06241d; background:linear-gradient(180deg,#7df7d8,var(--teal));
+    box-shadow:0 6px 0 #1c8b73, 0 10px 18px rgba(62,240,192,.22); }
+  .btnrow{ display:flex; gap:8px; flex-wrap:wrap; }
+
+  /* ---------- exchange overlay ---------- */
+  .exchange{ display:none; flex-direction:column; gap:10px; }
+  .exchange.on{ display:flex; }
+  .exHead{ display:flex; align-items:center; justify-content:space-between; gap:10px;
+    flex-wrap:wrap; }
+  .exTitle{ font-weight:800; letter-spacing:1px; color:var(--teal);
+    text-shadow:0 0 8px rgba(62,240,192,.4); font-size:14px; }
+  .exTitle .mush{ filter:drop-shadow(0 0 5px var(--teal)); }
+  .meters{ display:flex; flex-direction:column; gap:8px; }
+  .meter{ }
+  .meter .mlab{ display:flex; justify-content:space-between; font-size:10px;
+    color:var(--dim); letter-spacing:1.5px; margin-bottom:3px; }
+  .meter .mlab b{ color:var(--text); font-weight:700; }
+  .bar{ height:14px; border-radius:8px; background:#101019; overflow:hidden;
+    border:1px solid var(--line); position:relative; }
+  .barfill{ height:100%; width:0%; transition:width .35s ease; border-radius:8px; }
+  .bar.budget .barfill{ background:linear-gradient(90deg,#1c8b73,var(--teal)); }
+  .bar.blight .barfill{ background:linear-gradient(90deg,#5a3a9a,var(--blight)); }
+  .bar.blight.hot .barfill{ background:linear-gradient(90deg,#ff3e6e,#ff7a00);
+    animation:pulseHot .6s infinite alternate; }
+  @keyframes pulseHot{ from{filter:brightness(1)} to{filter:brightness(1.5)} }
+  .budgetTxt{ color:var(--teal); font-weight:800; }
+
+  /* growth board 6x4 */
+  .board{ display:grid; grid-template-columns:repeat(6,1fr); gap:5px; }
+  .cell{
+    position:relative; aspect-ratio:1/1; border-radius:9px;
+    border:1px solid var(--line); background:#13131d;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    cursor:pointer; user-select:none; overflow:hidden;
+    transition:transform .08s, box-shadow .15s, background .2s;
+  }
+  .cell:active{ transform:scale(.95); }
+  .cell .price{ font-size:clamp(10px,2.4vw,14px); font-weight:800; color:var(--gold); }
+  .cell .ptag{ font-size:8px; color:var(--dim); letter-spacing:1px; margin-top:1px; }
+  .cell.rare{ border-color:#5a4a1e; box-shadow:0 0 0 1px #5a4a1e inset; }
+  .cell.rare .price{ color:#ffe08a; }
+  .cell.afford{ box-shadow:0 0 0 1px var(--teal) inset; }
+  .cell.afford:hover{ background:#172722; }
+  .cell.tooexp{ opacity:.45; cursor:not-allowed; }
+  .cell.tooexp:active{ transform:none; }
+  .cell.owned{ cursor:default; border-color:#1e4a44;
+    background:linear-gradient(180deg,#0f2420,#0b1a17); }
+  .cell.owned:active{ transform:none; }
+  .cell .sprite{ font-size:clamp(15px,4.2vw,26px); line-height:1;
+    filter:drop-shadow(0 0 4px rgba(62,240,192,.5)); }
+  .cell .mat{ font-size:clamp(9px,2.2vw,13px); font-weight:800; color:var(--teal);
+    margin-top:1px; }
+  .cell .stage{ position:absolute; top:2px; right:4px; font-size:8px; color:var(--dim);
+    letter-spacing:.5px; }
+  .cell.young{ box-shadow:0 0 0 1px #7a5a2a inset; }
+  .cell.young .stage{ color:var(--gold); }
+  .cell.cluster::after{ content:""; position:absolute; inset:0; border-radius:9px;
+    box-shadow:0 0 12px rgba(62,240,192,.5) inset; pointer-events:none; }
+  .cell.justbought{ animation:pop .35s ease; }
+  @keyframes pop{ 0%{transform:scale(.6)} 60%{transform:scale(1.12)} 100%{transform:scale(1)} }
+  .cell.grew{ animation:grew .5s ease; }
+  @keyframes grew{ 0%{box-shadow:0 0 0 2px var(--gold) inset}
+    100%{box-shadow:0 0 0 1px #1e4a44 inset} }
+  .cell.blighted{ animation:blight .6s ease forwards; }
+  @keyframes blight{ 0%{background:#3a1640}
+    100%{background:#13131d; border-color:var(--line);} }
+  .cell .ash{ position:absolute; inset:0; display:flex; align-items:center;
+    justify-content:center; font-size:22px; opacity:0; }
+  .cell.blighted .ash{ animation:ash .9s ease forwards; }
+  @keyframes ash{ 0%{opacity:1; transform:scale(1)} 100%{opacity:0; transform:scale(1.5)} }
+
+  .exFooter{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .ticks{ font-size:11px; color:var(--dim); letter-spacing:1px; }
+  .ticks b{ color:var(--text); }
+  .colVal{ margin-left:auto; font-size:13px; color:var(--gold); font-weight:800; }
+  .colVal .n{ text-shadow:0 0 8px rgba(255,207,77,.4); }
+
+  .hint{ font-size:11px; color:var(--dim); text-align:center; line-height:1.4; }
+  .hint b{ color:var(--teal); }
+
+  /* ---------- jackpot / big win flash ---------- */
+  .flash{
+    position:fixed; inset:0; z-index:20; display:none;
+    align-items:center; justify-content:center; flex-direction:column;
+    background:radial-gradient(circle at 50% 50%, rgba(20,20,31,.6), rgba(20,20,31,.92));
+    text-align:center; padding:20px; backdrop-filter:blur(2px);
+  }
+  .flash.on{ display:flex; animation:fin .3s ease; }
+  @keyframes fin{ from{opacity:0} to{opacity:1} }
+  .flash .big{ font-size:clamp(26px,8vw,54px); font-weight:900; letter-spacing:2px;
+    color:var(--gold); text-shadow:0 0 22px rgba(255,207,77,.6); }
+  .flash .sub{ font-size:clamp(13px,3.4vw,18px); color:var(--teal); margin-top:6px;
+    max-width:420px; }
+  .flash .amt{ font-size:clamp(20px,6vw,38px); font-weight:900; color:#fff;
+    margin:10px 0; text-shadow:0 0 18px var(--neon); }
+  .flash button{ margin-top:14px; }
+  .confetti{ position:absolute; width:9px; height:9px; border-radius:2px; top:-20px;
+    animation:fall linear forwards; }
+  @keyframes fall{ to{ transform:translateY(110vh) rotate(540deg); opacity:.2; } }
+
+  /* cash-out ticket */
+  .ticket{ background:repeating-linear-gradient(180deg,#f4f0e2,#f4f0e2 22px,#ece7d4 22px,#ece7d4 23px);
+    color:#222; border-radius:10px; padding:14px 16px; max-width:300px; width:100%;
+    font-family: ui-monospace, monospace; text-align:left; box-shadow:0 8px 30px rgba(0,0,0,.6);
+    border:1px dashed #b9b29a; }
+  .ticket h4{ margin:0 0 6px; text-align:center; letter-spacing:2px; font-size:14px; }
+  .ticket .tline{ display:flex; justify-content:space-between; font-size:12px; padding:1px 0; }
+  .ticket .tt{ border-top:1px dashed #b9b29a; margin:6px 0; }
+  .ticket .big2{ font-weight:900; font-size:16px; }
+  .ticket .stub{ text-align:center; font-size:10px; color:#777; margin-top:6px; }
+
+  .gameover{ text-align:center; color:var(--neon); font-weight:800; }
+  .modeToggle{ display:flex; gap:6px; font-size:11px; align-items:center;
+    color:var(--dim); flex-wrap:wrap; }
+  .badge{ display:inline-block; padding:2px 7px; border-radius:20px; font-size:10px;
+    font-weight:700; background:#23233a; border:1px solid var(--line); color:var(--dim); }
+  .badge.on{ background:#172722; color:var(--teal); border-color:#1e4a44; }
+  .sr{ font-size:10px; color:var(--dim); }
+  a{ color:var(--teal); }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="title"><span class="glyph">🍄</span><b>SPORE</b>&nbsp;<i>EXCHANGE</i></div>
+    <div class="credwrap">
+      <div class="cred">
+        <div class="lab">CREDITS</div>
+        <div class="val" id="credits">1000</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <!-- message log -->
+    <div class="log" id="log">Land <b style="color:var(--teal)">3 🍄 spores</b> to open the Exchange. Set your bet and SPIN.</div>
+
+    <!-- ===== BASE SLOT ===== -->
+    <div class="panel" id="basePanel">
+      <div class="slotwrap">
+        <div class="slot" id="slot"></div>
+      </div>
+      <div class="payrow">
+        <span>Match 3+ in a row to win · <span style="color:var(--teal)">🍄</span> = spore scatter</span>
+        <span class="scatcount" id="scatLine">Spores this spin: 0</span>
+      </div>
+    </div>
+
+    <!-- ===== EXCHANGE ===== -->
+    <div class="panel exchange" id="exchange">
+      <div class="exHead">
+        <div class="exTitle"><span class="mush">🍄</span> SPORE EXCHANGE OPEN — build your colony</div>
+        <div class="badge" id="betBadge">BET 5</div>
+      </div>
+
+      <div class="meters">
+        <div class="meter">
+          <div class="mlab"><span>SPORE-CREDIT BUDGET</span><b class="budgetTxt" id="budgetTxt">0</b></div>
+          <div class="bar budget"><div class="barfill" id="budgetBar"></div></div>
+        </div>
+        <div class="meter">
+          <div class="mlab"><span>BLIGHT RISK</span><b id="blightTxt">0%</b></div>
+          <div class="bar blight" id="blightBar"><div class="barfill" id="blightFill"></div></div>
+        </div>
+      </div>
+
+      <div class="board" id="board"></div>
+
+      <div class="exFooter">
+        <span class="ticks">TICK <b id="tickNum">0</b>/<b id="tickMax">12</b></span>
+        <span class="colVal">COLONY VALUE: <span class="n" id="colonyVal">0</span></span>
+      </div>
+
+      <div class="btnrow">
+        <button class="btn tick" id="tickBtn">⏱ TICK (grow + risk)</button>
+        <button class="btn harv" id="harvestBtn">🧺 HARVEST &amp; CASH OUT</button>
+      </div>
+      <div class="hint" id="exHint">
+        Tap cells you can afford (<b>teal outline</b>) to buy them. Owned cells mature each TICK —
+        clusters grow faster. <b style="color:var(--gold)">Stage-1 cells</b> die if BLIGHT hits.
+        Fill the whole board fully grown for the <b style="color:var(--gold)">MYCELIUM JACKPOT</b>.
+      </div>
+    </div>
+
+    <!-- ===== CONTROLS ===== -->
+    <div class="panel" id="controls">
+      <div class="controls">
+        <div class="betbox">
+          <span class="lab">BET</span>
+          <button class="knob" id="betDown" aria-label="decrease bet">−</button>
+          <span class="bv" id="betVal">5</span>
+          <button class="knob" id="betUp" aria-label="increase bet">+</button>
+        </div>
+        <button class="btn" id="spinBtn">🎰 SPIN</button>
+      </div>
+      <div class="btnrow" style="margin-top:10px;">
+        <button class="btn test" id="testBtn">⚡ TEST FEATURE</button>
+        <button class="btn ghost" id="resetBtn">↺ Reset Credits</button>
+        <div class="modeToggle" style="margin-left:auto;">
+          <span>Demo blight:</span>
+          <span class="badge on" id="demoBadge">HIGH (easy to see)</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="sr">Prototype · all outcomes use JS Math.random() · payouts are illustrative, not balanced for RTP.</div>
+  </div>
+
+  <!-- ===== BIG WIN / JACKPOT FLASH ===== -->
+  <div class="flash" id="flash">
+    <div id="flashInner"></div>
+  </div>
+
+<script>
+"use strict";
+(function(){
+  /* ---------------- safety wrapper ---------------- */
+  function safe(fn){ return function(){ try{ return fn.apply(this,arguments); }
+    catch(e){ console.error(e); try{ setLog("Recovered from an error — keep playing.","bad"); }catch(_){} } }; }
+
+  /* ---------------- state ---------------- */
+  var CREDITS_START = 1000;
+  var state = {
+    credits: CREDITS_START,
+    bet: 5,
+    inBonus: false,
+    spinning: false,
+    transitioning: false,
+    // exchange
+    budget: 0,
+    budgetMax: 0,
+    blight: 0,         // 0..1 chance accumulator
+    tick: 0,
+    tickMax: 12,
+    cells: [],         // 24 cells
+    bonusBet: 5,
+  };
+  var BET_STEPS = [1,2,5,10,20,50];
+  var COLS = 6, ROWS = 4, N = COLS*ROWS;
+  var DEMO_BLIGHT = true; // start in easy-to-see mode
+
+  /* ---------------- elements ---------------- */
+  var $ = function(id){ return document.getElementById(id); };
+  var el = {
+    credits:$("credits"), log:$("log"),
+    slot:$("slot"), scatLine:$("scatLine"),
+    exchange:$("exchange"), basePanel:$("basePanel"),
+    board:$("board"),
+    budgetTxt:$("budgetTxt"), budgetBar:$("budgetBar"),
+    blightTxt:$("blightTxt"), blightBar:$("blightBar"), blightFill:$("blightFill"),
+    tickNum:$("tickNum"), tickMax:$("tickMax"), colonyVal:$("colonyVal"),
+    tickBtn:$("tickBtn"), harvestBtn:$("harvestBtn"),
+    betVal:$("betVal"), betBadge:$("betBadge"),
+    spinBtn:$("spinBtn"), testBtn:$("testBtn"), resetBtn:$("resetBtn"),
+    betUp:$("betUp"), betDown:$("betDown"),
+    flash:$("flash"), flashInner:$("flashInner"),
+    exHint:$("exHint"), demoBadge:$("demoBadge"),
+  };
+
+  /* ---------------- helpers ---------------- */
+  function rint(n){ return Math.floor(Math.random()*n); }
+  function pick(a){ return a[rint(a.length)]; }
+  function fmt(n){ return Math.round(n).toLocaleString("en-US"); }
+  function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+
+  function setLog(msg,cls){
+    el.log.className = "log" + (cls?(" "+cls):"");
+    el.log.innerHTML = msg;
+  }
+  function renderCredits(){ el.credits.textContent = fmt(state.credits); }
+
+  /* ---------------- base slot symbols ---------------- */
+  // weighted reel strip; 🍄 is the scatter (rarer)
+  var SYMS = ["🍄","🟣","🟢","🟡","🔵","🟠","🧫","🦠"];
+  var PAYS = { "🦠":50, "🧫":30, "🟠":20, "🔵":14, "🟡":10, "🟢":8, "🟣":6 };
+  // build a weighted strip (scatter appears but not too often)
+  function makeStrip(){
+    var strip=[];
+    var weights={ "🍄":3, "🟣":10, "🟢":10, "🟡":8, "🔵":7, "🟠":6, "🧫":5, "🦠":4 };
+    for(var s in weights){ for(var i=0;i<weights[s];i++) strip.push(s); }
+    return strip;
+  }
+  var STRIP = makeStrip();
+
+  // current grid 5 cols x 3 rows
+  var grid = [];
+  function blankGrid(){
+    grid=[];
+    for(var c=0;c<5;c++){ grid[c]=[]; for(var r=0;r<3;r++) grid[c][r]=pick(STRIP); }
+  }
+
+  function buildSlotDOM(){
+    el.slot.innerHTML="";
+    for(var c=0;c<5;c++){
+      var reel=document.createElement("div");
+      reel.className="reel"; reel.dataset.col=c;
+      var strip=document.createElement("div");
+      strip.className="reelStrip";
+      reel.appendChild(strip);
+      el.slot.appendChild(reel);
+    }
+  }
+  function paintReel(c,symbols,offsetTop){
+    var reel=el.slot.children[c];
+    var strip=reel.firstChild;
+    strip.innerHTML="";
+    for(var i=0;i<symbols.length;i++){
+      var d=document.createElement("div");
+      d.className="sym"; d.textContent=symbols[i];
+      strip.appendChild(d);
+    }
+    strip.style.transform="translateY("+offsetTop+"px)";
+  }
+
+  // render the static settled grid (middle 3 visible)
+  function renderGridStatic(){
+    for(var c=0;c<5;c++){
+      var reel=el.slot.children[c];
+      reel.classList.remove("scat");
+      paintReel(c,[grid[c][0],grid[c][1],grid[c][2]],0);
+    }
+  }
+
+  /* ---------------- SPIN animation ---------------- */
+  var spinTimers=[];
+  function clearTimers(){ spinTimers.forEach(clearTimeout); spinTimers=[]; }
+
+  var doSpin = safe(function(forceTrigger){
+    if(state.spinning || state.inBonus || state.transitioning) return;
+    var bet = state.bet;
+    if(state.credits < bet){ outOfCredits(); return; }
+
+    state.credits -= bet;
+    renderCredits();
+    state.spinning=true;
+    el.spinBtn.disabled=true; el.testBtn.disabled=true; el.betUp.disabled=true; el.betDown.disabled=true;
+    setLog("Spinning…");
+    el.scatLine.textContent="Spores this spin: …";
+
+    // decide final grid
+    blankGrid();
+
+    // force at least 3 scatters when testing/triggering
+    var wantScatters = forceTrigger ? (3+rint(2)) : 0;
+    // give the demo a generous natural scatter chance too
+    if(!forceTrigger && Math.random()<0.18) wantScatters = 3;
+
+    if(wantScatters>=3){
+      placeScatters(wantScatters);
+    } else {
+      // ensure we don't accidentally land 3 randomly very often, but it's fine if 0-2
+      var natural = countScatters();
+      if(natural>=3){ /* lucky natural trigger, keep it */ }
+    }
+
+    // animate each reel: spin a long random strip then settle
+    var finished=0;
+    for(var c=0;c<5;c++){
+      (function(col){
+        var reel=el.slot.children[col];
+        var strip=reel.firstChild;
+        // build a long blurred strip ending with the 3 target symbols
+        var seq=[];
+        var spinLen = 18 + col*6;
+        for(var i=0;i<spinLen;i++) seq.push(pick(STRIP));
+        // ensure the last 3 are the targets (so settle lines up)
+        seq.push(grid[col][0],grid[col][1],grid[col][2]);
+        paintReel(col,seq,0);
+        // animate transform from top moving up
+        var symH=74;
+        var total=(seq.length-3)*symH;
+        strip.style.transition="none";
+        strip.style.transform="translateY(-"+total+"px)";
+        // force reflow
+        void strip.offsetHeight;
+        var dur = 650 + col*230;
+        strip.style.transition="transform "+dur+"ms cubic-bezier(.15,.7,.2,1)";
+        strip.style.transform="translateY(0px)";
+        spinTimers.push(setTimeout(function(){
+          // settle: repaint just the 3 visible
+          paintReel(col,[grid[col][0],grid[col][1],grid[col][2]],0);
+          strip.style.transition="none";
+          finished++;
+          if(finished===5){ settleSpin(); }
+        }, dur+40));
+      })(c);
+    }
+  });
+
+  function placeScatters(count){
+    // clear any natural scatters first to control count
+    for(var c=0;c<5;c++) for(var r=0;r<3;r++){ if(grid[c][r]==="🍄") grid[c][r]=pick(STRIP.filter(function(s){return s!=="🍄";})); }
+    var slots=[];
+    for(var c2=0;c2<5;c2++) for(var r2=0;r2<3;r2++) slots.push([c2,r2]);
+    // shuffle
+    for(var i=slots.length-1;i>0;i--){ var j=rint(i+1); var t=slots[i]; slots[i]=slots[j]; slots[j]=t; }
+    for(var k=0;k<count && k<slots.length;k++){ grid[slots[k][0]][slots[k][1]]="🍄"; }
+  }
+  function countScatters(){
+    var n=0; for(var c=0;c<5;c++) for(var r=0;r<3;r++) if(grid[c][r]==="🍄") n++; return n;
+  }
+
+  var settleSpin = safe(function(){
+    state.spinning=false;
+    el.betUp.disabled=false; el.betDown.disabled=false;
+
+    // highlight scatter reels
+    var scat = countScatters();
+    for(var c=0;c<5;c++){
+      var hasScat=false;
+      for(var r=0;r<3;r++) if(grid[c][r]==="🍄") hasScat=true;
+      el.slot.children[c].classList.toggle("scat",hasScat);
+    }
+    el.scatLine.textContent="Spores this spin: "+scat;
+
+    // base line win: check each of 3 rows for 3+ matching from left
+    var lineWin = evalLines();
+    if(lineWin.total>0){
+      state.credits += lineWin.total;
+      renderCredits();
+    }
+
+    if(scat>=3){
+      var banked = scat * state.bet * 4; // bigger banks for more spores
+      state.transitioning = true; // lock out spins during the hand-off to the Exchange
+      if(lineWin.total>0){
+        setLog("Line win <b style='color:var(--gold)'>+"+fmt(lineWin.total)+"</b> · <b style='color:var(--teal)'>"+scat+" SPORES! EXCHANGE OPENS</b>","good");
+      } else {
+        setLog("<b style='color:var(--teal)'>"+scat+" SPORES! THE EXCHANGE OPENS</b> — budget banked: "+fmt(banked),"good");
+      }
+      setTimeout(function(){ state.transitioning=false; openExchange(scat,banked); }, 700);
+    } else {
+      if(lineWin.total>0){
+        setLog(lineWin.label+" — win <b style='color:var(--gold)'>+"+fmt(lineWin.total)+"</b>","win");
+      } else {
+        setLog("No win. "+(scat>0?("Got "+scat+" spore"+(scat>1?"s":"")+" — need 3 to open the Exchange."):"Spin again."),"");
+      }
+      el.spinBtn.disabled=false; el.testBtn.disabled=false;
+    }
+  });
+
+  function evalLines(){
+    var total=0, labels=[];
+    for(var r=0;r<3;r++){
+      var first=grid[0][r];
+      if(first==="🍄") continue; // scatter not a line sym
+      var run=1;
+      for(var c=1;c<5;c++){ if(grid[c][r]===first) run++; else break; }
+      if(run>=3 && PAYS[first]!=null){
+        var mult = PAYS[first] * (run-2); // 3=x1,4=x2,5=x3 of base pay
+        var win = Math.round(mult * (state.bet/5));
+        if(win<1) win=run;
+        total+=win;
+        labels.push(run+"× "+first);
+      }
+    }
+    return { total:total, label: labels.length? ("Line: "+labels.join(", ")) : "" };
+  }
+
+  /* ================= EXCHANGE ================= */
+  // cell: {owned, price, rare, stage, value, justBlighted}
+  function freshCell(){ return { owned:false, price:0, rare:false, stage:0, value:0 }; }
+
+  function idx(c,r){ return r*COLS + c; }
+  function neighborsOwned(i){
+    var c=i%COLS, r=Math.floor(i/COLS), n=0;
+    if(c>0 && state.cells[idx(c-1,r)].owned) n++;
+    if(c<COLS-1 && state.cells[idx(c+1,r)].owned) n++;
+    if(r>0 && state.cells[idx(c,r-1)].owned) n++;
+    if(r<ROWS-1 && state.cells[idx(c,r+1)].owned) n++;
+    return n;
+  }
+
+  var openExchange = safe(function(scat, banked){
+    state.inBonus=true;
+    state.bonusBet = state.bet;
+    el.betBadge.textContent = "BET "+state.bet;
+
+    // starting budget scales with bet; banked added on top
+    var startBudget = state.bet * 22 + banked;
+    state.budget = startBudget;
+    state.budgetMax = startBudget;
+    state.blight = 0;
+    state.tick = 0;
+    state.tickMax = 12;
+
+    state.cells=[];
+    for(var i=0;i<N;i++) state.cells.push(freshCell());
+    repriceMarket();
+
+    el.tickMax.textContent = state.tickMax;
+    el.basePanel.style.display="none";
+    el.exchange.classList.add("on");
+    el.spinBtn.disabled=true; el.testBtn.disabled=true;
+    el.betUp.disabled=true; el.betDown.disabled=true;
+
+    renderExchange();
+    setLog("Market open. Budget <b style='color:var(--teal)'>"+fmt(state.budget)+"</b>. Buy cheap cells (teal outline), then press <b>TICK</b> to grow them.","good");
+  });
+
+  // prices: commons cheap, rares pricey. Higher bet => slightly higher prices+values scale together.
+  function repriceMarket(){
+    for(var i=0;i<N;i++){
+      var cell=state.cells[i];
+      if(cell.owned) continue;
+      var rare = Math.random()<0.22;
+      cell.rare = rare;
+      var base = rare ? (18+rint(22)) : (5+rint(12)); // spore-credits
+      cell.price = Math.round(base * (1 + (state.bonusBet/50)*0.3));
+      // seed maturity value when bought depends on rare
+      cell._seed = rare ? (state.bonusBet*4) : (state.bonusBet*2);
+    }
+  }
+
+  function ownedCount(){ var n=0; for(var i=0;i<N;i++) if(state.cells[i].owned) n++; return n; }
+  function colonyValue(){ var s=0; for(var i=0;i<N;i++) if(state.cells[i].owned) s+=state.cells[i].value; return s; }
+  function immatureCount(){ var n=0; for(var i=0;i<N;i++){ var c=state.cells[i]; if(c.owned && c.stage<=1) n++; } return n; }
+
+  var STAGE_SPRITES = ["", "🌱","🍃","🌿","🍀","🌾","🍄","🍄"]; // stage 1..7+
+  function sprite(stage){ return STAGE_SPRITES[clamp(stage,1,7)]; }
+
+  function renderExchange(){
+    // budget bar
+    var bpct = state.budgetMax>0 ? clamp(state.budget/state.budgetMax*100,0,100) : 0;
+    el.budgetBar.style.width = bpct+"%";
+    el.budgetTxt.textContent = fmt(state.budget);
+    // blight
+    var blPct = clamp(state.blight*100,0,100);
+    el.blightFill.style.width = blPct+"%";
+    el.blightTxt.textContent = Math.round(blPct)+"%";
+    el.blightBar.classList.toggle("hot", blPct>=70);
+    // ticks
+    el.tickNum.textContent = state.tick;
+    el.colonyVal.textContent = fmt(colonyValue());
+
+    // board
+    el.board.innerHTML="";
+    for(var i=0;i<N;i++){
+      (function(i){
+        var cell=state.cells[i];
+        var d=document.createElement("div");
+        d.className="cell";
+        if(cell.owned){
+          d.classList.add("owned");
+          if(cell.stage<=1) d.classList.add("young");
+          if(neighborsOwned(i)>0) d.classList.add("cluster");
+          var sp=document.createElement("div"); sp.className="sprite"; sp.textContent=sprite(cell.stage);
+          var mv=document.createElement("div"); mv.className="mat"; mv.textContent=fmt(cell.value);
+          var st=document.createElement("div"); st.className="stage"; st.textContent="s"+cell.stage;
+          var ash=document.createElement("div"); ash.className="ash"; ash.textContent="💀";
+          d.appendChild(st); d.appendChild(sp); d.appendChild(mv); d.appendChild(ash);
+        } else {
+          if(cell.rare) d.classList.add("rare");
+          var afford = state.budget >= cell.price && state.tick < state.tickMax;
+          d.classList.add(afford ? "afford" : "tooexp");
+          var pr=document.createElement("div"); pr.className="price"; pr.textContent=fmt(cell.price);
+          var tg=document.createElement("div"); tg.className="ptag"; tg.textContent=cell.rare?"RARE ⚡":"FOR SALE";
+          d.appendChild(pr); d.appendChild(tg);
+          d.addEventListener("click", function(){ buyCell(i,d); });
+        }
+        el.board.appendChild(d);
+      })(i);
+    }
+  }
+
+  var buyCell = safe(function(i, dom){
+    if(!state.inBonus) return;
+    var cell=state.cells[i];
+    if(cell.owned) return;
+    if(state.tick>=state.tickMax) return;
+    if(state.budget < cell.price){
+      setLog("Not enough budget for that cell ("+fmt(cell.price)+" needed).","bad");
+      return;
+    }
+    state.budget -= cell.price;
+    cell.owned=true;
+    cell.stage=1;
+    cell.value = cell._seed || (state.bonusBet*2);
+    renderExchange();
+    // pop animation on the freshly rendered cell
+    var newDom = el.board.children[i];
+    if(newDom){ newDom.classList.add("justbought"); }
+    var owned=ownedCount();
+    setLog("Bought a "+(cell.rare?"<b style='color:var(--gold)'>RARE</b> ":"")+"spore-cell for "+fmt(cell.price)+". Owned: <b>"+owned+"/"+N+"</b>. Press <b>TICK</b> to mature.","");
+  });
+
+  /* ---------- TICK: grow + blight ---------- */
+  var doTick = safe(function(){
+    if(!state.inBonus) return;
+    if(state.tick>=state.tickMax){ return; }
+    state.tick++;
+
+    // Spec: BLIGHT destroys owned cells still at growth-stage 1 (just bought, too young).
+    // Capture which cells are stage-1 NOW, BEFORE they grow this tick — those are the vulnerable ones.
+    var wasYoung = [];
+    for(var w=0;w<N;w++){ wasYoung[w] = (state.cells[w].owned && state.cells[w].stage<=1); }
+
+    // 1) grow owned cells
+    var grewIdx=[];
+    for(var i=0;i<N;i++){
+      var cell=state.cells[i];
+      if(!cell.owned) continue;
+      cell.stage++;
+      var adj = neighborsOwned(i);
+      // base growth + cluster bonus; rare cells grow value faster
+      var gain = (cell.rare? state.bonusBet*3 : state.bonusBet*2);
+      gain += adj * (state.bonusBet*1.5);          // colony bonus
+      gain += cell.stage * (state.bonusBet*0.5);   // compounding
+      cell.value += Math.round(gain);
+      grewIdx.push(i);
+    }
+
+    // 2) blight rises then rolls
+    var rise = DEMO_BLIGHT ? (0.16 + Math.random()*0.10) : (0.07 + Math.random()*0.05);
+    state.blight = clamp(state.blight + rise, 0, 1);
+    var hit = Math.random() < state.blight;
+
+    // cells that were stage-1 at the start of this tick are destroyed on a hit (mature ones survive)
+    var blightedIdx=[];
+    if(hit){
+      for(var m=0;m<N;m++){
+        if(wasYoung[m] && state.cells[m].owned) blightedIdx.push(m);
+      }
+    }
+
+    // render growth first
+    renderExchange();
+    grewIdx.forEach(function(gi){
+      var dom=el.board.children[gi];
+      if(dom) dom.classList.add("grew");
+    });
+
+    if(hit && blightedIdx.length>0){
+      // animate blight then remove
+      blightedIdx.forEach(function(bi){
+        var dom=el.board.children[bi];
+        if(dom) dom.classList.add("blighted");
+      });
+      el.blightBar.classList.add("hot");
+      var lost=0;
+      blightedIdx.forEach(function(bi){ lost+=state.cells[bi].value; });
+      setLog("<b style='color:var(--blight)'>☣ BLIGHT STRIKES!</b> "+blightedIdx.length+" young cell"+(blightedIdx.length>1?"s":"")+" destroyed — lost "+fmt(lost)+" value. Older cells survived.","bad");
+      setTimeout(function(){
+        blightedIdx.forEach(function(bi){ state.cells[bi]=freshCell(); });
+        state.blight = clamp(state.blight*0.45,0,1); // blight recedes after striking
+        repriceMarket();
+        renderExchange();
+        afterTickCheck();
+      }, 650);
+    } else {
+      var oc=ownedCount();
+      var broke = isBudgetSpent();
+      if(hit){
+        setLog("☣ Blight rolled but every owned cell was mature — the colony held. Risk recedes.","good");
+        state.blight = clamp(state.blight*0.5,0,1);
+      } else if(broke && oc>0){
+        setLog("Budget spent. Colony value <b style='color:var(--gold)'>"+fmt(colonyValue())+"</b>. Press <b>TICK</b> to keep maturing, or <b>HARVEST</b> to cash out.","");
+      } else {
+        setLog("TICK "+state.tick+": colony matured"+(oc>0?(" — value now <b style='color:var(--gold)'>"+fmt(colonyValue())+"</b>"):"")+". Blight risk "+Math.round(state.blight*100)+"%. Keep buying or HARVEST.","");
+      }
+      repriceMarket();
+      renderExchange();
+      afterTickCheck(true);
+    }
+  });
+
+  function isBudgetSpent(){
+    for(var i=0;i<N;i++){ var c=state.cells[i]; if(!c.owned && state.budget>=c.price) return false; }
+    return true; // can't afford any remaining empty cell
+  }
+
+  // quiet=true means the caller already set an appropriate log message; don't override it here.
+  function afterTickCheck(quiet){
+    if(state.tick>=state.tickMax){
+      setLog("Max ticks reached — auto-harvesting your colony.","good");
+      setTimeout(function(){ harvest(true); }, 700);
+      return;
+    }
+    renderExchange();
+  }
+
+  /* ---------- HARVEST ---------- */
+  var harvest = safe(function(auto){
+    if(!state.inBonus) return;
+    var total = colonyValue();
+    var owned = ownedCount();
+    var fullBoard = (owned===N);
+    var allMature = true;
+    for(var i=0;i<N;i++){ var c=state.cells[i]; if(c.owned && c.stage<3){ allMature=false; } }
+    var fullyBushed = fullBoard && allMature;
+
+    state.inBonus=false;
+
+    // top multiplier / jackpot logic
+    var jackpot=false, label="HARVEST";
+    var payout = total;
+    if(fullyBushed){
+      // Mycelium jackpot at max bet, else top multiplier
+      if(state.bonusBet >= BET_STEPS[BET_STEPS.length-1]){
+        payout = Math.round(total * 3) + state.bonusBet*200;
+        jackpot=true; label="MYCELIUM JACKPOT";
+      } else {
+        payout = Math.round(total * 2);
+        label="FULL COLONY — TOP MULTIPLIER ×2";
+      }
+    } else if(fullBoard){
+      payout = Math.round(total * 1.4);
+      label="FULL BOARD BONUS ×1.4";
+    }
+
+    state.credits += payout;
+    renderCredits();
+
+    // close exchange UI
+    el.exchange.classList.remove("on");
+    el.basePanel.style.display="";
+    el.spinBtn.disabled=false; el.testBtn.disabled=false;
+    el.betUp.disabled=false; el.betDown.disabled=false;
+    el.blightBar.classList.remove("hot");
+
+    showCashout({ owned:owned, base:total, payout:payout, label:label, jackpot:jackpot,
+                  fullBoard:fullBoard, fullyBushed:fullyBushed, ticks:state.tick });
+  });
+
+  /* ---------- cash-out ticket + count up ---------- */
+  function showCashout(info){
+    var lines = "";
+    lines += "<div class='tline'><span>CELLS OWNED</span><span>"+info.owned+" / "+N+"</span></div>";
+    lines += "<div class='tline'><span>RAW COLONY VALUE</span><span>"+fmt(info.base)+"</span></div>";
+    lines += "<div class='tline'><span>TICKS HELD</span><span>"+info.ticks+"</span></div>";
+    if(info.payout!==info.base){
+      lines += "<div class='tline'><span>"+info.label+"</span><span>—</span></div>";
+    }
+    lines += "<div class='tt'></div>";
+    lines += "<div class='tline big2'><span>PAYOUT</span><span id='ticketPay'>0</span></div>";
+
+    var head = info.jackpot ? "🍄 MYCELIUM JACKPOT 🍄"
+             : info.fullBoard ? "FULL COLONY HARVEST"
+             : "COLONY HARVEST";
+    var sub = info.jackpot
+        ? "The AI rants about <i>irrational exuberance in the fungal markets</i> as your fully-bushed board pays out."
+        : info.fullyBushed ? "A fully-mature full board — peak multiplier."
+        : info.fullBoard ? "Whole board owned — full-board bonus applied."
+        : (info.owned===0 ? "Empty colony — nothing to harvest." : "Banked the live value of your colony.");
+
+    el.flashInner.innerHTML =
+      "<div class='big'>"+head+"</div>"+
+      "<div class='sub'>"+sub+"</div>"+
+      "<div class='ticket'>"+
+        "<h4>★ SPORE EXCHANGE ★<br><span style='font-size:10px;letter-spacing:1px'>CASH-OUT TICKET</span></h4>"+
+        lines+
+        "<div class='stub'>BET "+info.payout+" · TKT#"+(100000+rint(899999))+"</div>"+
+      "</div>"+
+      "<div class='amt' id='flashAmt'>+0</div>"+
+      "<button class='btn harv' id='flashClose'>COLLECT</button>";
+
+    el.flash.classList.add("on");
+    if(info.jackpot || info.fullBoard) confetti(info.jackpot?90:45);
+
+    // count up payout
+    var target=info.payout, cur=0;
+    var ticketPay=$("ticketPay"), flashAmt=$("flashAmt");
+    var steps=34, step=Math.max(1,Math.ceil(target/steps));
+    var iv=setInterval(function(){
+      cur+=step; if(cur>=target){ cur=target; clearInterval(iv); }
+      if(ticketPay) ticketPay.textContent=fmt(cur);
+      if(flashAmt) flashAmt.textContent="+"+fmt(cur);
+    }, 28);
+
+    $("flashClose").addEventListener("click", function(){
+      el.flash.classList.remove("on");
+      clearConfetti();
+      setLog("Harvested for <b style='color:var(--gold)'>+"+fmt(info.payout)+"</b>. Spin to bank more spores.","win");
+      if(state.credits < BET_STEPS[0]) outOfCredits();
+    });
+
+    setLog("Colony harvested: <b style='color:var(--gold)'>+"+fmt(info.payout)+"</b>"+(info.jackpot?" — JACKPOT!":""),"win");
+  }
+
+  /* ---------- confetti ---------- */
+  var confettiNodes=[];
+  function confetti(n){
+    var colors=["#ff3e6e","#3ef0c0","#ffcf4d","#ffffff","#9a5cff"];
+    for(var i=0;i<n;i++){
+      var c=document.createElement("div");
+      c.className="confetti";
+      c.style.left=(Math.random()*100)+"vw";
+      c.style.background=pick(colors);
+      c.style.animationDuration=(1.6+Math.random()*1.8)+"s";
+      c.style.animationDelay=(Math.random()*0.5)+"s";
+      el.flash.appendChild(c);
+      confettiNodes.push(c);
+    }
+  }
+  function clearConfetti(){ confettiNodes.forEach(function(c){ if(c.parentNode) c.parentNode.removeChild(c); }); confettiNodes=[]; }
+
+  /* ---------------- out of credits ---------------- */
+  function outOfCredits(){
+    setLog("<span class='gameover'>Out of credits!</span> Press <b>↺ Reset</b> to play again.","bad");
+    el.spinBtn.disabled=true; el.testBtn.disabled=true;
+  }
+
+  /* ---------------- bet control ---------------- */
+  function setBet(dir){
+    if(state.spinning||state.inBonus) return;
+    var i=BET_STEPS.indexOf(state.bet);
+    i=clamp(i+dir,0,BET_STEPS.length-1);
+    state.bet=BET_STEPS[i];
+    el.betVal.textContent=state.bet;
+    el.betBadge.textContent="BET "+state.bet;
+    if(state.bet===BET_STEPS[BET_STEPS.length-1]){
+      setLog("MAX BET — a fully-bushed full board now pays the <b style='color:var(--gold)'>MYCELIUM JACKPOT</b>.","good");
+    }
+  }
+
+  /* ---------------- reset ---------------- */
+  var doReset = safe(function(){
+    clearTimers();
+    state.credits=CREDITS_START;
+    state.inBonus=false; state.spinning=false; state.transitioning=false;
+    el.exchange.classList.remove("on");
+    el.basePanel.style.display="";
+    el.flash.classList.remove("on"); clearConfetti();
+    el.spinBtn.disabled=false; el.testBtn.disabled=false;
+    el.betUp.disabled=false; el.betDown.disabled=false;
+    renderCredits();
+    blankGrid(); renderGridStatic();
+    el.scatLine.textContent="Spores this spin: 0";
+    setLog("Credits reset to "+fmt(CREDITS_START)+". Land <b style='color:var(--teal)'>3 🍄 spores</b> to open the Exchange.","");
+  });
+
+  /* ---------------- wire up ---------------- */
+  el.spinBtn.addEventListener("click", function(){ doSpin(false); });
+  el.testBtn.addEventListener("click", function(){
+    if(state.spinning||state.inBonus) return;
+    if(state.credits < state.bet){ outOfCredits(); return; }
+    setLog("⚡ TEST: forcing 3 spores to open the Exchange…","good");
+    doSpin(true);
+  });
+  el.resetBtn.addEventListener("click", doReset);
+  el.betUp.addEventListener("click", function(){ setBet(1); });
+  el.betDown.addEventListener("click", function(){ setBet(-1); });
+  el.tickBtn.addEventListener("click", doTick);
+  el.harvestBtn.addEventListener("click", function(){ harvest(false); });
+  el.demoBadge.addEventListener("click", function(){
+    DEMO_BLIGHT=!DEMO_BLIGHT;
+    el.demoBadge.textContent = DEMO_BLIGHT?"HIGH (easy to see)":"NORMAL";
+    el.demoBadge.classList.toggle("on", DEMO_BLIGHT);
+  });
+
+  // keyboard niceties
+  document.addEventListener("keydown", function(e){
+    if(e.target && /input|textarea/i.test(e.target.tagName)) return;
+    if(e.code==="Space"){
+      e.preventDefault();
+      if(state.inBonus){ doTick(); }
+      else if(!state.spinning){ doSpin(false); }
+    } else if(e.key==="h"||e.key==="H"){ if(state.inBonus) harvest(false); }
+  });
+
+  /* ---------------- init ---------------- */
+  buildSlotDOM();
+  blankGrid();
+  renderGridStatic();
+  renderCredits();
+})();
+</script>
+</body>
+</html>

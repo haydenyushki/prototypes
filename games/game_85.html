@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Almanac</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+#top h1{margin:0;font-size:18px;color:#ff3e6e;letter-spacing:1px}
+#cred{font-size:16px;color:#ffcf4d}
+#main{flex:1;display:flex;min-height:0}
+#left{width:230px;background:#1a1a28;padding:10px;display:flex;flex-direction:column;align-items:center;gap:8px}
+#reels{display:flex;gap:6px}
+.reel{width:60px;height:74px;background:#1e1e2e;border:2px solid #2a2a3e;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:34px;overflow:hidden}
+.reel.spin{animation:rs .3s linear infinite}
+@keyframes rs{0%{transform:translateY(-4px)}50%{transform:translateY(4px)}100%{transform:translateY(-4px)}}
+#right{flex:1;padding:10px;display:flex;flex-direction:column;min-width:0;overflow:auto}
+#bookhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+#bookhead .t{font-size:15px;color:#3ef0c0}
+#page{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:8px;flex:1;min-height:0}
+.slot{background:#1e1e2e;border:2px dashed #3a3a4e;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:clamp(20px,5vw,40px);position:relative;transition:all .2s}
+.slot.filled{border-style:solid;border-color:#3ef0c0;background:#16241f}
+.slot.miss .em{opacity:.18;filter:grayscale(1)}
+.slot .lab{font-size:10px;color:#888;position:absolute;bottom:3px}
+.slot.flash{animation:fl .5s}
+@keyframes fl{0%{transform:scale(.4);background:#ffcf4d}100%{transform:scale(1)}}
+#pages{display:flex;gap:4px;margin-top:6px;justify-content:center}
+.pdot{width:14px;height:14px;border-radius:50%;background:#2a2a3e}
+.pdot.done{background:#3ef0c0}.pdot.cur{outline:2px solid #ffcf4d}
+button{background:#2a2a3e;color:#e8e8f0;border:1px solid #444;border-radius:6px;padding:9px;cursor:pointer;font-family:inherit;font-size:13px;width:100%}
+button:hover{border-color:#ff3e6e}
+button:disabled{opacity:.4;cursor:default}
+.spinb{background:#ff3e6e;color:#14141f;font-weight:bold;border:none}
+.test{background:#ffcf4d;color:#14141f;font-weight:bold;border:none}
+#betrow{display:flex;gap:6px;align-items:center;width:100%}
+#betrow button{width:auto;flex:1}
+#betv{font-weight:bold;color:#ffcf4d}
+#msg{padding:6px 10px;background:#1a1a28;border-radius:5px;font-size:12px;margin-top:6px;min-height:18px}
+.golden{color:#ffcf4d}
+</style>
+</head>
+<body>
+<div id="top"><h1>THE ALMANAC</h1><div id="cred">CREDITS: <span id="credv">1000</span></div></div>
+<div id="main">
+  <div id="left">
+    <div id="reels"><div class="reel">❓</div><div class="reel">❓</div><div class="reel">❓</div></div>
+    <div id="betrow"><button id="betdn">−</button><div>BET <span id="betv">10</span></div><button id="betup">+</button></div>
+    <button id="spin" class="spinb">SPIN</button>
+    <button id="test" class="test">⚡ TEST FEATURE</button>
+    <button id="reset">Reset Credits</button>
+    <button id="wipe">Wipe Album</button>
+    <div id="msg">Stamp new species into your album. Low bet = common finds + better dupe scrap; high bet = rare species + bigger bonuses. Album saves to your account.</div>
+  </div>
+  <div id="right">
+    <div id="bookhead">
+      <div class="t">VOLUME <span id="vol">1</span> · Prestige <span id="prestige">0</span></div>
+      <div>Page <span id="pagenum">1</span>/5 · <span id="filled">0</span>/6</div>
+    </div>
+    <div id="page"></div>
+    <div id="pages"></div>
+  </div>
+</div>
+<script>
+(function(){
+var SPECIES=['🦋','🐛','🪲','🦗','🐌','🐞','🦂','🕷','🦎','🐍','🐸','🦅','🦉','🦇','🐙','🦑','🦀','🐡','🦐','🪼','🐝','🐜','🦟','🪳','🐢','🦖','🦤','🦩','🦦','🦨'];
+var RARITY=[]; // weight per species: later ones rarer
+for(var i=0;i<30;i++)RARITY.push(1/(1+i*0.13));
+var KEY='almanac_save_v1';
+var credits=1000, bet=10;
+var state; // {vol, prestige, found:[bool*30], page}
+var spinning=false;
+var credvEl=document.getElementById('credv');
+var pageEl=document.getElementById('page');
+var msgEl=document.getElementById('msg');
+function setMsg(t){msgEl.innerHTML=t;}
+function setCred(){credvEl.textContent=Math.round(credits);}
+function load(){
+  try{var s=JSON.parse(localStorage.getItem(KEY));if(s&&s.found&&s.found.length===30)state=s;}catch(e){}
+  if(!state)state={vol:1,prestige:0,found:new Array(30).fill(false),page:0};
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
+function pageSlots(p){var a=[];for(var i=0;i<6;i++)a.push(p*6+i);return a;}
+function curMissing(){return pageSlots(state.page).filter(function(idx){return !state.found[idx];});}
+function renderPage(flashIdx){
+  pageEl.innerHTML='';
+  var slots=pageSlots(state.page);
+  var filled=0;
+  slots.forEach(function(idx){
+    var d=document.createElement('div');d.className='slot';
+    var got=state.found[idx];
+    if(got){d.classList.add('filled');filled++;d.innerHTML='<span class="em">'+SPECIES[idx]+'</span>';}
+    else{d.classList.add('miss');d.innerHTML='<span class="em">'+SPECIES[idx]+'</span><span class="lab">#'+(idx+1)+'</span>';}
+    if(flashIdx===idx)d.classList.add('flash');
+    pageEl.appendChild(d);
+  });
+  document.getElementById('filled').textContent=filled;
+  document.getElementById('pagenum').textContent=state.page+1;
+  document.getElementById('vol').textContent=state.vol;
+  document.getElementById('prestige').textContent=state.prestige;
+  var pd=document.getElementById('pages');pd.innerHTML='';
+  for(var p=0;p<5;p++){
+    var dot=document.createElement('div');dot.className='pdot';
+    var done=pageSlots(p).every(function(i){return state.found[i];});
+    if(done)dot.classList.add('done');
+    if(p===state.page)dot.classList.add('cur');
+    pd.appendChild(dot);
+  }
+  document.getElementById('betv').textContent=bet;
+}
+function pickSpeciesForReel(){
+  // weight: high bet favors rarer (toward missing rare slots); low bet favors common
+  var highBet=bet>=20;
+  // build weighted pool over all 30 species
+  var total=0, weights=[];
+  for(var i=0;i<30;i++){
+    var w=RARITY[i];
+    if(highBet)w=1/(RARITY[i]); // invert: rarer more likely
+    weights.push(w);total+=w;
+  }
+  var r=Math.random()*total;
+  for(var j=0;j<30;j++){r-=weights[j];if(r<=0)return j;}
+  return 29;
+}
+function spin(){
+  if(spinning)return;
+  if(credits<bet){setMsg("Not enough credits. Reset Credits.");return;}
+  credits-=bet;setCred();
+  spinning=true;
+  var reels=document.querySelectorAll('.reel');
+  reels.forEach(function(r){r.classList.add('spin');});
+  // golden nib chance
+  var goldenNib=Math.random()< (bet>=20?0.12:0.07);
+  setTimeout(function(){
+    var results=[];
+    for(var k=0;k<3;k++){
+      if(goldenNib && k===1){results.push('NIB');}
+      else results.push(pickSpeciesForReel());
+    }
+    reels.forEach(function(r,k){
+      r.classList.remove('spin');
+      r.textContent=results[k]==='NIB'?'🖋':SPECIES[results[k]];
+      if(results[k]==='NIB')r.classList.add('golden');else r.classList.remove('golden');
+    });
+    resolve(results);
+    spinning=false;
+  },550);
+}
+function resolve(results){
+  var win=0, newCount=0, scrap=0, nibUsed=false, lastFlash=-1;
+  var pageMissingBefore=curMissing().length;
+  for(var k=0;k<3;k++){
+    var res=results[k];
+    if(res==='NIB'){
+      // fill rarest missing slot on current page
+      var miss=curMissing();
+      if(miss.length){
+        // rarest = highest index
+        var target=miss.reduce(function(a,b){return b>a?b:a;},miss[0]);
+        state.found[target]=true;nibUsed=true;lastFlash=target;
+        win+=Math.round(bet*4*(1+target*0.05));
+        newCount++;
+      }else{scrap+=bet;}
+      continue;
+    }
+    var idx=res;
+    var onPage=pageSlots(state.page).indexOf(idx)>=0;
+    if(onPage && !state.found[idx]){
+      state.found[idx]=true;lastFlash=idx;newCount++;
+      win+=Math.round(bet*(2+ (idx%6)*0.5)); // new specimen pay, rarer pays more
+    }else{
+      // duplicate -> scrap (bigger scrap at low bet)
+      scrap+=bet>=20?Math.round(bet*0.15):Math.round(bet*0.4);
+    }
+  }
+  win+=scrap;
+  credits+=win;setCred();
+  renderPage(lastFlash);
+  var parts=[];
+  if(nibUsed)parts.push('<span class="golden">🖋 GOLDEN NIB filled your rarest gap!</span>');
+  if(newCount)parts.push(newCount+' new specimen'+(newCount>1?'s':'')+' pressed');
+  if(scrap)parts.push('scrap +'+scrap);
+  setMsg((parts.join(' · ')||'No new finds')+' → +'+win+' credits');
+  // page complete?
+  if(curMissing().length===0){
+    completePage();
+  }
+  save();
+}
+function completePage(){
+  var bonus=Math.round(bet*30*(1+state.prestige*0.5));
+  credits+=bonus;setCred();
+  // volume complete?
+  if(state.found.every(function(b){return b;})){
+    var jackpot=Math.round(bet*200*(1+state.prestige));
+    credits+=jackpot;setCred();
+    state.prestige++;state.vol++;
+    state.found=new Array(30).fill(false);state.page=0;
+    setMsg('<span class="golden">📖 VOLUME COMPLETE! ALBUM JACKPOT +'+jackpot+'! Prestige '+state.prestige+' — fresh richer volume.</span>');
+    renderPage();save();
+    return;
+  }
+  setMsg('<span class="golden">📖 PAGE COMPLETE! Bonus +'+bonus+'. Next page opens.</span>');
+  // advance to next incomplete page
+  for(var p=0;p<5;p++){if(!pageSlots(p).every(function(i){return state.found[i];})){state.page=p;break;}}
+  renderPage();save();
+}
+document.getElementById('spin').onclick=spin;
+document.getElementById('betup').onclick=function(){if(bet<50){bet+= (bet<20?10:10);renderPage();}};
+document.getElementById('betdn').onclick=function(){if(bet>10){bet-=10;renderPage();}};
+document.getElementById('test').onclick=function(){
+  // Force the signature: set the album one rare slot away from volume complete, give a NIB
+  for(var i=0;i<30;i++)state.found[i]=true;
+  // leave one missing on a page
+  state.found[29]=false;state.page=4;
+  renderPage();save();
+  setMsg('⚡ TEST: one rare species (#30) from completing the VOLUME. SPIN — Golden Nibs are boosted; press the last to trigger the ALBUM JACKPOT + prestige flip!');
+  // boost nib for next spins by temporarily... we just rely on the spin logic; nudge by setting high bet
+  bet=50;renderPage();
+};
+document.getElementById('reset').onclick=function(){credits=1000;setCred();setMsg('Credits reset to 1000. Album kept.');};
+document.getElementById('wipe').onclick=function(){state={vol:1,prestige:0,found:new Array(30).fill(false),page:0};save();renderPage();setMsg('Album wiped to Volume 1.');};
+load();setCred();renderPage();
+})();
+</script>
+</body>
+</html>

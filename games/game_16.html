@@ -1,0 +1,884 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>The Capacitor</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#26263a; --text:#e8e8f0;
+    --neon:#ff3e6e; --neon2:#3ef0c0; --gold:#ffcf4d; --dim:#5a5a72;
+    --amber:#ff9d3e; --arc:#bfe9ff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;
+    display:flex; flex-direction:column; min-height:100%;
+    -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  }
+  /* ---- top bar ---- */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px 16px; background:linear-gradient(180deg,#1b1b2b,#16161f);
+    border-bottom:1px solid #2c2c42; gap:12px; flex-wrap:wrap;
+  }
+  .title{font-weight:700; letter-spacing:.5px; font-size:clamp(15px,3.5vw,20px);}
+  .title .spark{color:var(--neon2); text-shadow:0 0 8px var(--neon2);}
+  .title .b{color:var(--neon); text-shadow:0 0 10px rgba(255,62,110,.6);}
+  .credits-wrap{text-align:right; line-height:1.1;}
+  .credits-label{font-size:10px; color:var(--dim); letter-spacing:2px;}
+  .credits{font-size:clamp(16px,4vw,24px); font-weight:700; color:var(--gold);
+    text-shadow:0 0 10px rgba(255,207,77,.45);}
+  /* ---- layout ---- */
+  .stage{
+    flex:1; display:flex; flex-direction:column; align-items:center;
+    padding:10px 12px 4px; gap:10px; width:100%; max-width:760px; margin:0 auto;
+  }
+  .main-row{
+    display:flex; gap:14px; width:100%; align-items:stretch; justify-content:center;
+    flex-wrap:wrap;
+  }
+  /* ---- capacitor ---- */
+  .cap-panel{
+    background:var(--panel); border:1px solid #30304a; border-radius:14px;
+    padding:12px 14px; display:flex; flex-direction:column; align-items:center;
+    min-width:150px; position:relative;
+  }
+  .cap-head{font-size:11px; letter-spacing:2px; color:var(--dim); margin-bottom:6px;}
+  .cap-outer{
+    position:relative; width:92px; height:230px; border-radius:14px;
+    background:linear-gradient(180deg,#101019,#0b0b12);
+    border:2px solid #3a3a55; overflow:hidden;
+    box-shadow:inset 0 0 18px #000;
+  }
+  /* terminal nub on top */
+  .cap-nub{
+    position:absolute; top:-9px; left:50%; transform:translateX(-50%);
+    width:30px; height:9px; background:#444460; border-radius:4px 4px 0 0;
+    border:1px solid #5a5a78; z-index:5;
+  }
+  .cap-fill{
+    position:absolute; left:0; right:0; bottom:0; height:0%;
+    background:linear-gradient(180deg,var(--neon2),#1fae8a);
+    box-shadow:0 0 18px var(--neon2),0 0 40px rgba(62,240,192,.5);
+    transition:height .28s cubic-bezier(.3,.9,.3,1), background .3s;
+  }
+  .cap-fill.over{
+    background:linear-gradient(180deg,var(--amber),#c2611f);
+    box-shadow:0 0 22px var(--amber),0 0 46px rgba(255,157,62,.55);
+  }
+  .cap-fill.danger{ animation:fillpulse .5s infinite alternate; }
+  @keyframes fillpulse{ from{filter:brightness(1)} to{filter:brightness(1.45)} }
+  .cap-shine{
+    position:absolute; top:4px; left:8px; width:14px; bottom:4px; border-radius:8px;
+    background:linear-gradient(90deg,rgba(255,255,255,.18),rgba(255,255,255,0));
+    pointer-events:none;
+  }
+  /* safe fill line */
+  .safe-line{
+    position:absolute; left:-2px; right:-2px; height:0; border-top:2px dashed var(--amber);
+    z-index:4; pointer-events:none; box-shadow:0 0 6px rgba(255,157,62,.6);
+  }
+  .safe-tag{
+    position:absolute; right:-7px; top:-9px; font-size:8px; color:var(--amber);
+    background:var(--bg); padding:0 3px; border-radius:3px; letter-spacing:1px;
+    transform:translateX(100%);
+  }
+  .cap-readout{margin-top:8px; text-align:center; line-height:1.25;}
+  .charge-val{font-size:22px; font-weight:700; color:var(--neon2); text-shadow:0 0 8px rgba(62,240,192,.5);}
+  .charge-val.over{color:var(--amber); text-shadow:0 0 8px rgba(255,157,62,.6);}
+  .charge-sub{font-size:10px; color:var(--dim); letter-spacing:1px;}
+  .leak-ind{font-size:10px; color:#8a8aa6; margin-top:3px;}
+  .leak-ind b{color:var(--neon);}
+  .charged-by{font-size:9px; color:var(--dim); margin-top:4px; letter-spacing:1px; min-height:11px;}
+
+  /* ---- contact board ---- */
+  .board-panel{
+    background:var(--panel); border:1px solid #30304a; border-radius:14px;
+    padding:12px; display:flex; flex-direction:column; align-items:center; flex:1;
+    min-width:240px; position:relative;
+  }
+  .board-head{font-size:11px; letter-spacing:2px; color:var(--dim); margin-bottom:8px; align-self:flex-start;}
+  .board-wrap{position:relative; width:100%; display:flex; justify-content:center;}
+  .board{
+    display:grid; grid-template-columns:repeat(5,1fr); gap:9px;
+    width:100%; max-width:300px; aspect-ratio:1/1; position:relative; z-index:2;
+  }
+  .node{
+    position:relative; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#23233a,#141420);
+    border:1px solid #34344e; display:flex; align-items:center; justify-content:center;
+    font-size:clamp(9px,2.4vw,13px); font-weight:700; color:#4a4a64;
+    transition:transform .12s, color .25s, box-shadow .25s, background .25s;
+    aspect-ratio:1/1;
+  }
+  .node .x{font-size:.6em; opacity:.7; margin-right:1px;}
+  .node.lit{
+    color:#06121a;
+    background:radial-gradient(circle at 35% 30%,#eafcff,var(--neon2));
+    border-color:#bff7e6;
+    box-shadow:0 0 14px var(--neon2),0 0 26px rgba(62,240,192,.55);
+    transform:scale(1.12);
+  }
+  .node.lit.big{
+    background:radial-gradient(circle at 35% 30%,#fff7df,var(--gold));
+    box-shadow:0 0 16px var(--gold),0 0 30px rgba(255,207,77,.6);
+    border-color:#ffe9a8; color:#2a1d00;
+  }
+  .node.hot{ outline:2px solid var(--arc); outline-offset:1px; }
+  /* arc lines drawn on canvas overlay */
+  #arcLayer{position:absolute; inset:0; width:100%; height:100%; z-index:3; pointer-events:none;}
+
+  .mult-readout{
+    margin-top:10px; text-align:center; min-height:30px; display:flex;
+    flex-direction:column; justify-content:center;
+  }
+  .mult-big{font-size:clamp(18px,5vw,26px); font-weight:800; color:var(--gold);
+    text-shadow:0 0 12px rgba(255,207,77,.5); line-height:1;}
+  .mult-cap{font-size:10px; color:var(--dim); letter-spacing:1px;}
+
+  /* ---- controls ---- */
+  .bet-row{
+    display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center;
+    background:var(--panel); border:1px solid #30304a; border-radius:12px;
+    padding:8px 12px; width:100%;
+  }
+  .bet-label{font-size:11px; color:var(--dim); letter-spacing:1px;}
+  .bet-val{font-size:18px; font-weight:700; color:var(--neon2); min-width:46px; text-align:center;}
+  button{
+    font-family:inherit; cursor:pointer; border:none; border-radius:10px;
+    font-weight:700; letter-spacing:.5px; color:var(--text); transition:transform .08s, filter .15s, box-shadow .15s;
+    user-select:none; -webkit-tap-highlight-color:transparent;
+  }
+  button:active{transform:translateY(1px) scale(.985);}
+  button:disabled{opacity:.4; cursor:not-allowed; filter:grayscale(.5);}
+  .btn-step{
+    width:36px; height:36px; font-size:18px; background:var(--panel2);
+    border:1px solid #3a3a55; line-height:1;
+  }
+  .btn-step:hover:not(:disabled){filter:brightness(1.3);}
+  .action-row{display:flex; gap:10px; width:100%;}
+  .btn-charge{
+    flex:1; padding:15px 8px; font-size:clamp(14px,3.6vw,18px);
+    background:linear-gradient(180deg,#2bd4ac,#159d7c);
+    color:#06201a; box-shadow:0 4px 0 #0c5e49, 0 0 16px rgba(62,240,192,.35);
+  }
+  .btn-charge:hover:not(:disabled){filter:brightness(1.08); box-shadow:0 4px 0 #0c5e49,0 0 24px rgba(62,240,192,.6);}
+  .btn-charge:active:not(:disabled){box-shadow:0 1px 0 #0c5e49;}
+  .btn-discharge{
+    flex:1; padding:15px 8px; font-size:clamp(14px,3.6vw,18px);
+    background:linear-gradient(180deg,#ff5c84,#d62357);
+    color:#fff; box-shadow:0 4px 0 #8c1336, 0 0 16px rgba(255,62,110,.4);
+  }
+  .btn-discharge:hover:not(:disabled){filter:brightness(1.08); box-shadow:0 4px 0 #8c1336,0 0 26px rgba(255,62,110,.7);}
+  .btn-discharge:active:not(:disabled){box-shadow:0 1px 0 #8c1336;}
+  .util-row{display:flex; gap:8px; width:100%; flex-wrap:wrap;}
+  .btn-util{
+    flex:1; padding:9px 6px; font-size:11px; background:var(--panel2);
+    border:1px solid #3a3a55; min-width:90px; letter-spacing:1px;
+  }
+  .btn-util:hover:not(:disabled){filter:brightness(1.3);}
+  .btn-test{ color:var(--gold); border-color:#5c4a14; }
+  .btn-test:hover:not(:disabled){box-shadow:0 0 14px rgba(255,207,77,.5);}
+
+  /* ---- message log ---- */
+  .log{
+    width:100%; max-width:760px; margin:0 auto; text-align:center; padding:8px 12px 12px;
+    font-size:clamp(12px,3vw,14px); min-height:20px; letter-spacing:.3px;
+    color:#cfcfe4;
+  }
+  .log .good{color:var(--gold); font-weight:700;}
+  .log .arc{color:var(--neon2); font-weight:700;}
+  .log .bad{color:var(--neon); font-weight:700;}
+
+  /* ---- chain lightning banner ---- */
+  .banner{
+    position:fixed; inset:0; display:none; align-items:center; justify-content:center;
+    flex-direction:column; z-index:50; pointer-events:none;
+    background:radial-gradient(circle at center,rgba(255,207,77,.12),rgba(10,10,18,.82));
+  }
+  .banner.show{display:flex; animation:bfade .25s ease;}
+  @keyframes bfade{from{opacity:0}to{opacity:1}}
+  .banner .bolt{font-size:clamp(50px,16vw,120px); filter:drop-shadow(0 0 18px var(--gold)); animation:boltshake .12s infinite;}
+  @keyframes boltshake{0%{transform:rotate(-4deg) scale(1)}50%{transform:rotate(4deg) scale(1.08)}100%{transform:rotate(-4deg) scale(1)}}
+  .banner .bt{
+    font-size:clamp(22px,7vw,46px); font-weight:900; letter-spacing:2px;
+    color:var(--gold); text-shadow:0 0 20px var(--gold),0 0 40px rgba(255,207,77,.6);
+    text-align:center; line-height:1.05;
+  }
+  .banner .bsub{font-size:clamp(14px,4vw,22px); color:var(--neon2); margin-top:6px; font-weight:700;}
+
+  /* floating win text */
+  .float{
+    position:fixed; left:50%; top:42%; transform:translate(-50%,-50%);
+    font-size:clamp(26px,8vw,52px); font-weight:900; color:var(--gold); z-index:40;
+    text-shadow:0 0 18px rgba(255,207,77,.7); pointer-events:none; opacity:0;
+  }
+  .float.go{animation:floatpop 1.15s ease forwards;}
+  @keyframes floatpop{
+    0%{opacity:0; transform:translate(-50%,-30%) scale(.6)}
+    25%{opacity:1; transform:translate(-50%,-50%) scale(1.05)}
+    75%{opacity:1; transform:translate(-50%,-55%) scale(1)}
+    100%{opacity:0; transform:translate(-50%,-75%) scale(.95)}
+  }
+  /* gameover overlay */
+  .gameover{
+    position:fixed; inset:0; display:none; align-items:center; justify-content:center;
+    flex-direction:column; gap:14px; background:rgba(10,10,18,.9); z-index:60; text-align:center; padding:20px;
+  }
+  .gameover.show{display:flex;}
+  .gameover h2{color:var(--neon); margin:0; font-size:clamp(20px,6vw,30px);}
+  .gameover p{color:var(--dim); margin:0; max-width:300px;}
+  .btn-bigreset{
+    padding:14px 28px; font-size:16px; background:linear-gradient(180deg,#2bd4ac,#159d7c);
+    color:#06201a; box-shadow:0 4px 0 #0c5e49;
+  }
+  .screenflash{position:fixed; inset:0; background:var(--arc); opacity:0; pointer-events:none; z-index:45;}
+  .screenflash.go{animation:flash .25s ease;}
+  @keyframes flash{0%{opacity:.0}30%{opacity:.5}100%{opacity:0}}
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="title"><span class="spark">⚡</span> THE <span class="b">CAPACITOR</span></div>
+    <div class="credits-wrap">
+      <div class="credits-label">CREDITS</div>
+      <div class="credits" id="credits">1000</div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="main-row">
+      <!-- capacitor -->
+      <div class="cap-panel">
+        <div class="cap-head">CHARGE BANK</div>
+        <div class="cap-outer" id="capOuter">
+          <div class="cap-nub"></div>
+          <div class="cap-fill" id="capFill"></div>
+          <div class="cap-shine"></div>
+          <div class="safe-line" id="safeLine"><span class="safe-tag">SAFE</span></div>
+        </div>
+        <div class="cap-readout">
+          <div class="charge-val" id="chargeVal">0</div>
+          <div class="charge-sub">STORED CHARGE</div>
+          <div class="leak-ind">leak <b id="leakRate">−2/rnd</b></div>
+          <div class="charged-by" id="chargedBy"></div>
+        </div>
+      </div>
+
+      <!-- contact board -->
+      <div class="board-panel">
+        <div class="board-head">CONTACT BOARD</div>
+        <div class="board-wrap">
+          <div class="board" id="board"></div>
+          <canvas id="arcLayer"></canvas>
+        </div>
+        <div class="mult-readout">
+          <div class="mult-big" id="multBig">—</div>
+          <div class="mult-cap" id="multCap">total multiplier</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- bet -->
+    <div class="bet-row">
+      <span class="bet-label">CHARGE/PRESS</span>
+      <button class="btn-step" id="betDown" aria-label="decrease bet">−</button>
+      <span class="bet-val" id="betVal">10</span>
+      <button class="btn-step" id="betUp" aria-label="increase bet">+</button>
+      <span class="bet-label" id="safeInfo">safe fill ≈ 200</span>
+    </div>
+
+    <!-- actions -->
+    <div class="action-row">
+      <button class="btn-charge" id="btnCharge">⚡ CHARGE</button>
+      <button class="btn-discharge" id="btnDischarge">🔌 DISCHARGE</button>
+    </div>
+
+    <!-- utils -->
+    <div class="util-row">
+      <button class="btn-util btn-test" id="btnTest">⚡ TEST FEATURE</button>
+      <button class="btn-util" id="btnReset">RESET</button>
+    </div>
+  </div>
+
+  <div class="log" id="log">Feed credits into the bank with <b>CHARGE</b>. <b>DISCHARGE</b> arcs it across the board for a payout.</div>
+
+  <!-- overlays -->
+  <div class="banner" id="banner">
+    <div class="bolt">⚡</div>
+    <div class="bt">CHAIN<br>LIGHTNING</div>
+    <div class="bsub" id="bannerSub"></div>
+  </div>
+  <div class="float" id="floatWin"></div>
+  <div class="screenflash" id="flash"></div>
+  <div class="gameover" id="gameover">
+    <h2>BANK DEPLETED</h2>
+    <p>You're out of credits and the cap is empty. Recharge the bench and try again.</p>
+    <button class="btn-bigreset" id="btnBigReset">↻ RESET BENCH</button>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- config ----------
+  var GRID = 5;                 // 5x5 = 25 nodes
+  var NODE_COUNT = GRID*GRID;
+  var START_CREDITS = 1000;
+  var MAX_CHARGE = 1000;        // top of gauge (full discharge target)
+  var SAFE_FRACTION = 0.55;     // safe fill line as fraction of MAX (recalced w/ bet)
+  var LEAK_PER_ROUND = 2;       // base leak
+  var BETS = [5,10,25,50,100];
+
+  // node multiplier values laid out on the board (varied; corners/center juicier)
+  // index = r*GRID + c
+  var NODE_MULT = [];
+  (function buildMults(){
+    // base small values with a few hot spots
+    var base = [
+      0.3,0.5,0.8,0.5,0.3,
+      0.5,1.0,1.5,1.0,0.5,
+      0.8,1.5,3.0,1.5,0.8,
+      0.5,1.0,1.5,1.0,0.5,
+      0.3,0.5,0.8,0.5,0.3
+    ];
+    NODE_MULT = base.slice();
+  })();
+
+  // ---------- state ----------
+  var S = {
+    credits: START_CREDITS,
+    charge: 0,
+    bet: 10,
+    chargedBy: "",
+    busy: false,
+    forceFull: false
+  };
+  var PLAYERS = ["RUSTY","SPARKS","DYNAMO","OHM-3","VOLTA","ZAP","FUSE"];
+
+  // ---------- elements ----------
+  var el = {};
+  ["credits","capFill","safeLine","chargeVal","leakRate","chargedBy","board",
+   "arcLayer","multBig","multCap","betVal","betDown","betUp","safeInfo",
+   "btnCharge","btnDischarge","btnTest","btnReset","log","banner","bannerSub",
+   "floatWin","flash","gameover","btnBigReset","capOuter","capFill"].forEach(function(id){
+    el[id]=document.getElementById(id);
+  });
+
+  var nodes = [];   // node DOM elements
+  var ctx = el.arcLayer.getContext("2d");
+
+  // ---------- helpers ----------
+  function clamp(v,a,b){return v<a?a:(v>b?b:v);}
+  function rnd(){return Math.random();}
+  function ri(n){return Math.floor(Math.random()*n);}
+  function fmt(n){return Math.round(n).toLocaleString("en-US");}
+
+  function safeThreshold(){
+    // safe line in charge units; mildly lower for big bets (reach it sooner relative to swing)
+    return Math.round(MAX_CHARGE*SAFE_FRACTION);
+  }
+
+  function setLog(html){ el.log.innerHTML = html; }
+
+  // ---------- build board ----------
+  function buildBoard(){
+    el.board.innerHTML="";
+    nodes=[];
+    for(var i=0;i<NODE_COUNT;i++){
+      var d=document.createElement("div");
+      d.className="node";
+      var m=NODE_MULT[i];
+      d.innerHTML='<span class="x">×</span>'+ (m%1===0? m : m.toFixed(1));
+      el.board.appendChild(d);
+      nodes.push(d);
+    }
+  }
+
+  function clearBoard(){
+    for(var i=0;i<nodes.length;i++){
+      nodes[i].className="node";
+    }
+    el.multBig.textContent="—";
+    el.multCap.textContent="total multiplier";
+    sizeCanvas();
+    ctx.clearRect(0,0,el.arcLayer.width,el.arcLayer.height);
+  }
+
+  function sizeCanvas(){
+    var r=el.board.getBoundingClientRect();
+    el.arcLayer.width = r.width;
+    el.arcLayer.height = r.height;
+    el.arcLayer.style.width=r.width+"px";
+    el.arcLayer.style.height=r.height+"px";
+  }
+
+  // center point of node i relative to board
+  function nodeCenter(i){
+    var br=el.board.getBoundingClientRect();
+    var nr=nodes[i].getBoundingClientRect();
+    return { x: nr.left-br.left + nr.width/2, y: nr.top-br.top + nr.height/2 };
+  }
+
+  // ---------- render ----------
+  function render(){
+    el.credits.textContent = fmt(S.credits);
+    el.chargeVal.textContent = fmt(S.charge);
+    el.betVal.textContent = S.bet;
+
+    var pct = clamp(S.charge / MAX_CHARGE,0,1)*100;
+    el.capFill.style.height = pct+"%";
+
+    var safe = safeThreshold();
+    var safePct = clamp(safe/MAX_CHARGE,0,1)*100;
+    el.safeLine.style.bottom = safePct+"%";
+    el.safeInfo.textContent = "safe fill ≈ "+safe;
+
+    var over = S.charge > safe;
+    el.capFill.classList.toggle("over", over);
+    el.chargeVal.classList.toggle("over", over);
+    // danger pulse when getting near full while over safe
+    var danger = over && S.charge > safe + (MAX_CHARGE-safe)*0.45;
+    el.capFill.classList.toggle("danger", danger);
+
+    el.leakRate.textContent = "−"+currentLeak()+"/rnd";
+    el.chargedBy.textContent = S.charge>0 && S.chargedBy ? ("charged by "+S.chargedBy) : "";
+
+    // disable discharge if nothing stored
+    el.btnDischarge.disabled = S.busy || S.charge<=0;
+    el.btnCharge.disabled = S.busy || S.credits < S.bet;
+    el.btnTest.disabled = S.busy;
+    el.betUp.disabled = S.busy;
+    el.betDown.disabled = S.busy;
+
+    // self-arc risk hint
+    if(over && !S.busy){
+      var risk = selfArcChance();
+      if(S.charge>0){
+        // subtle: only update log hint if idle-ish handled elsewhere
+      }
+    }
+  }
+
+  function currentLeak(){
+    // leak scales a touch with how full it is, but stays small
+    var extra = Math.floor((S.charge/MAX_CHARGE)*3);
+    return LEAK_PER_ROUND + extra;
+  }
+
+  function selfArcChance(){
+    // 0 below safe; rises as you go over, up to ~0.5 near full
+    var safe = safeThreshold();
+    if(S.charge<=safe) return 0;
+    var over = (S.charge-safe)/(MAX_CHARGE-safe); // 0..1+
+    over = clamp(over,0,1);
+    // testing-friendly: noticeably high so designer sees it
+    return clamp(0.12 + over*0.42, 0, 0.6);
+  }
+
+  // ---------- actions ----------
+  function doCharge(){
+    if(S.busy) return;
+    if(S.credits < S.bet){ setLog('<span class="bad">Not enough credits</span> to add that charge — lower the bet or discharge.'); return; }
+
+    S.credits -= S.bet;
+    // leak nibbles existing charge first
+    var leak = S.charge>0 ? currentLeak() : 0;
+    var added = S.bet;
+    S.charge = Math.max(0, S.charge - leak) + added;
+    if(S.charge > MAX_CHARGE) S.charge = MAX_CHARGE;
+    S.chargedBy = "YOU";
+
+    var safe = safeThreshold();
+    render();
+
+    // pulse the fill
+    el.capFill.animate(
+      [{filter:"brightness(1.7)"},{filter:"brightness(1)"}],
+      {duration:260, easing:"ease-out"}
+    );
+
+    if(S.charge >= MAX_CHARGE){
+      setLog('Cap is <span class="good">MAXED ⚡</span> — DISCHARGE now for a shot at <span class="good">CHAIN LIGHTNING</span>!');
+    } else if(S.charge > safe){
+      var risk = Math.round(selfArcChance()*100);
+      setLog('Over the <span style="color:var(--amber)">SAFE line</span> — bigger arcs, but ~'+risk+'% <span class="bad">self-arc</span> risk per charge.');
+    } else {
+      setLog('Charging… stored <b>'+fmt(S.charge)+'</b> (leak −'+leak+'). Keep feeding or discharge.');
+    }
+
+    // self-arc check AFTER adding, only if over safe
+    if(S.charge > safe){
+      if(rnd() < selfArcChance()){
+        // premature weak discharge
+        selfArc();
+        return;
+      }
+    }
+    checkBroke();
+  }
+
+  function setBet(dir){
+    if(S.busy) return;
+    var i = BETS.indexOf(S.bet);
+    if(i<0) i=1;
+    i = clamp(i+dir,0,BETS.length-1);
+    S.bet = BETS[i];
+    render();
+    setLog('Charge per press set to <span class="arc">'+S.bet+'</span>.');
+  }
+
+  // compute arc count from stored charge
+  function arcCountFor(charge){
+    // ~1 arc per (MAX/12) charge, min 1 when discharging anything
+    var n = Math.round(charge / (MAX_CHARGE/14));
+    return clamp(n,1,NODE_COUNT+4);
+  }
+
+  // weighted random walk lighting nodes
+  function runDischarge(opts){
+    opts = opts || {};
+    var charge = S.charge;
+    if(charge<=0){ return; }
+
+    var isFull = S.forceFull || charge >= MAX_CHARGE;
+    var selfWeak = !!opts.selfArc;
+
+    // arc count
+    var arcs;
+    if(isFull){
+      arcs = NODE_COUNT + 6;       // plenty to light whole board
+    } else if(selfWeak){
+      arcs = clamp(Math.round(arcCountFor(charge)*0.35),1,4); // weak
+    } else {
+      arcs = arcCountFor(charge);
+    }
+
+    // empty the cap now (charge consumed)
+    var storedCharge = charge;
+    S.charge = 0;
+    S.busy = true;
+    S.forceFull = false;
+    S.chargedBy = "";
+    render();
+    clearBoard();
+
+    // build the sequence of nodes the arcs hop through (random walk on grid)
+    var sequence = buildArcSequence(arcs, isFull, selfWeak);
+
+    // animate
+    animateArcs(sequence, function(litSet){
+      finishDischarge(litSet, storedCharge, isFull, selfWeak);
+    });
+  }
+
+  function neighborsOf(idx){
+    var r=Math.floor(idx/GRID), c=idx%GRID, out=[];
+    if(r>0)out.push(idx-GRID);
+    if(r<GRID-1)out.push(idx+GRID);
+    if(c>0)out.push(idx-1);
+    if(c<GRID-1)out.push(idx+1);
+    // diagonals too for chaining flavor
+    if(r>0&&c>0)out.push(idx-GRID-1);
+    if(r>0&&c<GRID-1)out.push(idx-GRID+1);
+    if(r<GRID-1&&c>0)out.push(idx+GRID-1);
+    if(r<GRID-1&&c<GRID-1)out.push(idx+GRID+1);
+    return out;
+  }
+
+  // produce ordered list of {from,to} hops + which nodes light
+  function buildArcSequence(arcs, isFull, selfWeak){
+    var seq=[];
+    var lit={};
+    var current = ri(NODE_COUNT);  // start node
+    lit[current]=true;
+    seq.push({from:null,to:current});
+
+    var hopsTarget = arcs;
+    var guard=0;
+
+    if(isFull){
+      // ensure full coverage: do a walk, then sweep any remaining unlit
+      // first some chaotic hops
+      for(var h=0; h<NODE_COUNT*2 && Object.keys(lit).length<NODE_COUNT; h++){
+        var ns = neighborsOf(current);
+        var nxt = ns[ri(ns.length)];
+        seq.push({from:current,to:nxt});
+        lit[nxt]=true; current=nxt;
+      }
+      // sweep leftovers
+      for(var i=0;i<NODE_COUNT;i++){
+        if(!lit[i]){ seq.push({from:current,to:i}); lit[i]=true; current=i; }
+      }
+      return {seq:seq, lit:lit, full:true};
+    }
+
+    while(seq.length-1 < hopsTarget && guard<400){
+      guard++;
+      var nb = neighborsOf(current);
+      // bias: prefer unlit, and occasionally jump to a random hot-ish node
+      var pickPool = nb.filter(function(n){return !lit[n];});
+      var nextN;
+      if(pickPool.length && rnd()<0.78){
+        nextN = pickPool[ri(pickPool.length)];
+      } else if(rnd()<0.12 && !selfWeak){
+        // rare long jump
+        nextN = ri(NODE_COUNT);
+      } else {
+        nextN = nb[ri(nb.length)];
+      }
+      seq.push({from:current,to:nextN});
+      lit[nextN]=true;
+      current=nextN;
+    }
+    return {seq:seq, lit:lit, full:false};
+  }
+
+  function animateArcs(data, done){
+    var seq = data.seq;
+    var litOrder = [];
+    // unique order of newly-lit nodes
+    var seen={};
+    for(var i=0;i<seq.length;i++){
+      var t=seq[i].to;
+      if(!seen[t]){seen[t]=true; litOrder.push(t);}
+    }
+
+    sizeCanvas();
+    ctx.clearRect(0,0,el.arcLayer.width,el.arcLayer.height);
+
+    var totalMult=0;
+    var step=0;
+    // speed: faster when many hops so full discharge isn't too long
+    var perStep = clamp(Math.round(520/Math.max(6,seq.length))*1.2, 26, 95);
+
+    function drawArc(a,b,strong){
+      if(a==null) return;
+      var p1=nodeCenter(a), p2=nodeCenter(b);
+      ctx.save();
+      ctx.lineCap="round";
+      // jagged lightning between p1 and p2
+      var segs=4;
+      ctx.beginPath();
+      ctx.moveTo(p1.x,p1.y);
+      for(var s=1;s<segs;s++){
+        var t=s/segs;
+        var x=p1.x+(p2.x-p1.x)*t + (rnd()-0.5)*10;
+        var y=p1.y+(p2.y-p1.y)*t + (rnd()-0.5)*10;
+        ctx.lineTo(x,y);
+      }
+      ctx.lineTo(p2.x,p2.y);
+      ctx.strokeStyle = strong? "rgba(255,230,150,0.95)":"rgba(191,233,255,0.9)";
+      ctx.lineWidth = strong?3:2;
+      ctx.shadowColor = strong? "rgba(255,207,77,0.9)":"rgba(62,240,192,0.9)";
+      ctx.shadowBlur = 12;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function fadeCanvas(){
+      // gentle fade of old arcs so the board doesn't get fully cluttered
+      ctx.save();
+      ctx.globalCompositeOperation="destination-out";
+      ctx.fillStyle="rgba(0,0,0,0.10)";
+      ctx.fillRect(0,0,el.arcLayer.width,el.arcLayer.height);
+      ctx.restore();
+    }
+
+    var timer = setInterval(function(){
+      if(step>=seq.length){
+        clearInterval(timer);
+        // final: make sure all lit nodes have value counted
+        done(data.lit);
+        return;
+      }
+      var hop=seq[step];
+      fadeCanvas();
+      var strong = data.full;
+      drawArc(hop.from,hop.to,strong);
+
+      var idx=hop.to;
+      var node=nodes[idx];
+      if(node && !node.classList.contains("lit")){
+        node.classList.add("lit");
+        if(NODE_MULT[idx]>=2) node.classList.add("big");
+        node.classList.add("hot");
+        (function(n){ setTimeout(function(){ n.classList.remove("hot"); },180); })(node);
+        totalMult += NODE_MULT[idx];
+        // live tally
+        el.multBig.textContent = "×"+totalMult.toFixed(1);
+        el.multCap.textContent = "arcs firing…";
+        // small pop
+        node.animate([{transform:"scale(1.35)"},{transform:"scale(1.12)"}],{duration:160,easing:"ease-out"});
+      }
+      step++;
+    }, perStep);
+  }
+
+  function finishDischarge(litSet, storedCharge, isFull, selfWeak){
+    // tally multiplier from all lit nodes
+    var totalMult=0, litCount=0;
+    for(var k in litSet){ if(litSet.hasOwnProperty(k)){ totalMult += NODE_MULT[+k]; litCount++; } }
+
+    var fullBoard = (litCount >= NODE_COUNT);
+
+    // base payout
+    var payout = storedCharge * totalMult;
+
+    // chain lightning jackpot bonus on full board
+    var jackpot=false;
+    if(fullBoard){
+      jackpot=true;
+      payout *= 3; // JACKPOT multiplier on top of full-board mult sum
+    }
+    if(selfWeak){
+      // already weak via few arcs + this safety floor
+      payout *= 0.6;
+    }
+
+    payout = Math.round(payout);
+    if(payout<0) payout=0;
+
+    el.multBig.textContent = "×"+totalMult.toFixed(1);
+    el.multCap.textContent = litCount+" / "+NODE_COUNT+" nodes lit";
+
+    // award
+    S.credits += payout;
+
+    // FX + messaging
+    if(jackpot){
+      bigBanner(payout, totalMult);
+      flashScreen();
+      floatWin("⚡ "+fmt(payout)+" ⚡");
+      setLog('<span class="good">CHAIN LIGHTNING!</span> Whole board lit — ×'+totalMult.toFixed(1)+' ×3 jackpot on '+fmt(storedCharge)+' charge = <span class="good">+'+fmt(payout)+'</span>');
+    } else if(selfWeak){
+      floatWin("+"+fmt(payout));
+      setLog('<span class="bad">SELF-ARC!</span> Greedy cap dumped early — only '+litCount+' nodes, weak ×'+totalMult.toFixed(1)+' = <span class="bad">+'+fmt(payout)+'</span> (a chosen discharge pays far more).');
+    } else {
+      if(payout>0) floatWin("+"+fmt(payout));
+      var cls = payout>=storedCharge ? "good":"arc";
+      setLog('Discharge: '+litCount+' nodes, ×'+totalMult.toFixed(1)+' on '+fmt(storedCharge)+' charge = <span class="'+cls+'">+'+fmt(payout)+'</span>. Cap empty — start charging again.');
+    }
+
+    S.busy=false;
+    render();
+
+    // a new "owner" loads in if you walked off? keep simple: cap empty now.
+    setTimeout(checkBroke, 400);
+  }
+
+  // self-arc: premature weak discharge
+  function selfArc(){
+    setLog('<span class="bad">⚡ SELF-ARC TRIGGERED ⚡</span> the over-full cap let go on its own…');
+    runDischarge({selfArc:true});
+  }
+
+  // ---------- feature test ----------
+  function testFeature(){
+    if(S.busy) return;
+    // force a full-charge chain lightning discharge regardless of current state.
+    // give it real charge so payout is meaningful; don't charge the player for the test.
+    S.charge = MAX_CHARGE;
+    S.chargedBy = "TEST";
+    S.forceFull = true;
+    render();
+    setLog('<span class="good">TEST:</span> cap force-maxed — firing a <b>FULL DISCHARGE</b> for CHAIN LIGHTNING…');
+    // brief beat so the maxed cap is visible, then discharge
+    setTimeout(function(){ runDischarge({forced:true}); }, 420);
+  }
+
+  function maybeInheritCap(){
+    // on reset / load, sometimes a previous player left a charged cap (persistence flavor)
+    if(rnd()<0.5){
+      var lvl = 40 + ri(Math.round(safeThreshold()*0.8));
+      S.charge = lvl;
+      S.chargedBy = PLAYERS[ri(PLAYERS.length)];
+      setLog('A parked cap was left <b>charged ('+fmt(lvl)+')</b> by <span class="arc">'+S.chargedBy+'</span> — inherit it, or discharge to claim.');
+    } else {
+      S.charge=0; S.chargedBy="";
+      setLog('Fresh bench. Feed credits with <b>CHARGE</b>, then <b>DISCHARGE</b> across the board.');
+    }
+  }
+
+  // ---------- FX ----------
+  function floatWin(txt){
+    el.floatWin.textContent=txt;
+    el.floatWin.classList.remove("go"); void el.floatWin.offsetWidth;
+    el.floatWin.classList.add("go");
+  }
+  function flashScreen(){
+    el.flash.classList.remove("go"); void el.flash.offsetWidth;
+    el.flash.classList.add("go");
+  }
+  function bigBanner(payout, mult){
+    el.bannerSub.textContent = "FULL BOARD  ·  +"+fmt(payout);
+    el.banner.classList.add("show");
+    setTimeout(function(){ el.banner.classList.remove("show"); }, 1900);
+  }
+
+  // ---------- broke / reset ----------
+  function checkBroke(){
+    if(S.credits < BETS[0] && S.charge<=0 && !S.busy){
+      el.gameover.classList.add("show");
+    }
+  }
+  function fullReset(){
+    S.credits=START_CREDITS;
+    S.bet=10;
+    S.busy=false;
+    S.forceFull=false;
+    el.gameover.classList.remove("show");
+    el.banner.classList.remove("show");
+    clearBoard();
+    maybeInheritCap();
+    render();
+  }
+
+  // ---------- wire up ----------
+  el.btnCharge.addEventListener("click", function(){ try{doCharge();}catch(e){safe(e);} });
+  el.btnDischarge.addEventListener("click", function(){ try{ if(!S.busy&&S.charge>0) runDischarge({}); }catch(e){safe(e);} });
+  el.btnTest.addEventListener("click", function(){ try{testFeature();}catch(e){safe(e);} });
+  el.btnReset.addEventListener("click", function(){ try{fullReset();}catch(e){safe(e);} });
+  el.btnBigReset.addEventListener("click", function(){ try{fullReset();}catch(e){safe(e);} });
+  el.betUp.addEventListener("click", function(){ try{setBet(1);}catch(e){safe(e);} });
+  el.betDown.addEventListener("click", function(){ try{setBet(-1);}catch(e){safe(e);} });
+
+  // keyboard: space=charge, enter=discharge, t=test
+  document.addEventListener("keydown", function(e){
+    if(e.repeat) return;
+    var k=e.key.toLowerCase();
+    if(k===" "||k==="spacebar"){ e.preventDefault(); if(!el.btnCharge.disabled) doCharge(); }
+    else if(k==="enter"){ if(!el.btnDischarge.disabled && S.charge>0) runDischarge({}); }
+    else if(k==="t"){ if(!S.busy) testFeature(); }
+    else if(k==="r"){ fullReset(); }
+  });
+
+  window.addEventListener("resize", function(){ sizeCanvas(); });
+
+  // error guard so it never dies to a blank screen
+  function safe(err){
+    try{ console.error(err); }catch(_){}
+    S.busy=false;
+    try{ render(); }catch(_){}
+    setLog('<span class="bad">Hiccup recovered.</span> Carry on charging.');
+  }
+  window.addEventListener("error", function(ev){ safe(ev.error||ev.message); });
+
+  // ---------- boot ----------
+  function boot(){
+    buildBoard();
+    sizeCanvas();
+    // start fresh (no inherited cap on very first load so it's clear)
+    S.charge=0; S.chargedBy="";
+    render();
+    clearBoard();
+  }
+  boot();
+
+})();
+</script>
+</body>
+</html>

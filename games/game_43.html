@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spinplate Diner</title>
+<style>
+  html,body{margin:0;height:100%;}
+  *{box-sizing:border-box;}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;
+    display:flex;flex-direction:column;height:100%;overflow:hidden;}
+  #top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;
+    background:#1e1e2e;border-bottom:2px solid #ff3e6e;flex:0 0 auto;}
+  #title{font-weight:bold;font-size:18px;color:#ff3e6e;letter-spacing:1px;}
+  #credits{font-size:16px;color:#ffcf4d;}
+  #wrap{flex:1 1 auto;display:flex;flex-direction:column;padding:10px;gap:10px;overflow:auto;min-height:0;
+    align-items:center;justify-content:center;}
+  #rush{font-size:20px;color:#ff3e6e;font-weight:bold;min-height:24px;text-align:center;display:none;
+    animation:flash .5s infinite alternate;}
+  @keyframes flash{from{opacity:.4}to{opacity:1}}
+  #plates{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;align-items:flex-end;min-height:160px;}
+  .plate{width:110px;display:flex;flex-direction:column;align-items:center;cursor:pointer;}
+  .disc{position:relative;width:84px;height:84px;}
+  .disc canvas{position:absolute;inset:0;}
+  .disc .face{position:absolute;inset:14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#cfd2e0);
+    display:flex;align-items:center;justify-content:center;font-weight:bold;color:#14141f;font-size:14px;}
+  .plate.gold .disc .face{background:radial-gradient(circle at 35% 30%,#fff6c8,#ffcf4d);}
+  .plate.crashed{opacity:.35;}
+  .plate.crashed .face{background:#5a2330;color:#ff3e6e;}
+  .pole{width:6px;height:40px;background:#44445c;}
+  .val{font-size:12px;color:#ffcf4d;margin-top:2px;}
+  .crashval{color:#ff3e6e;}
+  #till{font-size:18px;color:#3ef0c0;}
+  #controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:6px;}
+  button{background:#ff3e6e;color:#fff;border:none;padding:10px 14px;border-radius:6px;font-weight:bold;
+    cursor:pointer;font-family:inherit;font-size:13px;}
+  button.sec{background:#26263a;color:#3ef0c0;border:1px solid #3ef0c0;}
+  button.flick{background:#26263a;color:#ffcf4d;border:1px solid #ffcf4d;}
+  button.flick.armed{background:#ffcf4d;color:#14141f;}
+  button.test{background:#ffcf4d;color:#14141f;}
+  button:disabled{opacity:.4;cursor:not-allowed;}
+  #msg{text-align:center;min-height:20px;color:#3ef0c0;font-size:13px;}
+  #betrow{display:flex;align-items:center;gap:6px;justify-content:center;}
+  .bm{background:#26263a;border:1px solid #44445c;color:#e8e8f0;width:28px;height:28px;border-radius:4px;cursor:pointer;}
+</style>
+</head>
+<body>
+<div id="top">
+  <div id="title">SPINPLATE DINER</div>
+  <div id="credits">CREDITS: <span id="cr">1000</span></div>
+</div>
+<div id="wrap">
+  <div id="rush">🔔 RUSH HOUR! 🔔</div>
+  <div id="plates"></div>
+  <div id="till">TILL THIS RUN: <span id="tilln">0</span></div>
+</div>
+<div id="controls">
+  <div id="betrow">BET <button class="bm" id="betdn">-</button><span id="bet">10</span><button class="bm" id="betup">+</button></div>
+  <button id="start">START RUN</button>
+  <button class="sec" id="addplate" disabled>SPIN-UP NEW PLATE</button>
+  <button class="flick" id="flick" disabled>FLICK</button>
+  <button id="cashall" class="sec" disabled>CASH ALL &amp; END</button>
+  <button class="test" id="test">⚡ TEST FEATURE</button>
+  <button class="sec" id="reset">Reset</button>
+</div>
+<div id="msg">Bet, then START a run with 2 plates. Tap a plate to CASH it before its wobble ring fills and it crashes.</div>
+<script>
+(function(){
+  var credits=1000,bet=10;
+  var plates=[];   // {mult,wob,crashed,gold,el,faceEl,canvas,ctx,valEl}
+  var pool=0;      // bet pool split
+  var till=0;
+  var running=false, rush=false, flickArmed=false;
+  var timer=null;
+  var platesEl=document.getElementById('plates');
+  function setMsg(t){document.getElementById('msg').textContent=t;}
+  function rnd(){return Math.random();}
+  function refresh(){
+    document.getElementById('cr').textContent=credits;
+    document.getElementById('bet').textContent=bet;
+    document.getElementById('tilln').textContent=Math.round(till);
+    var alive=plates.filter(function(p){return !p.crashed;}).length;
+    document.getElementById('addplate').disabled=!running||alive>=5||credits<bet*0.25;
+    document.getElementById('flick').disabled=!running;
+    document.getElementById('cashall').disabled=!running;
+    document.getElementById('start').disabled=running||credits<bet;
+  }
+  function makePlate(gold){
+    var p={mult:1.0,wob:0,crashed:false,gold:!!gold};
+    var el=document.createElement('div');el.className='plate'+(gold?' gold':'');
+    var disc=document.createElement('div');disc.className='disc';
+    var cv=document.createElement('canvas');cv.width=84;cv.height=84;
+    var face=document.createElement('div');face.className='face';
+    disc.appendChild(cv);disc.appendChild(face);
+    var pole=document.createElement('div');pole.className='pole';
+    var val=document.createElement('div');val.className='val';
+    el.appendChild(disc);el.appendChild(pole);el.appendChild(val);
+    el.addEventListener('click',function(){plateClick(p);});
+    platesEl.appendChild(el);
+    p.el=el;p.faceEl=face;p.canvas=cv;p.ctx=cv.getContext('2d');p.valEl=val;
+    return p;
+  }
+  function drawPlate(p){
+    var ctx=p.ctx;ctx.clearRect(0,0,84,84);
+    ctx.lineWidth=7;ctx.beginPath();ctx.strokeStyle='#26263a';ctx.arc(42,42,38,0,2*Math.PI);ctx.stroke();
+    var col=p.wob>0.7?'#ff3e6e':(p.wob>0.4?'#ffcf4d':'#3ef0c0');
+    ctx.beginPath();ctx.strokeStyle=col;ctx.arc(42,42,38,-Math.PI/2,-Math.PI/2+p.wob*2*Math.PI,false);ctx.stroke();
+    if(p.gold)p.faceEl.textContent='★';
+    else p.faceEl.textContent=p.mult.toFixed(1)+'x';
+    if(p.crashed){p.el.classList.add('crashed');}
+    p.valEl.innerHTML=p.crashed?'<span class="crashval">CRASHED</span>'
+      :(p.gold?'JACKPOT':'+'+Math.round(p.share*p.mult));
+  }
+  function startRun(){
+    if(running||credits<bet)return;
+    credits-=bet;pool=bet;till=0;rush=false;running=true;
+    document.getElementById('rush').style.display='none';
+    plates=[];platesEl.innerHTML='';
+    plates.push(makePlate());plates.push(makePlate());
+    recalcShares();
+    plates.forEach(drawPlate);
+    setMsg('Run started! 2 plates climbing. Cash before they wobble out.');
+    refresh();
+    if(timer)clearInterval(timer);
+    timer=setInterval(tick,420);
+  }
+  function recalcShares(){
+    var alive=plates.filter(function(p){return !p.crashed&&!p.gold;}).length||1;
+    plates.forEach(function(p){if(!p.gold)p.share=pool/2; });
+    // each plate keeps a fixed share = pool/2 baseline (bet split); simple & generous
+  }
+  function tick(){
+    if(!running)return;
+    var anyCrash=false;
+    plates.forEach(function(p){
+      if(p.crashed)return;
+      var climb=rush?0.10:0.05;
+      p.mult+=climb+ (p.mult*0.01);
+      // higher mult -> faster wobble
+      var wspd=(0.018+ (p.mult-1)*0.010)*(rush?1.25:1)*(p.gold?1.4:1);
+      p.wob+=wspd;
+      if(p.wob>=1){p.crashed=true;anyCrash=true;
+        p.valEl.innerHTML='<span class="crashval">−'+Math.round(p.share*p.mult)+'</span>';
+      }
+    });
+    if(anyCrash){
+      // crash rattles others
+      plates.forEach(function(p){if(!p.crashed)p.wob=Math.min(1,p.wob+0.10);});
+      setMsg('💥 A plate shattered! The crash rattled every other plate forward.');
+    }
+    // rush trigger: 5 alive non-gold plates
+    var alive=plates.filter(function(p){return !p.crashed&&!p.gold;}).length;
+    if(alive>=5&&!rush){enterRush();}
+    plates.forEach(drawPlate);refresh();
+    // end if all crashed
+    if(plates.every(function(p){return p.crashed;})){endRun('All plates crashed.');}
+  }
+  function enterRush(){
+    rush=true;document.getElementById('rush').style.display='block';
+    var g=makePlate(true);g.mult=1;g.share=0;plates.push(g);
+    setMsg('🔔 RUSH HOUR! Values climb faster and a GOLDEN JACKPOT plate appeared — cash it fast!');
+    drawPlate(g);
+  }
+  function plateClick(p){
+    if(!running||p.crashed)return;
+    if(flickArmed){
+      flickArmed=false;document.getElementById('flick').classList.remove('armed');
+      p.mult+=0.8+rnd()*0.8; p.wob=Math.min(0.98,p.wob+0.18);
+      setMsg('FLICK! Value jolted up but the wobble jumped forward.');
+      drawPlate(p);return;
+    }
+    // cash
+    var pay;
+    if(p.gold){pay=bet*100;till+=pay;credits+=pay;
+      setMsg('★ GOLDEN JACKPOT cashed! +'+pay);
+    } else {
+      pay=Math.round(p.share*p.mult);till+=pay;credits+=pay;
+      setMsg('Cashed a plate for +'+pay+'.');
+    }
+    p.crashed=true;p.el.classList.add('crashed');p.valEl.innerHTML='<span style="color:#3ef0c0">BANKED +'+pay+'</span>';
+    refresh();
+    if(plates.every(function(x){return x.crashed;})){endRun('All plates cleared.');}
+  }
+  function endRun(reason){
+    running=false;if(timer){clearInterval(timer);timer=null;}
+    rush=false;document.getElementById('rush').style.display='none';flickArmed=false;
+    document.getElementById('flick').classList.remove('armed');
+    setMsg(reason+' Banked this run: +'+Math.round(till)+'. START a new run.');
+    refresh();
+  }
+  document.getElementById('start').onclick=startRun;
+  document.getElementById('addplate').onclick=function(){
+    if(!running)return;var alive=plates.filter(function(p){return !p.crashed&&!p.gold;}).length;
+    if(alive>=5)return;
+    var ante=Math.round(bet*0.25);if(credits<ante){setMsg('Not enough for the ante.');return;}
+    credits-=ante;var p=makePlate();p.share=pool/2;plates.push(p);drawPlate(p);
+    setMsg('Spun up a new plate ('+(alive+1)+' alive). Ante −'+ante+'.');
+    var na=plates.filter(function(x){return !x.crashed&&!x.gold;}).length;
+    if(na>=5&&!rush)enterRush();
+    refresh();
+  };
+  document.getElementById('flick').onclick=function(){
+    if(!running)return;flickArmed=!flickArmed;
+    this.classList.toggle('armed',flickArmed);
+    setMsg(flickArmed?'FLICK armed — tap a plate to jolt it.':'Flick cancelled.');
+  };
+  document.getElementById('cashall').onclick=function(){
+    if(!running)return;
+    plates.forEach(function(p){if(!p.crashed){
+      var pay=p.gold?bet*100:Math.round(p.share*p.mult);till+=pay;credits+=pay;p.crashed=true;p.el.classList.add('crashed');
+      p.valEl.innerHTML='<span style="color:#3ef0c0">+'+pay+'</span>';
+    }});
+    endRun('Cashed everything.');
+  };
+  document.getElementById('test').onclick=function(){
+    if(!running)startRun();
+    // force a full 5-rack -> rush
+    while(plates.filter(function(p){return !p.crashed&&!p.gold;}).length<5){
+      var p=makePlate();p.share=pool/2;p.mult=2+rnd()*3;p.wob=0.2;plates.push(p);
+    }
+    plates.forEach(drawPlate);
+    if(!rush)enterRush();
+    setMsg('TEST: full 5-plate rack forced — RUSH HOUR with the golden jackpot plate. Cash it!');
+    refresh();
+  };
+  document.getElementById('reset').onclick=function(){
+    if(timer){clearInterval(timer);timer=null;}
+    credits=1000;running=false;rush=false;till=0;plates=[];platesEl.innerHTML='';
+    document.getElementById('rush').style.display='none';
+    setMsg('Reset. START a run.');refresh();
+  };
+  document.getElementById('betup').onclick=function(){if(!running){bet=Math.min(100,bet+10);refresh();}};
+  document.getElementById('betdn').onclick=function(){if(!running){bet=Math.max(10,bet-10);refresh();}};
+  refresh();
+})();
+</script>
+</body>
+</html>

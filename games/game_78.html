@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Siphon Pit</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #top{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+  #title{font-weight:bold;font-size:18px;color:#ff3e6e;letter-spacing:1px}
+  #title small{display:block;color:#8a8aa0;font-weight:normal;font-size:11px}
+  #credits{font-size:18px;color:#ffcf4d}
+  #wrap{flex:1;display:flex;flex-direction:column;padding:10px;gap:10px;overflow:auto}
+  #core{background:#1e1e2e;border-radius:10px;padding:8px 12px;text-align:center}
+  #coreVal{font-size:22px;color:#3ef0c0;font-weight:bold}
+  #coreBar{height:10px;background:#2a2a3a;border-radius:5px;margin-top:6px;overflow:hidden}
+  #coreFill{height:100%;width:50%;background:linear-gradient(90deg,#3ef0c0,#ffcf4d);transition:width .15s}
+  #overpressure{color:#ff3e6e;font-weight:bold;visibility:hidden}
+  #tubes{flex:1;display:flex;gap:10px;min-height:200px;align-items:stretch}
+  .tube{flex:1;background:#1e1e2e;border-radius:10px;padding:8px;display:flex;flex-direction:column;align-items:center;border:1px solid #2a2a3a}
+  .tube.you{border-color:#3ef0c0}
+  .tube.out{opacity:.4}
+  .tube h3{margin:2px 0;font-size:12px}
+  .glass{flex:1;width:46px;background:#0e0e16;border-radius:8px;position:relative;overflow:hidden;margin:6px 0;border:1px solid #33334a;min-height:120px}
+  .liq{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(180deg,#3ef0c0,#1e9e85);transition:height .15s;display:flex;align-items:flex-start;justify-content:center}
+  .tube.you .liq{background:linear-gradient(180deg,#ffcf4d,#cc9e20)}
+  .mult{font-size:14px;font-weight:bold;color:#14141f;margin-top:2px}
+  .aim{font-size:11px;color:#8a8aa0;margin-bottom:4px}
+  .tube.target-up .aim{color:#3ef0c0}
+  .tube.target-down .aim{color:#ff3e6e}
+  button{background:#ff3e6e;color:#fff;border:none;border-radius:6px;padding:8px 10px;font-family:inherit;font-weight:bold;cursor:pointer;font-size:12px}
+  button:hover{filter:brightness(1.1)}button:disabled{opacity:.4;cursor:default}
+  button.sec{background:#2a2a3a;color:#e8e8f0}
+  button.gold{background:#3a2a1a;color:#ffcf4d}
+  #youBtns{display:flex;gap:4px;width:100%;margin-top:4px}
+  #youBtns button{flex:1;padding:6px 4px;font-size:11px}
+  #pump{background:#3ef0c0;color:#14141f;font-size:14px}
+  #controls{background:#1e1e2e;border-radius:10px;padding:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  #timer{font-size:18px;color:#ffcf4d;font-weight:bold}
+  #msg{background:#0e0e16;border-radius:8px;padding:8px 12px;color:#3ef0c0;font-size:13px;min-height:18px}
+  #overlay{position:absolute;inset:0;background:#0b0b12f0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:20;padding:20px}
+  #overlay h1{font-size:40px;margin:0;color:#ff3e6e;text-shadow:0 0 24px #ff3e6e}
+  #overlay.win h1{color:#ffcf4d;text-shadow:0 0 24px #ffcf4d}
+  .small{font-size:11px;color:#8a8aa0}
+  .rupture{animation:flash .3s 6}
+  @keyframes flash{50%{background:#3a0e1e}}
+</style>
+</head>
+<body>
+<div id="top">
+  <div id="title">THE SIPHON PIT <small>climb by draining your neighbour</small></div>
+  <div id="credits">CREDITS <span id="cr">1000</span></div>
+</div>
+<div id="wrap">
+  <div id="core">
+    <div class="small">CORE — total coolant in play</div>
+    <div id="coreVal">0</div>
+    <div id="coreBar"><div id="coreFill"></div></div>
+    <div id="overpressure">⚠ OVERPRESSURE — tubes near the 10× cap will RUPTURE!</div>
+  </div>
+  <div id="tubes"></div>
+  <div id="controls">
+    <button id="btnStart">ANTE & START (50)</button>
+    <button id="btnTest" class="gold">⚡ TEST FEATURE</button>
+    <button id="btnReset" class="sec">Reset</button>
+    <span id="timer"></span>
+  </div>
+  <div id="msg">Ante into the Core. Hold PUMP to drain your target. CASH to lock your multiplier.</div>
+</div>
+<div id="overlay"><h1 id="ovTitle"></h1><p id="ovBody"></p><button id="ovBtn" style="margin-top:14px">CONTINUE</button></div>
+<script>
+(function(){
+  var SEATS=4, ANTE=50, CAP=10, ROUND_MS=22000;
+  var credits=1000, state=null, tickTimer=null, clockTimer=null, pumping=false;
+  var $=function(i){return document.getElementById(i)};
+  var rnd=function(n){return Math.floor(Math.random()*n)};
+  function setCredits(v){credits=Math.max(0,Math.round(v));$('cr').textContent=credits;}
+
+  function newRound(){
+    if(credits<ANTE){msg('Out of credits! Reset.');return;}
+    setCredits(credits-ANTE);
+    var p=[]; for(var s=0;s<SEATS;s++) p.push({mult:1.0,inPlay:true,locked:0,aim:1,isYou:s===0});
+    state={players:p, core:ANTE*SEATS*0.6, surge:1.2, endAt:Date.now()+ROUND_MS, over:false};
+    msg('Round live! Hold PUMP to siphon. Switch UP/DOWN to retarget. CASH to bank.');
+    $('btnStart').disabled=true; $('overpressure').style.visibility='hidden';
+    renderTubes();
+    tickTimer=setInterval(tick,400);
+    clockTimer=setInterval(clock,200);
+  }
+
+  // ladder ordering by multiplier ascending; "up" = player above (higher), "down"=below
+  function ladder(){
+    var idx=[]; for(var s=0;s<SEATS;s++) if(state.players[s].inPlay) idx.push(s);
+    idx.sort(function(a,b){return state.players[a].mult-state.players[b].mult;});
+    return idx;
+  }
+  function targetOf(seat){
+    var L=ladder(); var pos=L.indexOf(seat);
+    if(pos<0) return -1;
+    var p=state.players[seat];
+    var ti = p.aim>0 ? pos+1 : pos-1; // up=higher in ladder
+    if(ti<0||ti>=L.length) ti = p.aim>0 ? pos-1 : pos+1; // wrap to other neighbour
+    if(ti<0||ti>=L.length) return -1;
+    return L[ti];
+  }
+
+  function siphon(from,to,amt){
+    var f=state.players[from], t=state.players[to];
+    var take=Math.min(amt, f.mult-0.05);
+    if(take<=0) return;
+    f.mult-=take; t.mult+=take;
+    if(f.mult<=1.01 && from!==to){ /* near empty */ }
+  }
+
+  function tick(){
+    if(!state||state.over) return;
+    // drip new money into core, distribute small surge to active tubes as base climb feedstock
+    state.core+=state.surge;
+    // pump: you (if holding) + bots
+    for(var s=0;s<SEATS;s++){
+      var p=state.players[s];
+      if(!p.inPlay) continue;
+      var doPump = s===0 ? pumping : botWantsPump(s);
+      if(s!==0) botAim(s);
+      if(doPump){
+        var tgt=targetOf(s);
+        if(tgt>=0) siphon(tgt,s,0.35+Math.random()*0.2);
+        // also absorb a bit of fresh core
+        if(state.core>1){ p.mult+=0.06; state.core-=0.6; }
+      }
+    }
+    // overpressure when core hot
+    var hot = state.surge>1.6;
+    $('overpressure').style.visibility = hot?'visible':'hidden';
+    if(Math.random()<0.04) state.surge=Math.min(2.4,state.surge+0.2);
+    // bot cash decisions
+    for(var s=1;s<SEATS;s++){ var p=state.players[s]; if(p.inPlay && p.mult>2.5 && Math.random()<0.04+ (p.mult/CAP)*0.1) cashOut(s); }
+    // rupture check
+    for(var s=0;s<SEATS;s++){ if(state.players[s].inPlay && state.players[s].mult>=CAP){ rupture(s); return; } }
+    // bust check
+    var active=ladder();
+    if(active.length<=1){ endRound('Core drained — last tube standing.'); return; }
+    renderTubes();
+  }
+
+  function botWantsPump(s){ return Math.random()<0.7; }
+  function botAim(s){
+    // bots aim at richest neighbour mostly
+    if(Math.random()<0.1) state.players[s].aim*=-1;
+    else {
+      var L=ladder(),pos=L.indexOf(s);
+      // prefer aiming up (toward higher) if not near top
+      state.players[s].aim = pos<L.length-1 ? 1 : -1;
+    }
+  }
+
+  function clock(){
+    if(!state||state.over) return;
+    var left=Math.max(0,state.endAt-Date.now());
+    $('timer').textContent=(left/1000).toFixed(1)+'s';
+    if(left<=0){ endRound('Time! Active tubes cash at current height.'); }
+  }
+
+  function cashOut(seat){
+    var p=state.players[seat]; if(!p.inPlay) return;
+    p.inPlay=false; p.locked=p.mult;
+    // spill remaining into core
+    state.core+=p.mult;
+    if(seat===0){
+      var pay=Math.round(ANTE*p.mult);
+      setCredits(credits+pay);
+      msg('You CASHED at '+p.mult.toFixed(2)+'× → +'+pay+'. Watching the others scrap over your spill...');
+    }
+    renderTubes();
+  }
+
+  function rupture(seat){
+    state.over=true; clearInterval(tickTimer); clearInterval(clockTimer);
+    var winner=state.players[seat]; winner.mult=CAP; winner.locked=CAP;
+    // backdraft -30% to others still in
+    for(var s=0;s<SEATS;s++){ if(s!==seat && state.players[s].inPlay){ state.players[s].mult*=0.7; } }
+    $('tubes').classList.add('rupture');
+    setTimeout(function(){$('tubes').classList.remove('rupture');},2000);
+    var youPay=0;
+    if(seat===0){ youPay=ANTE*CAP; }
+    else if(state.players[0].inPlay){ youPay=ANTE*state.players[0].mult; } // you cash at backdrafted height
+    else youPay=ANTE*state.players[0].locked;
+    setCredits(credits+youPay);
+    renderTubes();
+    var win = seat===0;
+    showOverlay(win?'💥 YOU RUPTURED THE CAP!':'💥 RUPTURE — Seat '+seat+' capped out',
+      'Seat '+seat+' hit '+CAP+'× and banked the ceiling. Backdraft knocked every other tube down 30% and ended the round.'+
+      (seat===0?' You banked '+Math.round(youPay)+'!':' You walk with '+Math.round(youPay)+'.'), win);
+  }
+
+  function endRound(reason){
+    if(state.over) return;
+    state.over=true; clearInterval(tickTimer); clearInterval(clockTimer);
+    var p=state.players[0]; var youPay=0;
+    if(p.inPlay){ youPay=ANTE*p.mult; setCredits(credits+youPay); }
+    else youPay=ANTE*p.locked;
+    renderTubes();
+    var profit=youPay-ANTE;
+    showOverlay(profit>=0?'ROUND OVER':'BUSTED', reason+' Your result: '+(p.inPlay?'cashed at '+p.mult.toFixed(2)+'×':'locked '+p.locked.toFixed(2)+'×')+' → +'+Math.round(youPay)+' ('+(profit>=0?'+':'')+Math.round(profit)+' net).', profit>=0);
+  }
+
+  function renderTubes(){
+    var t=$('tubes'); t.innerHTML='';
+    $('coreVal').textContent='⛽ '+Math.round(state.core);
+    $('coreFill').style.width=Math.min(100,state.core/4)+'%';
+    var L=ladder();
+    for(var s=0;s<SEATS;s++){
+      var p=state.players[s];
+      var d=document.createElement('div');
+      d.className='tube'+(s===0?' you':'')+(p.inPlay?'':' out')+(s===0?(p.aim>0?' target-up':' target-down'):'');
+      var pct=Math.min(100,(p.mult/CAP)*100);
+      var tgt = s===0&&p.inPlay?targetOf(0):-1;
+      d.innerHTML='<h3>Seat '+s+(s===0?' (you)':' (drone)')+'</h3>'+
+        (s===0?'<div class="aim">aim '+(p.aim>0?'▲ UP → Seat '+(tgt>=0?tgt:'-'):'▼ DOWN → Seat '+(tgt>=0?tgt:'-'))+'</div>':'<div class="aim">'+(p.inPlay?'siphoning':'cashed '+p.locked.toFixed(2)+'×')+'</div>')+
+        '<div class="glass"><div class="liq" style="height:'+pct+'%"><span class="mult">'+p.mult.toFixed(2)+'×</span></div></div>';
+      if(s===0){
+        var bw=document.createElement('div'); bw.id='youBtns';
+        var bp=document.createElement('button'); bp.id='pump'; bp.textContent='PUMP'; bp.disabled=!p.inPlay;
+        bp.onmousedown=function(){pumping=true;}; bp.onmouseup=function(){pumping=false;}; bp.onmouseleave=function(){pumping=false;};
+        bp.ontouchstart=function(e){e.preventDefault();pumping=true;}; bp.ontouchend=function(e){e.preventDefault();pumping=false;};
+        var ba=document.createElement('button'); ba.className='sec'; ba.textContent=p.aim>0?'▲':'▼'; ba.disabled=!p.inPlay;
+        ba.onclick=function(){state.players[0].aim*=-1;renderTubes();};
+        var bc=document.createElement('button'); bc.className='gold'; bc.textContent='CASH'; bc.disabled=!p.inPlay;
+        bc.onclick=function(){cashOut(0);};
+        bw.appendChild(bp);bw.appendChild(ba);bw.appendChild(bc);
+        d.appendChild(bw);
+      }
+      t.appendChild(d);
+    }
+  }
+
+  function msg(t){$('msg').textContent=t;}
+  function showOverlay(title,body,win){$('ovTitle').textContent=title;$('ovBody').textContent=body;$('overlay').className=win?'win':'';$('overlay').style.display='flex';}
+
+  function testFeature(){
+    newRound();
+    // load YOUR tube near the cap so a rupture is one pump away
+    state.players[0].mult=8.6; state.players[1].mult=5; state.players[2].mult=4; state.players[3].mult=3;
+    state.surge=2.0; state.core+=80;
+    renderTubes();
+    msg('⚡ TEST: Your tube is at 8.6× — hold PUMP to drain a neighbour past 10× and trigger a RUPTURE + backdraft!');
+  }
+
+  $('btnStart').onclick=newRound;
+  $('btnTest').onclick=testFeature;
+  $('btnReset').onclick=function(){clearInterval(tickTimer);clearInterval(clockTimer);pumping=false;setCredits(1000);state=null;$('overlay').style.display='none';$('btnStart').disabled=false;$('tubes').innerHTML='';$('timer').textContent='';$('coreVal').textContent='0';msg('Ante into the Core to start.');};
+  $('ovBtn').onclick=function(){$('overlay').style.display='none';$('btnStart').disabled=false;if(credits<ANTE)msg('Out of credits! Reset.');else msg('Ante for another round.');};
+
+  setCredits(1000);
+})();
+</script>
+</body>
+</html>

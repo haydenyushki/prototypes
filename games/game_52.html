@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Negative</title>
+<style>
+  html,body{margin:0;height:100%}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #topbar{display:flex;justify-content:space-between;align-items:center;background:#1e1e2e;padding:10px 16px;border-bottom:2px solid #ff3e6e}
+  #title{color:#ff3e6e;font-weight:bold;font-size:18px;letter-spacing:1px}
+  #credits{color:#ffcf4d;font-weight:bold;font-size:16px}
+  #play{flex:1;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:16px;padding:10px;overflow:auto;flex-wrap:wrap}
+  #boardwrap{background:#0c0c14;border:1px solid #33334a;border-radius:8px;padding:6px}
+  #board{display:grid;gap:3px}
+  .cell{width:42px;height:42px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:24px;background:#0c0c14;cursor:pointer;transition:.12s}
+  .cell.symbol{background:#23233a;box-shadow:inset 0 0 0 1px #33334a}
+  .cell.void{background:#101020}
+  .cell.bigvoid{background:#1a2c3a;box-shadow:inset 0 0 8px #3ef0c0,0 0 4px #3ef0c0}
+  .cell.outline{box-shadow:inset 0 0 0 2px #ffcf4d,0 0 12px #ffcf4d}
+  #side{display:flex;flex-direction:column;gap:10px;min-width:180px}
+  .badge{background:#1e1e2e;border:1px solid #33334a;border-radius:6px;padding:8px 12px;font-size:13px}
+  .badge b{color:#3ef0c0;font-size:18px}
+  #eclipsebar{height:14px;background:#23233a;border-radius:7px;overflow:hidden;border:1px solid #33334a}
+  #eclipsefill{height:100%;width:0;background:linear-gradient(90deg,#3ef0c0,#ffcf4d);transition:width .3s}
+  #controls{display:flex;gap:8px;flex-wrap:wrap}
+  button{background:#2a2a40;color:#e8e8f0;border:1px solid #44445e;border-radius:6px;padding:9px 12px;font-family:inherit;font-size:13px;cursor:pointer;transition:.12s}
+  button:hover{border-color:#ff3e6e;color:#fff}
+  button.primary{background:#ff3e6e;border-color:#ff3e6e;color:#fff;font-weight:bold}
+  button.accent{background:#3ef0c0;border-color:#3ef0c0;color:#14141f;font-weight:bold}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  #msg{min-height:20px;font-size:14px;color:#3ef0c0;text-align:center;padding:6px;width:100%}
+  .legend{font-size:11px;color:#9a9ab0;line-height:1.6}
+</style>
+</head>
+<body>
+<div id="topbar"><div id="title">🌌 THE NEGATIVE</div><div id="credits">CREDITS: <span id="cred">1000</span></div></div>
+<div id="play">
+  <div id="boardwrap"><div id="board"></div></div>
+  <div id="side">
+    <div class="badge">BIGGEST VOID<br><b id="voidsize">0</b> cells</div>
+    <div class="badge">VOID %<br><span id="eclipsebar"><span id="eclipsefill"></span></span><br><b id="voidpct" style="font-size:14px">0%</b> &nbsp;<span style="color:#9a9ab0;font-size:11px">(60% = Eclipse)</span></div>
+    <div class="badge">BET <b id="bet" style="font-size:14px">10</b> &nbsp; BURN FEE <b id="burnfee" style="font-size:14px;color:#ffcf4d">5</b></div>
+    <div class="legend">⭐ star (blocks) &nbsp; ☄️ comet (carves) &nbsp; 🌫️ nebula (spreads)<br>Click a symbol cluster, then BURN to erase it into void.</div>
+  </div>
+  <div id="controls">
+    <button class="primary" id="spin">SPIN</button>
+    <button id="betdn">Bet -</button>
+    <button id="betup">Bet +</button>
+    <button id="burn">🔥 BURN cluster</button>
+    <button id="cash">CASH OUT</button>
+    <button class="accent" id="test">⚡ TEST FEATURE</button>
+    <button id="reset">Reset</button>
+  </div>
+  <div id="msg">Spin: you get paid for the LARGEST connected patch of EMPTY space. Want symbols to NOT land.</div>
+</div>
+<script>
+(function(){
+  const COLS=7, ROWS=6, TOTAL=COLS*ROWS;
+  const board=document.getElementById('board');
+  let cells=[]; // 'void' | 'star' | 'comet' | 'nebula'
+  let credits=1000, bet=10, burnFee=5;
+  let selectedCluster=null, settled=false, busy=false, eclipse=false;
+  const $=id=>document.getElementById(id);
+  board.style.gridTemplateColumns='repeat('+COLS+',42px)';
+
+  function build(){
+    board.innerHTML='';
+    for(let i=0;i<TOTAL;i++){
+      const d=document.createElement('div');d.className='cell void';d.id='c'+i;
+      d.addEventListener('click',()=>clickCell(i));
+      board.appendChild(d);
+    }
+  }
+  function idx(r,c){return r*COLS+c;}
+  function rc(i){return {r:Math.floor(i/COLS),c:i%COLS};}
+  function neighbors(i){const {r,c}=rc(i);const n=[];if(r>0)n.push(idx(r-1,c));if(r<ROWS-1)n.push(idx(r+1,c));if(c>0)n.push(idx(r,c-1));if(c<COLS-1)n.push(idx(r,c+1));return n;}
+
+  const EMOJI={void:'',star:'⭐',comet:'☄️',nebula:'🌫️'};
+  function render(){
+    for(let i=0;i<TOTAL;i++){
+      const d=$('c'+i);const v=cells[i];
+      d.className='cell '+(v==='void'?'void':'symbol');
+      d.textContent=EMOJI[v];
+    }
+    // mark biggest void
+    const {region,size}=biggestVoid();
+    region.forEach(i=>$('c'+i).classList.add(eclipse?'bigvoid':'bigvoid'));
+    $('voidsize').textContent=size;
+    const pct=Math.round(size/TOTAL*100);
+    $('voidpct').textContent=pct+'%';
+    $('eclipsefill').style.width=Math.min(100,pct/0.6*100)+'%';
+    $('bet').textContent=bet;$('burnfee').textContent=burnFee;$('cred').textContent=credits;
+    return {region,size,pct};
+  }
+
+  function biggestVoid(){
+    const seen=new Array(TOTAL).fill(false);let best=[],bestSize=0;
+    for(let i=0;i<TOTAL;i++){
+      if(cells[i]==='void'&&!seen[i]){
+        const stack=[i],reg=[];seen[i]=true;
+        while(stack.length){const x=stack.pop();reg.push(x);for(const nb of neighbors(x))if(cells[nb]==='void'&&!seen[nb]){seen[nb]=true;stack.push(nb);}}
+        if(reg.length>bestSize){bestSize=reg.length;best=reg;}
+      }
+    }
+    return {region:best,size:bestSize};
+  }
+  // cluster of same-symbol connected (for burn select)
+  function clusterAt(i){
+    if(cells[i]==='void')return [];
+    const sym=cells[i];const seen={},stack=[i],reg=[];seen[i]=true;
+    while(stack.length){const x=stack.pop();reg.push(x);for(const nb of neighbors(x))if(cells[nb]===sym&&!seen[nb]){seen[nb]=true;stack.push(nb);}}
+    return reg;
+  }
+
+  function clearSelect(){selectedCluster=null;document.querySelectorAll('.cell.outline').forEach(c=>c.classList.remove('outline'));}
+  function clickCell(i){
+    if(busy||!settled)return;
+    if(cells[i]==='void'){clearSelect();return;}
+    clearSelect();
+    selectedCluster=clusterAt(i);
+    selectedCluster.forEach(x=>$('c'+x).classList.add('outline'));
+    msg('Cluster of '+selectedCluster.length+' selected. Press BURN ('+(eclipse?'free':burnFee+' cr')+') to erase it.');
+  }
+
+  function sizePay(size){
+    // pays only if >=4
+    if(size<4)return 0;
+    return Math.round(bet*Math.pow(size-3,1.4));
+  }
+
+  function spin(){
+    if(busy)return;
+    if(credits<bet){msg('Not enough credits.');return;}
+    credits-=bet;busy=true;clearSelect();eclipse=false;
+    cells=[];
+    for(let i=0;i<TOTAL;i++){
+      const r=Math.random();
+      if(r<0.55)cells[i]='void';
+      else if(r<0.80)cells[i]='star';
+      else if(r<0.90)cells[i]='comet';
+      else cells[i]='nebula';
+    }
+    // resolve comets: carve a line of adjacent symbols into void; nebula spreads to one neighbor
+    for(let i=0;i<TOTAL;i++){
+      if(cells[i]==='comet'){
+        for(const nb of neighbors(i))if(cells[nb]!=='void'&&cells[nb]!=='comet')cells[nb]='void';
+      }
+    }
+    for(let i=0;i<TOTAL;i++){
+      if(cells[i]==='nebula'){
+        const v=neighbors(i).filter(nb=>cells[nb]==='void');
+        if(v.length){cells[v[Math.floor(Math.random()*v.length)]]='star';}
+      }
+    }
+    settled=true;
+    const {size,pct}=render();
+    const pay=sizePay(size);
+    credits+=pay;render();
+    if(pct>=60){msg('Largest void '+size+' cells → +'+pay+'. ★ TOTAL ECLIPSE unlocked! BURN free, hold respins.');busy=false;startEclipse();return;}
+    msg('Largest void '+size+' cells → +'+pay+'. Click a cluster + BURN to grow it, or CASH.');
+    busy=false;
+    if(credits<=0)broke();
+  }
+
+  function burn(){
+    if(busy||!settled)return;
+    if(!selectedCluster||!selectedCluster.length){msg('Click a symbol cluster first.');return;}
+    if(!eclipse){
+      if(credits<burnFee){msg('Not enough credits for the Burn fee.');return;}
+      credits-=burnFee;
+    }
+    selectedCluster.forEach(x=>cells[x]='void');
+    clearSelect();
+    const {size,pct}=render();
+    msg('Burned. Largest void now '+size+' cells ('+pct+'%).');
+    if(pct>=60&&!eclipse){msg('★ Hit 60%! TOTAL ECLIPSE!');startEclipse();}
+  }
+
+  function cashOut(){
+    if(busy||!settled)return;
+    const {size}=biggestVoid();const pay=sizePay(size);
+    credits+=pay;settled=false;render();
+    msg('Cashed the largest void ('+size+' cells) for +'+pay+'. Spin again.');
+    if(credits<=0)broke();
+  }
+
+  function startEclipse(){
+    busy=true;eclipse=true;
+    let respins=3, mult=1, total=0;
+    msg('TOTAL ECLIPSE — void pays at rising multipliers while symbols creep back!');
+    const step=()=>{
+      // symbols try to creep back into a few void cells
+      const voidCells=[];for(let i=0;i<TOTAL;i++)if(cells[i]==='void')voidCells.push(i);
+      const creep=Math.floor(voidCells.length*0.12);
+      for(let k=0;k<creep;k++){const pick=voidCells[Math.floor(Math.random()*voidCells.length)];cells[pick]='star';}
+      const {size}=render();
+      const pay=sizePay(size)*mult;
+      total+=pay;credits+=pay;render();
+      respins--;
+      if(respins>0){mult++;msg('Eclipse respin: void '+size+' × '+mult+'x building... (+'+pay+')');setTimeout(step,800);}
+      else{eclipse=false;busy=false;settled=true;msg('★ Total Eclipse paid +'+total+' total! Spin again.');if(credits<=0)broke();}
+    };
+    setTimeout(step,700);
+  }
+
+  // TEST FEATURE: force a near-total void to trigger eclipse
+  function test(){
+    if(busy)return;
+    if(credits<bet)credits=bet;
+    credits-=bet;
+    cells=new Array(TOTAL).fill('void');
+    // sprinkle a few stray symbols (well under 40%)
+    for(let k=0;k<5;k++)cells[Math.floor(Math.random()*TOTAL)]='star';
+    settled=true;eclipse=false;
+    const {size,pct}=render();
+    msg('⚡ Forcing a giant void ('+pct+'%) → TOTAL ECLIPSE');
+    const pay=sizePay(size);credits+=pay;render();
+    startEclipse();
+  }
+
+  function broke(){msg('Out of credits — press Reset.');}
+  function reset(){credits=1000;settled=false;eclipse=false;busy=false;cells=new Array(TOTAL).fill('void');render();msg('Reset. SPIN to develop a starplate.');}
+
+  $('spin').onclick=spin;
+  $('burn').onclick=burn;
+  $('cash').onclick=cashOut;
+  $('test').onclick=test;
+  $('reset').onclick=reset;
+  $('betup').onclick=()=>{if(busy)return;bet=Math.min(100,bet+10);burnFee=Math.max(2,Math.round(bet/2));render();};
+  $('betdn').onclick=()=>{if(busy)return;bet=Math.max(10,bet-10);burnFee=Math.max(2,Math.round(bet/2));render();};
+
+  build();cells=new Array(TOTAL).fill('void');render();
+})();
+</script>
+</body>
+</html>

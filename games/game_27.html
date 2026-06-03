@@ -1,0 +1,1058 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>The Combination</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#26263a; --text:#e8e8f0;
+    --accent:#ff3e6e; --accent2:#3ef0c0; --gold:#ffcf4d; --dim:#8a8aa5;
+    --line:#34344e;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:
+      radial-gradient(1200px 500px at 50% -10%, #20203400, #0c0c14 70%),
+      var(--bg);
+    color:var(--text);
+    font-family: ui-monospace, "Segoe UI", system-ui, sans-serif;
+    display:flex; flex-direction:column; min-height:100%;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{
+    width:100%; max-width:760px; margin:0 auto; padding:10px 12px 16px;
+    display:flex; flex-direction:column; gap:10px; flex:1;
+  }
+  /* top bar */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    gap:10px; padding:8px 12px; background:linear-gradient(180deg,#23233a,#1a1a29);
+    border:1px solid var(--line); border-radius:12px;
+  }
+  .title{display:flex; align-items:center; gap:9px; min-width:0}
+  .title .ico{font-size:22px; filter:drop-shadow(0 0 6px #ff3e6e88)}
+  .title h1{
+    font-size:16px; margin:0; letter-spacing:.5px; white-space:nowrap;
+    text-shadow:0 0 10px #ff3e6e55; color:#fff;
+  }
+  .title .sub{font-size:10px; color:var(--dim); letter-spacing:2px}
+  .credits{text-align:right; line-height:1.05}
+  .credits .lab{font-size:9px; letter-spacing:2px; color:var(--dim)}
+  .credits .val{font-size:22px; font-weight:700; color:var(--gold);
+    text-shadow:0 0 12px #ffcf4d55; font-variant-numeric:tabular-nums}
+
+  /* progressive jackpot bar */
+  .jackbar{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:5px 12px; border:1px dashed #6a4a2a; border-radius:10px;
+    background:linear-gradient(90deg,#2a2114,#1c1810);
+  }
+  .jackbar .lab{font-size:10px; letter-spacing:2px; color:#caa15a}
+  .jackbar .val{font-size:15px; font-weight:700; color:var(--gold);
+    font-variant-numeric:tabular-nums; text-shadow:0 0 10px #ffcf4d66}
+
+  /* reel grid */
+  .stage{
+    background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    padding:10px; position:relative; overflow:hidden;
+  }
+  .grid{
+    display:grid; grid-template-columns:repeat(5,1fr); gap:6px;
+  }
+  .cell{
+    aspect-ratio:1/1; display:flex; align-items:center; justify-content:center;
+    font-size:clamp(20px,6.2vw,34px); border-radius:9px;
+    background:radial-gradient(circle at 50% 38%,#2c2c44,#1a1a29);
+    border:1px solid #313150; user-select:none; position:relative;
+    transition:transform .08s, box-shadow .15s;
+  }
+  .cell.spin{animation:blur .28s linear infinite}
+  @keyframes blur{0%{filter:blur(0)}50%{filter:blur(2.5px)}100%{filter:blur(0)}}
+  .cell.hit-target{
+    box-shadow:0 0 0 2px var(--accent2), 0 0 16px #3ef0c099 inset;
+    animation:pop .5s ease;
+  }
+  @keyframes pop{0%{transform:scale(.7)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
+  .cell.winline{box-shadow:0 0 0 2px var(--gold),0 0 14px #ffcf4d77 inset}
+
+  /* lock strip */
+  .lock{
+    background:linear-gradient(180deg,#1b1b2b,#171723);
+    border:1px solid var(--line); border-radius:14px; padding:10px;
+  }
+  .lock-head{
+    display:flex; justify-content:space-between; align-items:center;
+    margin-bottom:8px;
+  }
+  .lock-head .t{font-size:11px; letter-spacing:3px; color:var(--accent2);
+    display:flex; align-items:center; gap:6px}
+  .spincount{font-size:10px; color:var(--dim)}
+  .spincount b{color:var(--text)}
+  .dials{display:grid; grid-template-columns:repeat(4,1fr); gap:8px}
+  .dial{
+    position:relative; border-radius:11px; padding:8px 4px 7px;
+    background:radial-gradient(circle at 50% 30%,#2a2a40,#15151f);
+    border:1px solid #2e2e48; text-align:center; overflow:hidden;
+    transition:box-shadow .2s, border-color .2s;
+  }
+  .dial .num{position:absolute; top:3px; left:6px; font-size:9px; color:var(--dim)}
+  .dial .ring{
+    width:44px;height:44px;margin:3px auto 4px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;font-size:24px;
+    background:#0e0e16; border:3px solid #3a3a55; position:relative;
+    transition:border-color .25s, box-shadow .25s, transform .25s;
+  }
+  /* prelit fill ring (conic) */
+  .dial .ring::before{
+    content:""; position:absolute; inset:-3px; border-radius:50%;
+    background:conic-gradient(var(--accent2) calc(var(--fill,0)*1turn), #00000000 0);
+    -webkit-mask:radial-gradient(closest-side, #0000 78%, #000 80%);
+            mask:radial-gradient(closest-side, #0000 78%, #000 80%);
+    opacity:.9; transition:--fill .3s;
+  }
+  .dial .st{font-size:9px; letter-spacing:1px; color:var(--dim)}
+  .dial.current{border-color:var(--accent); box-shadow:0 0 0 1px var(--accent),0 0 16px #ff3e6e44}
+  .dial.current .ring{border-color:var(--accent); box-shadow:0 0 12px #ff3e6e66}
+  .dial.current .st{color:var(--accent)}
+  .dial.lit{border-color:var(--gold)}
+  .dial.lit .ring{border-color:var(--gold); box-shadow:0 0 14px #ffcf4d88; background:#2a230f}
+  .dial.lit .st{color:var(--gold)}
+  .dial.clunk{animation:clunk .45s cubic-bezier(.2,1.6,.4,1)}
+  @keyframes clunk{0%{transform:scale(1)}30%{transform:scale(.9) translateY(2px)}70%{transform:scale(1.06)}100%{transform:scale(1)}}
+  .dial.kick{animation:kick .5s ease}
+  @keyframes kick{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+
+  /* tumbler wheel overlay */
+  .tw-overlay{
+    position:absolute; inset:0; background:rgba(8,8,14,.86);
+    display:none; align-items:center; justify-content:center; flex-direction:column;
+    z-index:30; border-radius:14px; gap:8px;
+  }
+  .tw-overlay.show{display:flex; animation:fade .2s}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .tw-lab{font-size:11px; letter-spacing:3px; color:var(--accent2)}
+  .tw{
+    position:relative; width:150px;height:150px;border-radius:50%;
+    background:conic-gradient(
+      var(--accent2) 0 120deg,
+      #3a3a55 120deg 240deg,
+      var(--accent) 240deg 360deg);
+    border:5px solid #0c0c14; box-shadow:0 0 24px #000a, 0 0 18px #3ef0c044;
+    transition:transform 2.1s cubic-bezier(.12,.62,.12,1);
+  }
+  .tw .seg{position:absolute; inset:0; font-size:11px; font-weight:700; color:#0c0c14}
+  .tw .seg span{position:absolute; left:50%; transform:translateX(-50%); top:14px; text-shadow:0 1px 0 #fff6}
+  .tw-ptr{
+    position:absolute; top:-6px; left:50%; transform:translateX(-50%);
+    width:0;height:0;border-left:11px solid transparent;border-right:11px solid transparent;
+    border-top:18px solid var(--gold); filter:drop-shadow(0 0 5px #ffcf4daa); z-index:5;
+  }
+  .tw-result{font-size:18px; font-weight:700; min-height:22px; letter-spacing:1px}
+
+  /* controls */
+  .controls{
+    display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+    background:var(--panel); border:1px solid var(--line);
+    border-radius:14px; padding:10px;
+  }
+  .bet{display:flex; align-items:center; gap:6px}
+  .bet .lab{font-size:9px; letter-spacing:2px; color:var(--dim)}
+  .betbox{
+    display:flex; align-items:center; gap:0; border:1px solid var(--line);
+    border-radius:9px; overflow:hidden; background:#15151f;
+  }
+  .betbox button{
+    background:#262640; color:var(--text); border:none; width:30px;height:34px;
+    font-size:18px; cursor:pointer;
+  }
+  .betbox button:active{background:#33335a}
+  .betbox .amt{min-width:54px; text-align:center; font-weight:700; color:var(--gold);
+    font-variant-numeric:tabular-nums}
+  .grow{flex:1; min-width:6px}
+  button.act{
+    border:none; border-radius:11px; cursor:pointer; font-weight:700;
+    font-family:inherit; letter-spacing:1px; padding:11px 16px; font-size:14px;
+    color:#0c0c14; background:linear-gradient(180deg,#ff6a90,#ff3e6e);
+    box-shadow:0 4px 0 #a51f44, 0 0 18px #ff3e6e55; transition:transform .05s, box-shadow .05s;
+  }
+  button.act:active{transform:translateY(3px); box-shadow:0 1px 0 #a51f44}
+  button.act:disabled{filter:grayscale(.6) brightness(.7); cursor:default; box-shadow:0 4px 0 #444}
+  button.spinbtn{min-width:120px; font-size:16px}
+  .mini{
+    border:1px solid var(--line); background:#222238; color:var(--text);
+    border-radius:9px; padding:9px 11px; font-size:11px; cursor:pointer;
+    font-family:inherit; letter-spacing:.5px; white-space:nowrap;
+  }
+  .mini:active{background:#2e2e4e}
+  .mini.test{border-color:var(--accent2); color:var(--accent2)}
+  .mini.reset{border-color:#6a3a3a; color:#ff9a9a}
+
+  /* message log */
+  .log{
+    min-height:22px; text-align:center; font-size:13px; padding:7px 12px;
+    background:var(--panel); border:1px solid var(--line); border-radius:10px;
+    letter-spacing:.4px;
+  }
+  .log .win{color:var(--gold); font-weight:700; text-shadow:0 0 8px #ffcf4d55}
+  .log .good{color:var(--accent2); font-weight:700}
+  .log .bad{color:var(--accent); font-weight:700}
+
+  /* Vault bonus overlay */
+  .vault{
+    position:fixed; inset:0; background:rgba(6,6,12,.93); z-index:100;
+    display:none; align-items:center; justify-content:center; padding:10px;
+  }
+  .vault.show{display:flex}
+  .vault-inner{
+    width:100%; max-width:640px; max-height:100%; overflow:auto;
+    background:linear-gradient(180deg,#241a10,#171019);
+    border:2px solid var(--gold); border-radius:16px; padding:14px;
+    box-shadow:0 0 40px #ffcf4d33;
+  }
+  .vault h2{
+    margin:0 0 2px; text-align:center; color:var(--gold); letter-spacing:3px;
+    font-size:20px; text-shadow:0 0 14px #ffcf4d77;
+  }
+  .vault .vsub{text-align:center; font-size:11px; color:#caa15a; margin-bottom:10px; letter-spacing:1px}
+  .vstats{display:flex; gap:8px; justify-content:center; margin-bottom:10px; flex-wrap:wrap}
+  .vstat{
+    background:#1c1626; border:1px solid #4a3a1a; border-radius:10px;
+    padding:6px 12px; text-align:center; min-width:84px;
+  }
+  .vstat .l{font-size:8px; letter-spacing:2px; color:#caa15a}
+  .vstat .v{font-size:17px; font-weight:700; color:var(--gold); font-variant-numeric:tabular-nums}
+  .vstat.resp .v{color:var(--accent2)}
+  .vstat.mult .v{color:var(--accent)}
+  .vgrid{
+    display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-bottom:12px;
+  }
+  .box{
+    aspect-ratio:1/1; border-radius:9px; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; font-size:clamp(16px,5vw,26px);
+    background:linear-gradient(180deg,#2e2438,#1c1626);
+    border:1px solid #4a3a5a; position:relative; user-select:none;
+  }
+  .box.locked{
+    background:linear-gradient(180deg,#3a2e12,#241c0a);
+    border-color:var(--gold); box-shadow:0 0 12px #ffcf4d44 inset;
+    animation:lockin .4s ease;
+  }
+  @keyframes lockin{0%{transform:scale(.6) rotate(-8deg)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+  .box.jack{
+    background:linear-gradient(180deg,#3a124a,#220a2a);
+    border-color:var(--accent); box-shadow:0 0 14px #ff3e6e66 inset;
+  }
+  .box .bv{font-size:11px; font-weight:700; color:var(--gold); margin-top:1px; font-variant-numeric:tabular-nums}
+  .box.jack .bv{color:var(--accent)}
+  .box.key{animation:pop .45s ease; box-shadow:0 0 0 2px var(--accent2)}
+  .vmsg{text-align:center; min-height:20px; font-size:13px; margin-bottom:10px; letter-spacing:.5px}
+  .vbtns{display:flex; gap:8px; justify-content:center; flex-wrap:wrap}
+  .pulse{animation:pulse 1.1s infinite}
+  @keyframes pulse{0%,100%{box-shadow:0 4px 0 #a51f44,0 0 0 #ff3e6e00}50%{box-shadow:0 4px 0 #a51f44,0 0 24px #ff3e6eaa}}
+
+  /* big win banner */
+  .banner{
+    position:fixed; inset:0; display:none; align-items:center; justify-content:center;
+    z-index:200; pointer-events:none;
+  }
+  .banner.show{display:flex; animation:fade .25s}
+  .banner .card{
+    background:linear-gradient(180deg,#2a1f0c,#1a1206); border:2px solid var(--gold);
+    border-radius:18px; padding:22px 30px; text-align:center;
+    box-shadow:0 0 50px #ffcf4d55; animation:pop .5s ease;
+  }
+  .banner .big{font-size:30px; font-weight:800; color:var(--gold); letter-spacing:2px; text-shadow:0 0 18px #ffcf4daa}
+  .banner .amt2{font-size:40px; font-weight:800; color:#fff; text-shadow:0 0 22px #ffcf4d; font-variant-numeric:tabular-nums}
+  .banner .tag{font-size:12px; color:var(--accent2); letter-spacing:3px; margin-top:4px}
+
+  .footnote{font-size:9px; color:#55556e; text-align:center; letter-spacing:1px}
+  @media (max-width:420px){
+    .controls{gap:6px}
+    button.spinbtn{min-width:96px}
+    .vstat{min-width:70px; padding:5px 8px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="title">
+      <span class="ico">🔐</span>
+      <div>
+        <h1>THE COMBINATION</h1>
+        <div class="sub">FORECLOSED SAFE-DEPOSIT WING</div>
+      </div>
+    </div>
+    <div class="credits">
+      <div class="lab">CREDITS</div>
+      <div class="val" id="credits">1000</div>
+    </div>
+  </div>
+
+  <!-- PROGRESSIVE -->
+  <div class="jackbar">
+    <span class="lab">🏆 VAULT JACKPOT</span>
+    <span class="val" id="jackpot">25,000</span>
+  </div>
+
+  <!-- REEL STAGE -->
+  <div class="stage">
+    <div class="grid" id="grid"></div>
+
+    <!-- LOCK STRIP -->
+    <div class="lock" style="margin-top:10px">
+      <div class="lock-head">
+        <div class="t">🔧 LOCK — dial in order, left to right</div>
+        <div class="spincount">spins since crack start: <b id="spincount">0</b></div>
+      </div>
+      <div class="dials" id="dials"></div>
+
+      <!-- TUMBLER WHEEL OVERLAY (covers stage) -->
+    </div>
+
+    <div class="tw-overlay" id="twOverlay">
+      <div class="tw-lab">TUMBLER WHEEL</div>
+      <div style="position:relative;width:150px;height:150px">
+        <div class="tw-ptr"></div>
+        <div class="tw" id="tw">
+          <div class="seg" style="transform:rotate(60deg)"><span>+1</span></div>
+          <div class="seg" style="transform:rotate(180deg)"><span>HOLD</span></div>
+          <div class="seg" style="transform:rotate(300deg)"><span>KICK</span></div>
+        </div>
+      </div>
+      <div class="tw-result" id="twResult"></div>
+    </div>
+  </div>
+
+  <!-- CONTROLS -->
+  <div class="controls">
+    <div class="bet">
+      <span class="lab">BET</span>
+      <div class="betbox">
+        <button id="betDown" aria-label="decrease bet">−</button>
+        <div class="amt" id="betAmt">10</div>
+        <button id="betUp" aria-label="increase bet">+</button>
+      </div>
+    </div>
+    <button class="act spinbtn" id="spinBtn">SPIN</button>
+    <div class="grow"></div>
+    <button class="mini test" id="testBtn">⚡ TEST FEATURE</button>
+    <button class="mini reset" id="resetBtn">↺ Reset</button>
+  </div>
+
+  <!-- LOG -->
+  <div class="log" id="log">Set the leftmost dial first — land its symbol anywhere to crack it open.</div>
+
+  <div class="footnote">Prototype · bonus tuned to trigger often for testing · #27</div>
+</div>
+
+<!-- VAULT BONUS -->
+<div class="vault" id="vault">
+  <div class="vault-inner">
+    <h2>🏛️ THE VAULT</h2>
+    <div class="vsub">HOLD &amp; WIN — land 🗝️ keys to lock boxes · fill the board for the JACKPOT</div>
+    <div class="vstats">
+      <div class="vstat resp"><div class="l">RESPINS</div><div class="v" id="vRespins">3</div></div>
+      <div class="vstat"><div class="l">RUNNING TOTAL</div><div class="v" id="vTotal">0</div></div>
+      <div class="vstat mult"><div class="l">CLEAN-CRACK</div><div class="v" id="vMult">x1</div></div>
+    </div>
+    <div class="vgrid" id="vgrid"></div>
+    <div class="vmsg" id="vmsg">Press RESPIN to drop key symbols.</div>
+    <div class="vbtns">
+      <button class="act" id="vRespinBtn">RESPIN</button>
+      <button class="mini" id="vCollectBtn" style="display:none">COLLECT</button>
+    </div>
+  </div>
+</div>
+
+<!-- BIG WIN BANNER -->
+<div class="banner" id="banner">
+  <div class="card">
+    <div class="big" id="bannerBig">BIG WIN</div>
+    <div class="amt2" id="bannerAmt">0</div>
+    <div class="tag" id="bannerTag"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- symbol set ----------
+  // Lock symbols are the four dial targets; filler symbols pad the reels.
+  var LOCK_SYMS  = ["💎","🔑","⚙️","💰"];   // dial 0..3 targets
+  var FILLER     = ["🃏","🔔","⭐","🍒","7️⃣","🥃"];
+  var ALL_SYMS   = LOCK_SYMS.concat(FILLER);
+
+  // pay value per matching symbol on a line (3+), keyed loosely by symbol
+  var PAYS = {
+    "💎":40,"🔑":30,"⚙️":25,"💰":35,
+    "7️⃣":50,"🔔":18,"⭐":16,"🍒":12,"🥃":14,"🃏":0
+  };
+
+  var COLS=5, ROWS=4;
+
+  // ---------- state ----------
+  var S;
+  function freshState(){
+    return {
+      credits:1000,
+      bet:10,
+      jackpot:25000,
+      dials:[                       // ordered lock
+        {sym:LOCK_SYMS[0], lit:false, fill:0},
+        {sym:LOCK_SYMS[1], lit:false, fill:0},
+        {sym:LOCK_SYMS[2], lit:false, fill:0},
+        {sym:LOCK_SYMS[3], lit:false, fill:0}
+      ],
+      spinsSinceStart:0,            // counts once the first dial is lit
+      crackStarted:false,
+      busy:false,
+      grid:makeGridRandom()
+    };
+  }
+
+  var BET_STEPS=[10,20,50,100,200];
+
+  // ---------- DOM ----------
+  var $ = function(id){return document.getElementById(id);};
+  var elCredits=$("credits"), elJackpot=$("jackpot"), elBetAmt=$("betAmt"),
+      elGrid=$("grid"), elDials=$("dials"), elSpinCount=$("spincount"),
+      elLog=$("log"), elSpin=$("spinBtn"), elTwOverlay=$("twOverlay"),
+      elTw=$("tw"), elTwResult=$("twResult");
+
+  // ---------- utils ----------
+  function rnd(n){return Math.floor(Math.random()*n);}
+  function pick(a){return a[rnd(a.length)];}
+  function fmt(n){return Math.round(n).toLocaleString("en-US");}
+  function clamp(v,a,b){return v<a?a:(v>b?b:v);}
+
+  function makeGridRandom(){
+    var g=[];
+    for(var c=0;c<COLS;c++){
+      var col=[];
+      for(var r=0;r<ROWS;r++) col.push(pick(ALL_SYMS));
+      g.push(col);
+    }
+    return g;
+  }
+
+  // Build a grid for a spin. We bias so the CURRENT dial symbol appears
+  // fairly often (so cracking feels achievable / frequent for testing),
+  // and optionally force-include a given symbol.
+  function buildSpinGrid(forceSym){
+    var g=makeGridRandom();
+    // ~62% of spins, sprinkle the current dial symbol so it lands
+    var cur = currentDial();
+    if(cur){
+      var want = forceSym || cur.sym;
+      if(forceSym || Math.random()<0.62){
+        // place 1-2 copies at random spots
+        var copies = 1 + (Math.random()<0.4?1:0);
+        for(var k=0;k<copies;k++){
+          g[rnd(COLS)][rnd(ROWS)] = want;
+        }
+      }
+    }
+    return g;
+  }
+
+  function currentIndex(){
+    for(var i=0;i<S.dials.length;i++) if(!S.dials[i].lit) return i;
+    return -1; // all lit
+  }
+  function currentDial(){
+    var i=currentIndex();
+    return i<0?null:S.dials[i];
+  }
+
+  // ---------- render ----------
+  function renderCredits(){
+    elCredits.textContent=fmt(S.credits);
+    elJackpot.textContent=fmt(S.jackpot);
+    elBetAmt.textContent=S.bet;
+  }
+
+  function renderGrid(highlightSym){
+    elGrid.innerHTML="";
+    for(var r=0;r<ROWS;r++){
+      for(var c=0;c<COLS;c++){
+        var d=document.createElement("div");
+        d.className="cell";
+        d.textContent=S.grid[c][r];
+        if(highlightSym && S.grid[c][r]===highlightSym) d.classList.add("hit-target");
+        d.dataset.c=c; d.dataset.r=r;
+        elGrid.appendChild(d);
+      }
+    }
+  }
+
+  function renderDials(){
+    elDials.innerHTML="";
+    var curIdx=currentIndex();
+    for(var i=0;i<S.dials.length;i++){
+      var dial=S.dials[i];
+      var wrap=document.createElement("div");
+      wrap.className="dial";
+      if(dial.lit) wrap.classList.add("lit");
+      else if(i===curIdx) wrap.classList.add("current");
+      wrap.dataset.idx=i;
+
+      var fillTurn = dial.lit?1:clamp(dial.fill,0,1);
+      var st = dial.lit ? "LOCKED" : (i===curIdx ? "NEXT TO CRACK" : "WAITING");
+
+      wrap.innerHTML =
+        '<div class="num">#'+(i+1)+'</div>'+
+        '<div class="ring" style="--fill:'+fillTurn+'">'+dial.sym+'</div>'+
+        '<div class="st">'+st+'</div>';
+      elDials.appendChild(wrap);
+    }
+    elSpinCount.textContent=S.spinsSinceStart;
+  }
+
+  function setLog(html,cls){
+    elLog.innerHTML = cls ? '<span class="'+cls+'">'+html+'</span>' : html;
+  }
+
+  function fullRender(){ renderCredits(); renderGrid(); renderDials(); }
+
+  // ---------- win evaluation (simple: per-row 3+ from left) ----------
+  function evalWins(){
+    var total=0, winCells=[];
+    for(var r=0;r<ROWS;r++){
+      var first=S.grid[0][r];
+      // wild 🃏 substitutes; find base sym
+      var base=first;
+      if(base==="🃏"){
+        // use the next non-wild as base if exists
+        for(var cc=1;cc<COLS;cc++){ if(S.grid[cc][r]!=="🃏"){ base=S.grid[cc][r]; break; } }
+      }
+      if(base==="🃏") continue; // all wild row, skip (rare)
+      var run=0;
+      for(var c=0;c<COLS;c++){
+        var s=S.grid[c][r];
+        if(s===base || s==="🃏") run++; else break;
+      }
+      if(run>=3){
+        var per=PAYS[base]||0;
+        if(per>0){
+          var amt = per * (run-2) * (S.bet/10);
+          total += amt;
+          for(var k=0;k<run;k++) winCells.push(k+"-"+r);
+        }
+      }
+    }
+    return {total:Math.round(total), cells:winCells};
+  }
+
+  function highlightWinCells(cells){
+    if(!cells.length) return;
+    var nodes=elGrid.children;
+    for(var n=0;n<nodes.length;n++){
+      var c=nodes[n].dataset.c, r=nodes[n].dataset.r;
+      if(cells.indexOf(c+"-"+r)>=0) nodes[n].classList.add("winline");
+    }
+  }
+
+  // ---------- SPIN flow ----------
+  var spinTimers=[];
+  function clearTimers(){ spinTimers.forEach(clearTimeout); spinTimers=[]; }
+
+  function doSpin(forceCrack){
+    if(S.busy) return;
+    if(S.credits < S.bet){ setLog("Not enough credits — press Reset.","bad"); return; }
+
+    S.busy=true; elSpin.disabled=true;
+    S.credits -= S.bet;
+    renderCredits();
+    setLog("Spinning…");
+
+    // figure target: current dial symbol (forced if testing crack)
+    var cur = currentDial();
+    var targetSym = cur ? cur.sym : null;
+    var force = forceCrack ? targetSym : null;
+
+    // pre-roll the grid we'll land on
+    S.grid = buildSpinGrid(force);
+
+    // animate: spinning cells, then settle column by column
+    renderGrid();
+    var cells=Array.prototype.slice.call(elGrid.children);
+    cells.forEach(function(c){ c.classList.add("spin"); });
+
+    // settle staggered by column
+    for(var c=0;c<COLS;c++){
+      (function(col){
+        var t=setTimeout(function(){
+          // stop the cells in this column
+          var nodes=elGrid.children;
+          for(var n=0;n<nodes.length;n++){
+            if(parseInt(nodes[n].dataset.c,10)===col) nodes[n].classList.remove("spin");
+          }
+          if(col===COLS-1){
+            resolveSpin(targetSym);
+          }
+        }, 320 + col*150);
+        spinTimers.push(t);
+      })(c);
+    }
+  }
+
+  function resolveSpin(targetSym){
+    // 1) pay normal wins
+    var w=evalWins();
+    if(w.total>0){
+      S.credits += w.total;
+      highlightWinCells(w.cells);
+    }
+    renderCredits();
+
+    // 2) check ONLY current dial
+    var idx=currentIndex();
+    var landed=false;
+    if(idx>=0 && targetSym){
+      for(var c=0;c<COLS && !landed;c++)
+        for(var r=0;r<ROWS && !landed;r++)
+          if(S.grid[c][r]===targetSym) landed=true;
+    }
+
+    // mark spins-since-start (only after crack started)
+    if(S.crackStarted) S.spinsSinceStart++;
+
+    if(landed){
+      // highlight the matched dial symbol cells
+      renderGrid(targetSym);
+      highlightWinCells(w.cells);
+      var winMsg = w.total>0 ? 'Win '+fmt(w.total)+' · ' : '';
+      setLog(winMsg+'Dial '+(idx+1)+' symbol '+targetSym+' landed — cracking…', w.total>0?'win':'good');
+      // clunk the dial, then roll tumbler wheel
+      var dialNode=elDials.querySelector('.dial[data-idx="'+idx+'"]');
+      if(dialNode){ dialNode.classList.add("clunk"); }
+      var t=setTimeout(function(){ lockDial(idx, w.total); }, 520);
+      spinTimers.push(t);
+    } else {
+      // no crack this spin
+      renderGrid();
+      highlightWinCells(w.cells);
+      if(w.total>0){
+        setLog('Win '+fmt(w.total)+' — but dial '+(idx+1)+' ('+ (targetSym||'') +') didn\'t land. Spin again.','win');
+      } else if(idx<0){
+        setLog('All dials lit!','good');
+      } else {
+        setLog('No '+targetSym+' this spin — dial '+(idx+1)+' stays open. One more.','');
+      }
+      endSpin();
+    }
+  }
+
+  function lockDial(idx, baseWin){
+    if(idx<0 || idx>=S.dials.length){ endSpin(); return; }
+    S.dials[idx].lit=true;
+    S.dials[idx].fill=1;
+    if(!S.crackStarted){ S.crackStarted=true; /* count starts now */ }
+    renderDials();
+
+    // roll the tumbler wheel for momentum/drama — unless that was the last dial
+    var remaining=currentIndex();
+    if(remaining<0){
+      // last dial locked -> straight to trigger (no wheel needed)
+      setLog('🔓 ALL FOUR LOCKED — the vault swings open!','good');
+      var t=setTimeout(triggerVault,700);
+      spinTimers.push(t);
+      return;
+    }
+    rollTumblerWheel(idx);
+  }
+
+  // ---------- TUMBLER WHEEL ----------
+  // Wheel has 3 sectors: +1 (advance, prelight next), HOLD, KICKBACK.
+  // Visual sectors (from buildSpinGrid layout): 0-120 = +1 (cyan, centered ~60),
+  // 120-240 = HOLD (grey, centered ~180), 240-360 = KICK (pink, centered ~300).
+  function rollTumblerWheel(lockedIdx){
+    elTwResult.textContent="";
+    elTwOverlay.classList.add("show");
+
+    // weighted outcome: advance common, hold common, kickback rare
+    // (kickback only possible if there's at least one earlier locked dial)
+    var canKick = lockedIdx>=1; // need a previously-locked dial to pop
+    var roll=Math.random();
+    var outcome;
+    if(roll<0.42) outcome="ADV";
+    else if(roll<0.84) outcome="HOLD";
+    else outcome = canKick ? "KICK" : "ADV";
+
+    // target center angle per outcome
+    var centerDeg = outcome==="ADV"?60 : outcome==="HOLD"?180 : 300;
+    // pointer is at top (0deg). Wheel rotates; to bring sector center to top,
+    // rotate by (360 - centerDeg) plus full spins. Add jitter within +-45.
+    var jitter=(Math.random()*70-35);
+    var spins=4*360;
+    var finalRot = spins + (360 - centerDeg) + jitter;
+
+    // reset then spin (force reflow)
+    elTw.style.transition="none";
+    elTw.style.transform="rotate(0deg)";
+    void elTw.offsetWidth;
+    elTw.style.transition="transform 2.1s cubic-bezier(.12,.62,.12,1)";
+    elTw.style.transform="rotate("+finalRot+"deg)";
+
+    var t=setTimeout(function(){ applyWheelOutcome(outcome, lockedIdx); }, 2200);
+    spinTimers.push(t);
+  }
+
+  function applyWheelOutcome(outcome, lockedIdx){
+    if(outcome==="ADV"){
+      elTwResult.textContent="+1 ADVANCE";
+      elTwResult.style.color="var(--accent2)";
+      // pre-light a chunk of the NEXT current dial
+      var ni=currentIndex();
+      if(ni>=0){
+        S.dials[ni].fill = clamp(S.dials[ni].fill + 0.5, 0, 0.9);
+      }
+    } else if(outcome==="HOLD"){
+      elTwResult.textContent="HOLD";
+      elTwResult.style.color="var(--dim)";
+    } else { // KICK
+      elTwResult.textContent="KICKBACK!";
+      elTwResult.style.color="var(--accent)";
+      // pop the most-recent previously-locked dial (lockedIdx-1)
+      var popIdx=lockedIdx-1;
+      if(popIdx>=0){
+        S.dials[popIdx].lit=false;
+        S.dials[popIdx].fill=0;
+      }
+    }
+
+    var t=setTimeout(function(){
+      elTwOverlay.classList.remove("show");
+      renderDials();
+
+      if(outcome==="KICK"){
+        var pn=elDials.querySelector('.dial[data-idx="'+(lockedIdx-1)+'"]');
+        if(pn) pn.classList.add("kick");
+        setLog('💥 KICKBACK — dial '+lockedIdx+' popped back open! Hit it again.','bad');
+      } else if(outcome==="ADV"){
+        setLog('⚙️ +1 — momentum! Next dial is pre-loaded, easier to crack.','good');
+      } else {
+        setLog('Dial locked. HOLD — no change. Keep going.','');
+      }
+      endSpin();
+    }, 950);
+    spinTimers.push(t);
+  }
+
+  function endSpin(){
+    S.busy=false;
+    elSpin.disabled=false;
+    checkBroke();
+    renderDials();
+  }
+
+  function checkBroke(){
+    if(S.credits<=0 && !S.busy){
+      setLog('💸 Out of credits — press Reset to refill.','bad');
+    }
+  }
+
+  // ---------- THE VAULT (hold & win) ----------
+  var V; // vault state
+  var elVault=$("vault"), elVgrid=$("vgrid"), elVRespins=$("vRespins"),
+      elVTotal=$("vTotal"), elVMult=$("vMult"), elVmsg=$("vmsg"),
+      elVRespinBtn=$("vRespinBtn"), elVCollectBtn=$("vCollectBtn");
+
+  function computeCleanCrack(){
+    // faster crack => bigger multiplier. Window widens with bet.
+    // base threshold 8 spins; +1 per 50 bet over 10.
+    var window = 8 + Math.floor((S.bet-10)/50);
+    var spins = S.spinsSinceStart;
+    if(spins<=Math.max(3,window-5)) return 5;
+    if(spins<=window-2) return 3;
+    if(spins<=window) return 2;
+    return 1;
+  }
+
+  function triggerVault(forcedMult){
+    var mult = forcedMult || computeCleanCrack();
+    var VC=5, VR=3; // 5x3 box board
+    V={
+      cols:VC, rows:VR,
+      cells:[],            // each: {open:false, val:0, jack:false}
+      respins:3,
+      total:0,
+      mult:mult,
+      busy:false,
+      ended:false
+    };
+    for(var i=0;i<VC*VR;i++) V.cells.push({open:false,val:0,jack:false});
+
+    // reset overlays/wheel
+    elTwOverlay.classList.remove("show");
+
+    elVMult.textContent="x"+mult;
+    elVRespins.textContent=V.respins;
+    elVTotal.textContent="0";
+    elVmsg.innerHTML = mult>1
+      ? '<span class="good">CLEAN CRACK x'+mult+'</span> earned — it multiplies the whole take! Press RESPIN.'
+      : 'Press RESPIN to drop key symbols.';
+    elVCollectBtn.style.display="none";
+    elVRespinBtn.style.display="";
+    elVRespinBtn.disabled=false;
+    renderVault();
+    elVault.classList.add("show");
+  }
+
+  function renderVault(){
+    elVgrid.innerHTML="";
+    for(var i=0;i<V.cells.length;i++){
+      var cell=V.cells[i];
+      var b=document.createElement("div");
+      b.className="box";
+      b.dataset.i=i;
+      if(cell.open){
+        if(cell.jack){
+          b.classList.add("jack");
+          b.innerHTML='🏆<div class="bv">'+(cell.jackLabel||'JACKPOT')+'</div>';
+        }else{
+          b.classList.add("locked");
+          b.innerHTML='💵<div class="bv">'+fmt(cell.val)+'</div>';
+        }
+      }else{
+        b.textContent="🔒";
+      }
+      elVgrid.appendChild(b);
+    }
+    elVTotal.textContent=fmt(V.total);
+    elVRespins.textContent=V.respins;
+  }
+
+  function vaultRespin(){
+    if(V.busy || V.ended) return;
+    V.busy=true; elVRespinBtn.disabled=true;
+    elVmsg.textContent="Dropping keys…";
+
+    // decide how many NEW boxes open this respin (1-4 keys land, only on closed)
+    var closed=[];
+    for(var i=0;i<V.cells.length;i++) if(!V.cells[i].open) closed.push(i);
+
+    if(closed.length===0){ // already full somehow
+      finishVault(true); return;
+    }
+
+    var keys = 1 + rnd(3); // 1..3 keys
+    // small chance of a "hot" respin with more keys
+    if(Math.random()<0.25) keys += 1;
+    keys=Math.min(keys, closed.length);
+
+    // pick distinct closed cells
+    var chosen=[];
+    var pool=closed.slice();
+    for(var k=0;k<keys;k++){
+      var j=rnd(pool.length);
+      chosen.push(pool[j]);
+      pool.splice(j,1);
+    }
+
+    // assign values; ~12% jackpot tag per opened box
+    var gained=0, jacks=0;
+    chosen.forEach(function(ci){
+      var cell=V.cells[ci];
+      cell.open=true;
+      if(Math.random()<0.12){
+        cell.jack=true;
+        // jackpot tag feeds progressive; pick MINI/MAJOR style off jackpot
+        var isMajor=Math.random()<0.4;
+        var jval = isMajor ? Math.round(S.jackpot*0.25) : Math.round(S.bet*40 + rnd(20)*S.bet);
+        cell.val=jval; cell.jackLabel=isMajor?"MAJOR":"MINI";
+        V.total += jval;
+        S.jackpot += Math.round(S.bet*2); // progressive ticks up
+        jacks++;
+      }else{
+        var v = (2 + rnd(20)) * S.bet;  // 2x..21x bet
+        cell.val=v; V.total += v;
+        gained += v;
+      }
+    });
+
+    renderVault();
+    // animate keys
+    var nodes=elVgrid.children;
+    chosen.forEach(function(ci){
+      if(nodes[ci]) nodes[ci].classList.add("key");
+    });
+
+    // respin economy: opening boxes RESETS respins to 3 (classic hold&win);
+    // landing nothing would decrement — but we always open >=1 so reset.
+    V.respins = 3;
+
+    var full = V.cells.every(function(c){return c.open;});
+    var t=setTimeout(function(){
+      V.busy=false;
+      if(full){
+        finishVault(true);
+      }else{
+        V.respins -= 1; // consume one for the next press baseline
+        if(V.respins<=0){
+          // out of respins -> collect
+          renderVault();
+          elVmsg.innerHTML='Out of respins. <span class="win">Collect '+fmt(V.total)+(V.mult>1?' x'+V.mult:'')+'!</span>';
+          showCollect();
+        }else{
+          renderVault();
+          var msg='Opened '+chosen.length+' box'+(chosen.length>1?'es':'')+
+                  (jacks?' incl. '+jacks+' 🏆 JACKPOT TAG':'')+'. '+
+                  V.respins+' respins left.';
+          elVmsg.innerHTML = jacks? '<span class="good">'+msg+'</span>' : msg;
+          elVRespinBtn.disabled=false;
+        }
+      }
+    }, 650);
+    spinTimers.push(t);
+  }
+
+  function showCollect(){
+    elVRespinBtn.style.display="none";
+    elVCollectBtn.style.display="";
+    elVCollectBtn.classList.add("act");
+    elVCollectBtn.classList.remove("mini");
+    elVCollectBtn.classList.add("pulse");
+  }
+
+  function finishVault(fullBoard){
+    if(V.ended) return;
+    V.ended=true;
+    renderVault();
+    if(fullBoard){
+      // full board => add the VAULT JACKPOT
+      V.total += S.jackpot;
+      elVTotal.textContent=fmt(V.total);
+      elVmsg.innerHTML='<span class="win">FULL BOARD — VAULT JACKPOT '+fmt(S.jackpot)+' added!</span>';
+    }
+    showCollect();
+  }
+
+  function collectVault(){
+    var payout = Math.round(V.total * V.mult);
+    var wasFull = V.cells.every(function(c){return c.open;});
+    S.credits += payout;
+
+    // if full board jackpot was paid, reset progressive seed
+    if(wasFull){ S.jackpot = 25000; }
+
+    elVault.classList.remove("show");
+    elVCollectBtn.classList.remove("pulse");
+
+    // reset the lock for a fresh crack (sticky progress resets after a win)
+    resetLock();
+    fullRender();
+
+    bigWin(payout, wasFull ? "VAULT JACKPOT" : "VAULT COLLECTED",
+           V.mult>1 ? "CLEAN-CRACK x"+V.mult : "");
+    setLog('🏛️ Vault paid '+fmt(payout)+(V.mult>1?' (x'+V.mult+' clean crack)':'')+'! Lock reset — crack it again.','win');
+  }
+
+  function resetLock(){
+    for(var i=0;i<S.dials.length;i++){
+      S.dials[i].lit=false; S.dials[i].fill=0;
+    }
+    S.spinsSinceStart=0;
+    S.crackStarted=false;
+  }
+
+  // ---------- big win banner ----------
+  var elBanner=$("banner"), elBannerBig=$("bannerBig"),
+      elBannerAmt=$("bannerAmt"), elBannerTag=$("bannerTag");
+  function bigWin(amt, title, tag){
+    elBannerBig.textContent=title||"BIG WIN";
+    elBannerAmt.textContent=fmt(amt);
+    elBannerTag.textContent=tag||"";
+    elBanner.classList.add("show");
+    var t=setTimeout(function(){ elBanner.classList.remove("show"); }, 2600);
+    spinTimers.push(t);
+  }
+
+  // ---------- controls ----------
+  function changeBet(dir){
+    if(S.busy) return;
+    var i=BET_STEPS.indexOf(S.bet);
+    if(i<0) i=0;
+    i=clamp(i+dir,0,BET_STEPS.length-1);
+    S.bet=BET_STEPS[i];
+    renderCredits();
+  }
+
+  function reset(){
+    clearTimers();
+    elVault.classList.remove("show");
+    elBanner.classList.remove("show");
+    elTwOverlay.classList.remove("show");
+    S=freshState();
+    fullRender();
+    setLog("Credits restored to 1000. Crack the leftmost dial first.","good");
+  }
+
+  // ---------- wire up ----------
+  $("betDown").addEventListener("click",function(){changeBet(-1);});
+  $("betUp").addEventListener("click",function(){changeBet(1);});
+  elSpin.addEventListener("click",function(){ safe(function(){ doSpin(false); }); });
+  $("resetBtn").addEventListener("click",function(){ safe(reset); });
+  $("testBtn").addEventListener("click",function(){ safe(testFeature); });
+  elVRespinBtn.addEventListener("click",function(){ safe(vaultRespin); });
+  elVCollectBtn.addEventListener("click",function(){ safe(collectVault); });
+
+  // keyboard: space to spin
+  document.addEventListener("keydown",function(e){
+    if(e.code==="Space" && !elVault.classList.contains("show")){
+      e.preventDefault();
+      if(!S.busy) safe(function(){ doSpin(false); });
+    }
+  });
+
+  // ⚡ TEST FEATURE: force-light all dials fast, then trigger Vault with a clean-crack mult
+  function testFeature(){
+    if(S.busy) return;
+    if(elVault.classList.contains("show")) return;
+    clearTimers();
+    // light all dials instantly
+    for(var i=0;i<S.dials.length;i++){ S.dials[i].lit=true; S.dials[i].fill=1; }
+    S.spinsSinceStart=3; S.crackStarted=true;
+    renderDials();
+    setLog("⚡ TEST — forcing the Vault with a clean-crack multiplier…","good");
+    var t=setTimeout(function(){ triggerVault(3); }, 350);
+    spinTimers.push(t);
+  }
+
+  // crash guard wrapper
+  function safe(fn){
+    try{ fn(); }
+    catch(err){
+      try{
+        S.busy=false;
+        if(elSpin) elSpin.disabled=false;
+        if(elTwOverlay) elTwOverlay.classList.remove("show");
+        setLog("Recovered from a glitch — keep playing.","bad");
+        if(V) V.busy=false;
+        if(elVRespinBtn) elVRespinBtn.disabled=false;
+      }catch(e2){}
+      if(window.console&&console.error) console.error(err);
+    }
+  }
+
+  // ---------- boot ----------
+  function boot(){
+    S=freshState();
+    fullRender();
+  }
+  try{ boot(); }
+  catch(err){
+    document.body.innerHTML='<div style="padding:20px;color:#e8e8f0;font-family:system-ui">'+
+      'Failed to start. <button onclick="location.reload()">Reload</button></div>';
+    if(window.console&&console.error) console.error(err);
+  }
+})();
+</script>
+</body>
+</html>

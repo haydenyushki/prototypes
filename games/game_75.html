@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Counting House</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#bar{display:flex;justify-content:space-between;align-items:center;background:#1e1e2e;padding:10px 16px;border-bottom:2px solid #ff3e6e}
+#bar h1{font-size:17px;margin:0;color:#ff3e6e;letter-spacing:1px}
+#cred{font-size:15px;color:#ffcf4d}
+#main{flex:1;display:flex;overflow:hidden}
+#center{flex:1;padding:10px;overflow:auto;min-width:0}
+#event{background:#1e1e2e;border:2px solid #3ef0c0;border-radius:8px;padding:10px;margin-bottom:8px}
+#event.jackpot{border-color:#ffcf4d;box-shadow:0 0 16px #ffcf4d}
+#event .ev{font-size:15px;color:#3ef0c0;font-weight:bold}
+#event.jackpot .ev{color:#ffcf4d}
+#event .hint{font-size:11px;color:#9a9ab0;margin-top:4px}
+#timer{font-size:12px;color:#ff3e6e;float:right}
+.ladder{display:flex;flex-direction:column;gap:6px}
+.outcome{background:#1e1e2e;border:1px solid #2a2a3a;border-radius:6px;padding:6px 8px}
+.outcome .head{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px}
+.offers{display:flex;flex-direction:column;gap:3px}
+.offer{display:flex;justify-content:space-between;align-items:center;font-size:11px;background:#0d0d16;border-radius:4px;padding:3px 6px}
+.offer.mine{border:1px solid #ffcf4d}
+.offer button{padding:2px 8px;font-size:11px}
+#side{width:200px;background:#1e1e2e;border-left:2px solid #2a2a3a;padding:10px;display:flex;flex-direction:column;gap:6px;flex:none;font-size:12px}
+.seat{background:#0d0d16;border-radius:5px;padding:5px 7px;display:flex;justify-content:space-between}
+.seat.me{border:1px solid #ffcf4d}
+.seat.under{color:#ff3e6e}
+#ctrl{background:#1e1e2e;padding:10px 16px;border-top:2px solid #2a2a3a;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button{background:#2a2a3a;color:#e8e8f0;border:1px solid #444;border-radius:6px;padding:7px 12px;font-family:inherit;font-size:13px;cursor:pointer}
+button:hover{background:#37374a}
+button:disabled{opacity:.4;cursor:default}
+#resolve{background:#ff3e6e;border-color:#ff3e6e;color:#fff;font-weight:bold}
+#post{background:#3ef0c0;border-color:#3ef0c0;color:#04201a;font-weight:bold}
+#test{background:#ffcf4d;border-color:#ffcf4d;color:#222;font-weight:bold}
+.fld{display:flex;align-items:center;gap:4px;font-size:12px}
+.fld select,.fld input{background:#0d0d16;color:#e8e8f0;border:1px solid #444;border-radius:4px;padding:4px;font-family:inherit;font-size:12px}
+.fld input{width:54px}
+#msg{padding:8px 16px;background:#101019;font-size:12px;color:#9a9ab0;min-height:18px;border-top:1px solid #2a2a3a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#flash{position:fixed;inset:0;background:radial-gradient(circle,rgba(255,207,77,.95),rgba(20,20,31,.92));display:none;align-items:center;justify-content:center;flex-direction:column;z-index:50;text-align:center}
+#flash h2{font-size:34px;color:#222;margin:0}
+#flash .amt{font-size:50px;color:#222;font-weight:bold}
+#reels{display:flex;gap:6px;justify-content:center;margin:6px 0}
+.rl{width:40px;height:48px;background:#0d0d16;border:1px solid #3ef0c0;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:24px}
+</style>
+</head>
+<body>
+<div id="bar"><h1>THE COUNTING HOUSE</h1><div id="cred">BANKROLL <span id="credv">1000</span></div></div>
+<div id="main">
+<div id="center">
+  <div id="event"><span id="timer"></span><div class="ev" id="evtxt">—</div><div class="hint" id="evhint"></div><div id="reels"></div></div>
+  <div class="ladder" id="ladder"></div>
+</div>
+<div id="side">
+  <div style="color:#ff3e6e">SEATS</div>
+  <div id="seats"></div>
+  <div style="color:#ff3e6e;margin-top:6px">YOUR BOOK</div>
+  <div class="seat me"><span>Maker Rating</span><span id="ratev" style="color:#3ef0c0">100</span></div>
+  <div class="seat me"><span>Liability cap</span><span id="capv">300</span></div>
+  <div class="seat me"><span>Open exposure</span><span id="expv">0</span></div>
+  <div style="font-size:11px;color:#777;margin-top:6px">As MAKER you post a price &amp; set aside liability to pay takers. As TAKER you hit a posted price. Settle pays winner from loser's set-aside.</div>
+</div>
+</div>
+<div id="msg">A new EVENT is listed. POST your own odds, or TAKE a rival's posted price, then RESOLVE. Jackpot events seed bonus money.</div>
+<div id="ctrl">
+  <div class="fld">POST on
+    <select id="postOut"></select>
+    @ <input id="postOdds" type="number" step="0.1" min="1.1" value="2.0"> for
+    <input id="postLiab" type="number" step="10" min="10" value="100"> liab
+  </div>
+  <button id="post">POST PRICE</button>
+  <button id="resolve">RESOLVE EVENT ▸</button>
+  <button id="test">⚡ TEST FEATURE</button>
+  <button id="reset">Reset</button>
+</div>
+<div id="flash"><h2 id="flashh">JACKPOT!</h2><div class="amt" id="flashamt"></div></div>
+<script>
+const SEATS=[{n:'YOU',me:true},{n:'VIG',me:false},{n:'NIX',me:false},{n:'ODDS',me:false}];
+let credits=1000, rating=100, exposure=0;
+let event=null; // {type, outcomes:[], hints, jackpot, reelData}
+let offers=[]; // {id, maker(seatIdx), outcome, odds, liab, remaining}
+let myTakes=[]; // {offerId, outcome, stake, odds, maker}
+let resolving=false;
+const cred=document.getElementById('credv'), msg=document.getElementById('msg');
+function fmt(n){return Math.round(n).toLocaleString();}
+function cap(){return Math.round(200 + (rating-100)*4);}
+let offerSeq=1;
+const WILDREELS=4;
+function newEvent(forceJackpot){
+  resolving=false; offers=[]; myTakes=[]; exposure=0;
+  const jackpot = forceJackpot || Math.random()<0.18;
+  const types=['wildrace','overunder'];
+  const type=types[Math.floor(Math.random()*types.length)];
+  if(type==='wildrace'){
+    // which of 4 reels lands a WILD first; assign hidden "wildness" weights
+    const weights=[]; for(let i=0;i<WILDREELS;i++) weights.push(0.5+Math.random()*2);
+    const tot=weights.reduce((a,b)=>a+b,0);
+    const outcomes=[];
+    for(let i=0;i<WILDREELS;i++){ outcomes.push({label:'Reel '+(i+1)+' WILDs first',trueP:weights[i]/tot}); }
+    event={type,outcomes,jackpot,weights,
+      hint:'Reel volatility (higher = more likely): '+weights.map((w,i)=>'R'+(i+1)+' '+(w/tot*100).toFixed(0)+'%').join('  ')};
+  } else {
+    // over/under N pops on next cascade
+    const N=4+Math.floor(Math.random()*4);
+    const mean=4.5+Math.random()*3; // hidden
+    event={type,N,mean,jackpot,
+      outcomes:[{label:'OVER '+N+' pops',trueP:0},{label:'UNDER/EQUAL '+N,trueP:0}],
+      hint:'Board looks '+(mean>N?'frothy':'calm')+'. Threshold N = '+N+'.'};
+  }
+  if(jackpot){
+    // add a longshot outcome with house-seeded bonus
+    event.jackpot=true;
+    event.seed = 300; // house bonus liability
+    event.longshotIdx = Math.floor(Math.random()*event.outcomes.length);
+    event.outcomes[event.longshotIdx].label += ' ★LONGSHOT';
+  }
+  // AI makers post some opening prices
+  aiPostOpening();
+  buildPostOptions();
+  render();
+  msg.textContent=(jackpot?'🌟 JACKPOT EVENT! ':'')+'New event listed. Rivals have posted prices — TAKE a juicy one or POST your own, then RESOLVE.';
+}
+function aiPostOpening(){
+  // each AI maker posts 1-2 prices near (noisy) true odds
+  for(let s=1;s<SEATS.length;s++){
+    const nPost=1+Math.floor(Math.random()*2);
+    for(let k=0;k<nPost;k++){
+      const oi=Math.floor(Math.random()*event.outcomes.length);
+      const tp=estTrueP(oi);
+      const fair=1/Math.max(0.05,tp);
+      const noise=0.7+Math.random()*0.7; // some mispriced
+      let odds=Math.max(1.2, fair*noise);
+      if(event.jackpot && oi===event.longshotIdx) odds*=1.3;
+      const liab=40+Math.floor(Math.random()*120);
+      offers.push({id:offerSeq++,maker:s,outcome:oi,odds:+odds.toFixed(1),liab,remaining:liab});
+    }
+  }
+}
+function estTrueP(oi){
+  if(event.type==='wildrace') return event.outcomes[oi].trueP;
+  // overunder: estimate via mean vs N with a logistic-ish guess
+  const diff=event.mean-event.N;
+  const pOver=1/(1+Math.exp(-diff*0.8));
+  return oi===0?pOver:1-pOver;
+}
+function buildPostOptions(){
+  const sel=document.getElementById('postOut');sel.innerHTML='';
+  event.outcomes.forEach((o,i)=>{const op=document.createElement('option');op.value=i;op.textContent=o.label;sel.appendChild(op);});
+}
+function render(){
+  cred.textContent=fmt(credits);
+  document.getElementById('ratev').textContent=rating;
+  document.getElementById('capv').textContent=fmt(cap());
+  document.getElementById('expv').textContent=fmt(exposure);
+  document.getElementById('event').classList.toggle('jackpot',!!event.jackpot);
+  document.getElementById('evtxt').textContent = (event.type==='wildrace'?'Which of 4 reels lands a WILD first?':'Over/Under pops on the next cascade?');
+  document.getElementById('evhint').textContent='Hint: '+event.hint + (event.jackpot?'  ·  ★ House seeds '+event.seed+' bonus on the longshot':'');
+  // ladder
+  const lad=document.getElementById('ladder');lad.innerHTML='';
+  event.outcomes.forEach((o,oi)=>{
+    const div=document.createElement('div');div.className='outcome';
+    let h='<div class="head"><span>'+o.label+'</span><span style="color:#9a9ab0">true ~'+(estTrueP(oi)*100).toFixed(0)+'%</span></div><div class="offers">';
+    const oo=offers.filter(of=>of.outcome===oi&&of.remaining>0).sort((a,b)=>b.odds-a.odds);
+    if(!oo.length) h+='<div class="offer" style="color:#555">no price posted</div>';
+    oo.forEach(of=>{
+      const mine=SEATS[of.maker].me;
+      h+='<div class="offer'+(mine?' mine':'')+'"><span>'+SEATS[of.maker].n+' @ <b style="color:#ffcf4d">'+of.odds+'</b> (cover '+fmt(of.remaining)+')</span>'+
+        (mine?'<span style="color:#ffcf4d">yours</span>':'<button onclick="takeOffer('+of.id+')">TAKE</button>')+'</div>';
+    });
+    h+='</div>';
+    div.innerHTML=h;lad.appendChild(div);
+  });
+  // seats
+  const se=document.getElementById('seats');se.innerHTML='';
+  SEATS.forEach((s,i)=>{
+    const myLiab=offers.filter(o=>o.maker===i).reduce((a,b)=>a+(b.liab-b.remaining),0);
+    const d=document.createElement('div');d.className='seat'+(s.me?' me':'');
+    d.innerHTML='<span>'+s.n+(s.me?' ⭐':'')+'</span><span>'+(s.me?'cap '+fmt(cap()):'bookie')+'</span>';
+    se.appendChild(d);
+  });
+}
+window.takeOffer=function(id){
+  if(resolving)return;
+  const of=offers.find(o=>o.id===id); if(!of||of.remaining<=0)return;
+  // you TAKE: stake up to remaining/(odds-1) ... use a fixed sensible stake
+  const maxStake=Math.floor(of.remaining/(of.odds-1));
+  const stake=Math.min(maxStake, Math.max(10, Math.floor(maxStake*0.6)));
+  if(stake<1){msg.textContent='Offer too small to take.';return;}
+  if(credits<stake){msg.textContent='Not enough bankroll to take that stake.';return;}
+  credits-=stake;
+  const payout=Math.round(stake*(of.odds-1)); // maker covers this if you win
+  of.remaining-=payout;
+  myTakes.push({offerId:id,outcome:of.outcome,stake,odds:of.odds,maker:of.maker,win:payout});
+  msg.textContent='You TOOK '+SEATS[of.maker].n+'\'s '+of.odds+' on "'+event.outcomes[of.outcome].label+'" for '+fmt(stake)+' (to win '+fmt(payout)+').';
+  render();
+};
+document.getElementById('post').onclick=function(){
+  if(resolving)return;
+  const oi=+document.getElementById('postOut').value;
+  const odds=+document.getElementById('postOdds').value;
+  const liab=+document.getElementById('postLiab').value;
+  if(odds<1.1||liab<10){msg.textContent='Odds must be >1.1 and liability >=10.';return;}
+  if(liab>cap()){msg.textContent='Liability '+fmt(liab)+' exceeds your cap '+fmt(cap())+'. Raise your Maker Rating first.';return;}
+  if(credits<liab){msg.textContent='You must hold the liability in bankroll to post it.';return;}
+  credits-=liab; exposure+=liab;
+  offers.push({id:offerSeq++,maker:0,outcome:oi,odds:+odds,liab,remaining:liab});
+  msg.textContent='Posted '+odds+' on "'+event.outcomes[oi].label+'" covering '+fmt(liab)+'. Rivals may now hit it.';
+  // AI takers may hit your price if generous
+  setTimeout(aiTakeYourPrice,500);
+  render();
+};
+function aiTakeYourPrice(){
+  if(resolving)return;
+  offers.filter(o=>o.maker===0&&o.remaining>0).forEach(of=>{
+    const tp=estTrueP(of.outcome); const fair=1/Math.max(0.05,tp);
+    if(of.odds>fair*1.05){ // generous -> AI hammers it
+      const maxStake=Math.floor(of.remaining/(of.odds-1));
+      const stake=Math.min(maxStake,20+Math.floor(Math.random()*60));
+      if(stake>=1){ const payout=Math.round(stake*(of.odds-1)); of.remaining-=payout;
+        of.takenByAI=(of.takenByAI||0)+stake;
+        // record AI take as a liability you owe if they win
+        myTakes.push({offerId:of.id,outcome:of.outcome,stake,odds:of.odds,maker:0,aiTaker:true,win:payout});
+        msg.textContent='A rival hit your generous '+of.odds+' for '+fmt(stake)+'. You now cover '+fmt(payout)+' if it lands.';
+      }
+    }
+  });
+  render();
+}
+function spinReels(winnerReel){
+  const wrap=document.getElementById('reels');wrap.innerHTML='';
+  const cells=[];
+  for(let i=0;i<WILDREELS;i++){const d=document.createElement('div');d.className='rl';d.textContent='🎰';wrap.appendChild(d);cells.push(d);}
+  let ticks=0;
+  return new Promise(res=>{
+    const iv=setInterval(()=>{
+      cells.forEach((c,i)=>{ c.textContent = i===winnerReel && ticks>6 ? '🌟' : ['🍒','🔔','⭐','💎','🍋'][Math.floor(Math.random()*5)]; });
+      ticks++;
+      if(ticks>8){clearInterval(iv); cells.forEach((c,i)=>c.textContent= i===winnerReel?'🌟':'❌'); res();}
+    },120);
+  });
+}
+function resolveEvent(){
+  if(resolving)return;
+  resolving=true;
+  // determine winning outcome
+  let winOut;
+  if(event.type==='wildrace'){
+    const tot=event.weights.reduce((a,b)=>a+b,0); let x=Math.random()*tot; let wr=0;
+    for(let i=0;i<event.weights.length;i++){x-=event.weights[i];if(x<=0){wr=i;break;}}
+    winOut=wr;
+    document.getElementById('reels').style.display='flex';
+    spinReels(wr).then(()=>settle(winOut));
+    return;
+  } else {
+    const pops=Math.max(0,Math.round(event.mean+(Math.random()-0.5)*4));
+    winOut = pops>event.N?0:1;
+    document.getElementById('reels').style.display='flex';
+    const wrap=document.getElementById('reels');wrap.innerHTML='<div class="rl" style="width:auto;padding:0 14px">'+pops+' pops</div>';
+    setTimeout(()=>settle(winOut),700);
+  }
+}
+function settle(winOut){
+  // ACCOUNTING MODEL:
+  //  - When you TAKE: your `stake` was already removed from credits.
+  //  - When you POST: your full `liab` was already removed from credits.
+  // At settle we add back the appropriate amounts:
+  //  TAKER (t.maker!==0): win -> +stake+win ; lose -> +0 (stake already gone)
+  //  MAKER side (your offers): for each AI take recorded as t.maker===0:
+  //     taker wins -> you pay them: that payout came out of the liability you set aside (so it's gone, add nothing back for it)
+  //     taker loses -> you keep their stake: +their stake on top of returned liability
+  //  Plus: return ALL of your set-aside liability (remaining + covered) — payouts are then netted out above.
+  let myNet=0, ledger=[];
+  const myOffers=offers.filter(o=>o.maker===0);
+  // 1. Return all set-aside liability you posted (the full liab of each offer).
+  let returnedLiab=0;
+  myOffers.forEach(o=>{ returnedLiab+=o.liab; });
+  credits+=returnedLiab;
+  // 2. Settle every take.
+  myTakes.forEach(t=>{
+    const won=t.outcome===winOut;
+    if(t.maker!==0){
+      // you are the TAKER vs an AI maker
+      if(won){ const g=t.stake+t.win; credits+=g; myNet+=t.win; ledger.push('+'+fmt(g)+' won'); }
+      else { myNet-=t.stake; ledger.push('−'+fmt(t.stake)+' lost'); }
+    } else {
+      // you are the MAKER; an AI took your price (t.aiTaker)
+      if(won){ // taker wins: you pay t.win out of the liability you just got back
+        credits-=t.win; myNet-=t.win; ledger.push('−'+fmt(t.win)+' paid out');
+      } else { // taker loses: you keep their stake
+        credits+=t.stake; myNet+=t.stake; ledger.push('+'+fmt(t.stake)+' kept');
+      }
+    }
+  });
+  exposure=0;
+  // rating update: honoring big liabilities & pricing near true raises rating
+  let ratingDelta=0;
+  if(myOffers.length){
+    myOffers.forEach(o=>{ const tp=estTrueP(o.outcome); const fair=1/Math.max(0.05,tp); ratingDelta += Math.abs(o.odds-fair)<fair*0.25?3:-1; });
+  }
+  if(myNet>0) ratingDelta+=2;
+  rating=Math.max(50,Math.min(300,rating+ratingDelta));
+  // jackpot bonus: if you took the longshot and it hit, add house seed
+  let jackpotWin=0;
+  if(event.jackpot){
+    const tookLongshot=myTakes.some(t=>t.maker!==0 && t.outcome===event.longshotIdx);
+    if(tookLongshot && winOut===event.longshotIdx){ jackpotWin=event.seed; credits+=jackpotWin; }
+    // maker who laid the longshot and it missed keeps house seed share
+    const madeLongshot=myOffers.some(o=>o.outcome===event.longshotIdx && (o.liab-o.remaining)>0);
+    if(madeLongshot && winOut!==event.longshotIdx){ jackpotWin=Math.round(event.seed*0.7); credits+=jackpotWin; }
+  }
+  if(credits<0) credits=0;
+  const trace='"'+event.outcomes[winOut].label.replace(' ★LONGSHOT','')+'" hit.';
+  if(jackpotWin>0){
+    const f=document.getElementById('flash');document.getElementById('flashamt').textContent='+'+fmt(jackpotWin);
+    f.style.display='flex';setTimeout(()=>{f.style.display='none';},2200);
+    msg.textContent='🌟 JACKPOT cashed! '+trace+' Net this round: '+(myNet>=0?'+':'')+fmt(myNet)+', jackpot +'+fmt(jackpotWin)+'. Rating '+rating+'.';
+  } else {
+    msg.textContent=trace+'  Ledger: '+(ledger.length?ledger.join(', '):'no positions')+'.  Net '+(myNet>=0?'+':'')+fmt(myNet)+'. Maker rating now '+rating+'.';
+  }
+  render();
+  setTimeout(()=>{document.getElementById('reels').style.display='none';newEvent(false);},2200);
+}
+document.getElementById('resolve').onclick=resolveEvent;
+document.getElementById('test').onclick=()=>{
+  newEvent(true); // force a jackpot event
+  // auto-place a take on the longshot for the player so the jackpot can fire
+  setTimeout(()=>{
+    const li=event.longshotIdx;
+    // find or create a generous AI offer on the longshot
+    let of=offers.find(o=>o.maker!==0&&o.outcome===li&&o.remaining>0);
+    if(!of){ of={id:offerSeq++,maker:1,outcome:li,odds:4.5,liab:300,remaining:300}; offers.push(of); }
+    of.remaining=Math.max(of.remaining,200); of.odds=Math.max(of.odds,4.0);
+    takeOffer(of.id);
+    // rig the result toward the longshot for the demo
+    if(event.type==='wildrace'){ event.weights=event.weights.map((_,i)=>i===li?20:0.3); }
+    else { event.mean = li===0? event.N+6 : event.N-6; }
+    msg.textContent='⚡ TEST: JACKPOT event — you\'ve TAKEN the ★LONGSHOT and it\'s rigged to hit. Press RESOLVE EVENT to drain the makers and cash the jackpot!';
+    render();
+  },60);
+};
+document.getElementById('reset').onclick=()=>{credits=1000;rating=100;exposure=0;newEvent(false);msg.textContent='Reset. New event listed.';};
+newEvent(false);
+</script>
+</body>
+</html>

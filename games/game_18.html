@@ -1,0 +1,1103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>The Near-Miss Bank</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#262637; --ink:#e8e8f0;
+    --accent:#ff3e6e; --teal:#3ef0c0; --gold:#ffcf4d; --dim:#8a8aa0;
+    --bad:#ff5a5a; --line:#33334a; --sour:#9be84d;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:
+      radial-gradient(1100px 540px at 14% -10%, rgba(255,62,110,.10), transparent 60%),
+      radial-gradient(900px 520px at 98% 6%, rgba(155,232,77,.07), transparent 60%),
+      var(--bg);
+    color:var(--ink);
+    font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;
+    display:flex;flex-direction:column;min-height:100%;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{width:100%;max-width:1080px;margin:0 auto;padding:12px 14px 18px;flex:1;display:flex;flex-direction:column}
+
+  /* top bar */
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;
+    border:1px solid var(--line);background:linear-gradient(180deg,#222234,#191926);
+    border-radius:12px;padding:10px 14px;box-shadow:0 0 0 1px #000 inset, 0 8px 22px rgba(0,0,0,.35)}
+  .title{display:flex;flex-direction:column;line-height:1.05}
+  .title .name{font-weight:800;font-size:20px;letter-spacing:.5px;
+    color:#fff;text-shadow:0 0 14px rgba(255,62,110,.55)}
+  .title .sub{font-size:10.5px;color:var(--dim);letter-spacing:2px;text-transform:uppercase;margin-top:3px}
+  .credbox{text-align:right}
+  .credbox .lab{font-size:9.5px;letter-spacing:2px;color:var(--dim);text-transform:uppercase}
+  .credbox .val{font-size:24px;font-weight:800;color:var(--gold);text-shadow:0 0 12px rgba(255,207,77,.5);font-variant-numeric:tabular-nums}
+  .credbox .val.flash{animation:flash .55s ease}
+  @keyframes flash{0%{transform:scale(1)}40%{transform:scale(1.18);color:#fff}100%{transform:scale(1)}}
+
+  /* main grid: reels (left) + jar (right) */
+  .main{display:grid;grid-template-columns:1fr 188px;gap:12px;margin-top:12px;flex:1;min-height:0}
+  @media(max-width:680px){.main{grid-template-columns:1fr}}
+  .card{border:1px solid var(--line);background:var(--panel);border-radius:12px;
+    box-shadow:0 8px 22px rgba(0,0,0,.30);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .card h2{margin:0;padding:9px 12px;font-size:10.5px;letter-spacing:2px;text-transform:uppercase;
+    color:var(--dim);border-bottom:1px solid var(--line);background:#1a1a28;
+    display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .card h2 .pill{font-size:9.5px;color:var(--teal);border:1px solid #2c5c4f;background:rgba(62,240,192,.08);
+    padding:2px 7px;border-radius:999px;letter-spacing:1px}
+  .card h2 .pill.sour{color:var(--sour);border-color:#4c6a26;background:rgba(155,232,77,.10)}
+
+  /* REEL GRID */
+  .reelwrap{padding:12px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+  .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;background:#13131d;
+    border:1px solid var(--line);border-radius:11px;padding:9px;position:relative;
+    box-shadow:inset 0 0 30px rgba(0,0,0,.55)}
+  .col{display:grid;grid-template-rows:repeat(3,1fr);gap:7px;position:relative}
+  .cell{position:relative;aspect-ratio:1/1;min-height:46px;border-radius:9px;
+    background:linear-gradient(180deg,#222234,#1a1a28);border:1px solid #2c2c40;
+    display:flex;align-items:center;justify-content:center;font-size:30px;
+    line-height:1;user-select:none;transition:box-shadow .12s, border-color .12s, transform .12s}
+  @media(max-width:520px){.cell{font-size:24px;min-height:38px}}
+  .cell.spin{animation:bob .28s linear infinite}
+  @keyframes bob{0%{transform:translateY(-3px)}50%{transform:translateY(3px)}100%{transform:translateY(-3px)}}
+  .cell.winhit{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold), 0 0 16px rgba(255,207,77,.5);
+    background:linear-gradient(180deg,#2a2614,#211d0c)}
+  .cell.nearhit{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent), 0 0 16px rgba(255,62,110,.45);
+    animation:throb .7s ease 2}
+  @keyframes throb{0%,100%{box-shadow:0 0 0 1px var(--accent),0 0 8px rgba(255,62,110,.3)}50%{box-shadow:0 0 0 1px var(--accent),0 0 20px rgba(255,62,110,.7)}}
+  .cell.ghost{border-color:#5a4a2a;box-shadow:0 0 0 1px rgba(255,207,77,.3) inset;opacity:.92}
+  .cell.ghost::after{content:"so close";position:absolute;bottom:1px;left:0;right:0;text-align:center;
+    font-size:7px;letter-spacing:.5px;color:#ffd97a;opacity:.9}
+  .cell.wildlock{border-color:var(--sour);background:linear-gradient(180deg,#26301a,#1b220f);
+    box-shadow:0 0 0 1px var(--sour), 0 0 18px rgba(155,232,77,.55)}
+  .cell.wilddrop{animation:drop .42s cubic-bezier(.2,1.4,.5,1)}
+  @keyframes drop{0%{transform:translateY(-130%) scale(.6);opacity:0}70%{transform:translateY(6%) scale(1.05)}100%{transform:none;opacity:1}}
+  .cell.payline{outline:2px solid rgba(62,240,192,.55);outline-offset:-3px}
+
+  .winrow{display:flex;align-items:center;gap:10px;background:#15151f;border:1px solid var(--line);
+    border-radius:10px;padding:8px 11px;min-height:42px}
+  .winrow .lab{font-size:9.5px;letter-spacing:1.5px;color:var(--dim);text-transform:uppercase}
+  .winrow .amt{font-size:22px;font-weight:800;color:var(--gold);font-variant-numeric:tabular-nums;text-shadow:0 0 12px rgba(255,207,77,.4)}
+  .winrow .amt.zero{color:var(--dim);text-shadow:none}
+  .winrow .tag{margin-left:auto;font-size:10.5px;color:var(--accent);font-weight:700;letter-spacing:.5px;text-align:right;line-height:1.25}
+  .winrow .tag.none{color:var(--dim);font-weight:400}
+
+  /* paytable strip */
+  .pays{display:flex;flex-wrap:wrap;gap:5px 9px;font-size:10.5px;color:var(--dim);
+    background:#15151f;border:1px solid var(--line);border-radius:10px;padding:7px 10px}
+  .pays b{color:var(--ink)}
+  .pays .sy{font-size:13px}
+  .pays .sep{color:#3a3a52}
+
+  /* JAR (sour meter) */
+  .jarcard{align-items:center}
+  .jarbody{padding:12px 12px 10px;display:flex;flex-direction:column;align-items:center;gap:9px;flex:1;min-height:0;width:100%}
+  .jarstage{position:relative;flex:1;min-height:170px;width:96px;display:flex;align-items:flex-end;justify-content:center}
+  .jar{position:relative;width:90px;height:100%;border:2px solid #3a3a52;border-top-color:#4a4a64;
+    border-radius:10px 10px 16px 16px;background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(0,0,0,.25));
+    overflow:hidden;box-shadow:inset 0 0 18px rgba(0,0,0,.6), 0 0 0 4px #1a1a28}
+  .jar .neck{position:absolute;top:-8px;left:50%;transform:translateX(-50%);width:52px;height:9px;
+    background:#2a2a3e;border:2px solid #4a4a64;border-bottom:none;border-radius:6px 6px 0 0}
+  .fill{position:absolute;left:0;right:0;bottom:0;height:0%;
+    background:linear-gradient(180deg,#c8f56a,#7fc62e 60%,#5a9e1e);
+    box-shadow:inset 0 6px 14px rgba(255,255,255,.25);
+    transition:height .55s cubic-bezier(.3,1,.4,1)}
+  .fill::before{content:"";position:absolute;top:-5px;left:0;right:0;height:10px;
+    background:radial-gradient(60% 100% at 50% 0,rgba(200,245,106,.9),transparent 70%);
+    filter:blur(1px)}
+  .fill.over{background:linear-gradient(180deg,#ffd24d,#ff9a3e 60%,#ff6e3e);}
+  .fill.sourbad{background:linear-gradient(180deg,#ff6e6e,#c43e3e);}
+  .jar .marks{position:absolute;inset:0;pointer-events:none}
+  .jar .mk{position:absolute;left:0;right:0;border-top:1px dashed rgba(255,255,255,.16);font-size:8px;color:rgba(255,255,255,.5)}
+  .jar .mk span{position:absolute;right:2px;top:-9px}
+  .jar .mk.full{border-top-color:rgba(255,207,77,.7)}
+  .jar .mk.over{border-top-color:rgba(255,110,62,.8)}
+  .jar .val{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;
+    font-size:21px;font-weight:800;color:#0d160a;mix-blend-mode:luminosity;
+    text-shadow:0 1px 0 rgba(255,255,255,.25);font-variant-numeric:tabular-nums;z-index:3;pointer-events:none}
+  .drip{position:absolute;left:50%;top:0;width:9px;height:13px;border-radius:0 0 50% 50%/0 0 60% 60%;
+    background:#bdf25a;box-shadow:0 0 8px rgba(155,232,77,.7);transform:translateX(-50%);z-index:4;
+    animation:dripfall .6s cubic-bezier(.5,0,.8,1) forwards;pointer-events:none}
+  @keyframes dripfall{0%{top:-6px;opacity:0}15%{opacity:1}100%{top:var(--land,80%);opacity:.2;transform:translateX(-50%) scaleY(.4)}}
+
+  .jarmeta{font-size:10px;color:var(--dim);text-align:center;line-height:1.35;width:100%}
+  .jarmeta b{color:var(--sour)}
+  .jarmeta .ovr b{color:var(--gold)}
+
+  .cashbtn{width:100%;font-family:inherit;cursor:pointer;border-radius:11px;padding:12px 8px;font-weight:800;
+    font-size:13.5px;letter-spacing:.8px;border:1px solid #000;color:#13131c;text-transform:uppercase;
+    background:#2a2a3a;color:#5a5a72;box-shadow:none;transition:transform .05s, filter .15s;position:relative}
+  .cashbtn.armed{background:linear-gradient(180deg,#d8ff7a,#9be84d);color:#142008;cursor:pointer;
+    box-shadow:0 0 18px rgba(155,232,77,.55);animation:pulse 1.05s ease-in-out infinite}
+  .cashbtn.armed.over{background:linear-gradient(180deg,#ffd96a,#ff9a3e);color:#241204;box-shadow:0 0 20px rgba(255,154,62,.6)}
+  @keyframes pulse{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.04);filter:brightness(1.18)}}
+  .cashbtn:active{transform:translateY(1px)}
+  .cashbtn .hint{display:block;font-size:9px;font-weight:700;letter-spacing:.4px;opacity:.85;margin-top:2px;text-transform:none}
+
+  /* controls */
+  .controls{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+  .betrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+    background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 12px}
+  .betrow .lab{font-size:10px;letter-spacing:1.5px;color:var(--dim);text-transform:uppercase}
+  .bet-ctrl{display:flex;align-items:center;gap:6px}
+  .stepbtn{border:1px solid var(--line);background:#15151f;color:var(--ink);border-radius:8px;
+    width:34px;height:34px;font-size:18px;font-weight:800;cursor:pointer;font-family:inherit;line-height:1}
+  .stepbtn:hover{border-color:var(--teal);color:var(--teal)}
+  .stepbtn:disabled{opacity:.4;cursor:not-allowed}
+  .betval{font-size:20px;font-weight:800;color:var(--gold);font-variant-numeric:tabular-nums;min-width:30px;text-align:center}
+  .chiprow{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{border:1px solid var(--line);background:#15151f;color:var(--ink);border-radius:8px;
+    padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;min-width:38px}
+  .chip:hover{border-color:var(--teal);color:var(--teal)}
+  .chip.sel{background:rgba(62,240,192,.14);border-color:var(--teal);color:var(--teal)}
+  .spacer{flex:1}
+  .small{font-size:10px;color:var(--dim)}
+
+  .acts{display:grid;grid-template-columns:2fr 1fr;gap:8px}
+  button.act{font-family:inherit;cursor:pointer;border-radius:11px;padding:14px 10px;font-weight:800;
+    font-size:16px;letter-spacing:1px;border:1px solid #000;color:#13131c;transition:transform .05s, filter .15s;
+    text-transform:uppercase;position:relative}
+  button.act:active{transform:translateY(1px)}
+  button.act:disabled{filter:grayscale(.7) brightness(.55);cursor:not-allowed}
+  .spin{background:linear-gradient(180deg,#ff6a90,#ff3e6e);box-shadow:0 0 18px rgba(255,62,110,.45)}
+  .spin .hint{display:block;font-size:9px;font-weight:700;letter-spacing:.5px;opacity:.85;margin-top:1px}
+  .auto{background:linear-gradient(180deg,#5ef7d8,#3ef0c0);box-shadow:0 0 16px rgba(62,240,192,.35)}
+  .auto.stopping{background:linear-gradient(180deg,#ffb0c0,#ff7a96)}
+  .auto .hint{display:block;font-size:9px;font-weight:700;letter-spacing:.5px;opacity:.8;margin-top:1px}
+
+  .util{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button.util{font-family:inherit;cursor:pointer;border-radius:9px;padding:8px 12px;font-weight:700;
+    font-size:12px;border:1px solid var(--line);background:#15151f;color:var(--ink)}
+  button.util:hover{border-color:var(--ink)}
+  button.test{border-color:#4c6a26;color:var(--sour);background:rgba(155,232,77,.08)}
+  button.test:hover{background:rgba(155,232,77,.18)}
+
+  /* message log */
+  .log{margin-top:10px;min-height:22px;border:1px solid var(--line);background:#15151f;border-radius:9px;
+    padding:8px 12px;font-size:12.5px;color:var(--ink);display:flex;align-items:center;gap:8px;line-height:1.3}
+  .log .ic{font-size:14px;flex:none}
+  .log.win{border-color:var(--gold);color:var(--gold);box-shadow:0 0 14px rgba(255,207,77,.18)}
+  .log.near{border-color:var(--accent);color:#ffb0c4;box-shadow:0 0 14px rgba(255,62,110,.16)}
+  .log.sour{border-color:var(--sour);color:#cdf08a;box-shadow:0 0 14px rgba(155,232,77,.16)}
+  .log.bust{border-color:var(--bad);color:#ffb0b0;box-shadow:0 0 14px rgba(255,90,90,.18)}
+  .log.info{border-color:var(--teal)}
+
+  /* overlay */
+  .ov{position:fixed;inset:0;background:rgba(8,8,14,.80);display:none;align-items:center;justify-content:center;
+    z-index:40;padding:16px;backdrop-filter:blur(2px)}
+  .ov.on{display:flex}
+  .ovcard{width:100%;max-width:520px;border:1px solid var(--sour);border-radius:16px;
+    background:linear-gradient(180deg,#1d2412,#15190e);box-shadow:0 0 44px rgba(155,232,77,.32);
+    padding:18px;text-align:center;animation:pop .35s ease;max-height:94vh;overflow:auto}
+  @keyframes pop{from{transform:scale(.92);opacity:0}to{transform:scale(1);opacity:1}}
+  .ovcard.bustcard{border-color:var(--bad);background:linear-gradient(180deg,#2a1414,#1a0f0f);box-shadow:0 0 40px rgba(255,90,90,.3)}
+  .ovcard.overcard{border-color:var(--gold);background:linear-gradient(180deg,#241f12,#1a1712);box-shadow:0 0 44px rgba(255,207,77,.35)}
+  .ovcard h3{margin:0 0 4px;font-size:21px;color:var(--sour);letter-spacing:.8px;text-shadow:0 0 14px rgba(155,232,77,.5)}
+  .ovcard.bustcard h3{color:var(--bad);text-shadow:0 0 14px rgba(255,90,90,.5)}
+  .ovcard.overcard h3{color:var(--gold);text-shadow:0 0 14px rgba(255,207,77,.5)}
+  .ovcard p{margin:6px 0;font-size:13px;color:#dfe6cf;line-height:1.4}
+  .ovcard .num{font-size:30px;font-weight:800;color:#fff;margin:8px 0;font-variant-numeric:tabular-nums;text-shadow:0 0 16px rgba(255,207,77,.4)}
+  /* feature board */
+  .fboard{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:12px auto;max-width:360px}
+  .fcell{aspect-ratio:1/1;border-radius:8px;background:linear-gradient(180deg,#202a14,#171e0d);
+    border:1px solid #2c3a1a;display:flex;align-items:center;justify-content:center;font-size:24px;min-height:40px}
+  .fcell.w{border-color:var(--sour);background:linear-gradient(180deg,#2a3a18,#1d280e);
+    box-shadow:0 0 0 1px var(--sour), 0 0 14px rgba(155,232,77,.5)}
+  .fcell.pop{animation:drop .4s cubic-bezier(.2,1.4,.5,1)}
+  .fcounter{font-size:12px;color:var(--dim);margin:4px 0 0}
+  .fcounter b{color:var(--sour);font-size:15px;font-variant-numeric:tabular-nums}
+  .ovcard .row{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+  .ovcard button{font-family:inherit;cursor:pointer;border-radius:10px;padding:11px 18px;font-weight:800;
+    font-size:14px;border:1px solid #000;color:#13131c;background:linear-gradient(180deg,#d8ff7a,#9be84d)}
+  .ovcard.overcard button,.ovcard.bustcard button{background:linear-gradient(180deg,#ffd96a,#ffcf4d)}
+  .ovcard button.ghost{background:#15151f;color:var(--ink);border:1px solid var(--line)}
+
+  .footnote{margin-top:8px;font-size:10px;color:#5a5a72;text-align:center;line-height:1.4}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="title">
+      <span class="name">THE NEAR-MISS BANK</span>
+      <span class="sub">Sour-Credit Pawn &amp; Loan · Booth 18</span>
+    </div>
+    <div class="credbox">
+      <div class="lab">Credits</div>
+      <div class="val" id="cred">1000</div>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- LEFT: REELS -->
+    <section class="card">
+      <h2>Reels <span class="pill" id="spinPill">5 × 3</span></h2>
+      <div class="reelwrap">
+        <div class="grid" id="grid"></div>
+        <div class="winrow">
+          <span class="lab">Win</span>
+          <span class="amt zero" id="winAmt">0</span>
+          <span class="tag none" id="winTag">spin to play</span>
+        </div>
+        <div class="pays" id="pays"></div>
+      </div>
+    </section>
+
+    <!-- RIGHT: SOUR JAR -->
+    <section class="card jarcard">
+      <h2>The Jar <span class="pill sour" id="jarPill">SOUR 0</span></h2>
+      <div class="jarbody">
+        <div class="jarstage">
+          <div class="jar" id="jar">
+            <div class="neck"></div>
+            <div class="marks" id="marks"></div>
+            <div class="fill" id="fill"></div>
+            <div class="val" id="jarVal">0</div>
+          </div>
+        </div>
+        <div class="jarmeta" id="jarMeta">
+          Almost-wins drip in here.<br><b>100 = arm the bonus.</b>
+        </div>
+        <button class="cashbtn" id="btnCash" disabled>
+          Cash the Jar
+          <span class="hint" id="cashHint">fill to 100 first</span>
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <div class="controls">
+    <div class="betrow">
+      <span class="lab">Bet</span>
+      <div class="bet-ctrl">
+        <button class="stepbtn" id="betDown">−</button>
+        <span class="betval" id="betShow">5</span>
+        <button class="stepbtn" id="betUp">+</button>
+      </div>
+      <div class="chiprow">
+        <button class="chip" data-bet="1">1</button>
+        <button class="chip sel" data-bet="5">5</button>
+        <button class="chip" data-bet="10">10</button>
+      </div>
+      <span class="spacer"></span>
+      <span class="small">per spin · 5 paylines</span>
+    </div>
+
+    <div class="acts">
+      <button class="act spin" id="btnSpin">Spin<span class="hint" id="spinHint">bet 5 · chase the tease</span></button>
+      <button class="act auto" id="btnAuto">Auto ×8<span class="hint">hands-free spins</span></button>
+    </div>
+
+    <div class="util">
+      <button class="util test" id="btnTest">⚡ TEST FEATURE</button>
+      <button class="util" id="btnReset">Reset</button>
+      <span class="small">Near-misses bank as sour credits. Cash a full jar for guaranteed wilds.</span>
+    </div>
+  </div>
+
+  <div class="log info" id="log"><span class="ic">🫙</span><span id="logTxt">The broker buys your bad luck. SPIN — when the reels tease and miss, the heartbreak drips into the jar.</span></div>
+
+  <div class="footnote">Prototype · near-misses are forced far more often than a real machine and the jar fills fast so the bonus is easy to see. Not balanced for real RTP.</div>
+</div>
+
+<!-- OVERLAY -->
+<div class="ov" id="ov">
+  <div class="ovcard" id="ovcard">
+    <h3 id="ovTitle">THE RECLAMATION</h3>
+    <div id="ovBody"></div>
+    <div class="row" id="ovRow"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- config ----------
+  var START_CREDITS = 1000;
+  var ROWS = 3, COLS = 5;
+  var JAR_FULL = 100;       // arm threshold
+  var JAR_OVER = 150;       // sours past this -> forced smaller bonus
+  // testing knobs: near-misses are forced & jar fills fast so the loop is visible
+  var DRIP_BIG   = 16;      // one-row miss
+  var DRIP_SMALL = 7;       // two-row miss
+  var FORCE_NEAR_CHANCE = 0.85; // if a spin produced no organic near-miss, nudge one in (testing)
+
+  // symbols: weighted reel strip. WILD only appears in the feature.
+  // value = base pay for 3-of-a-kind on a line (×bet); 4 and 5 scale up.
+  var SYM = [
+    {k:"skull",  e:"💀", w:7,  p3:2,  p4:6,  p5:20},
+    {k:"coin",   e:"🪙", w:7,  p3:3,  p4:8,  p5:25},
+    {k:"gem",    e:"💎", w:5,  p3:4,  p4:12, p5:40},
+    {k:"eye",    e:"👁️", w:5,  p3:5,  p4:16, p5:60},
+    {k:"vial",   e:"🧪", w:4,  p3:8,  p4:25, p5:100},
+    {k:"crown",  e:"👑", w:3,  p3:12, p4:40, p5:160}
+  ];
+  var SCAT = {k:"scatter", e:"🫙", w:3, name:"Sour Jar scatter"}; // 3+ scatters = scatter pay; 2 = near-miss fuel
+  var WILD = {k:"wild", e:"🟢"};   // feature-only locked wild
+  // build a flat weighted strip used per reel
+  function buildStrip(){
+    var strip = [];
+    for(var i=0;i<SYM.length;i++){ for(var n=0;n<SYM[i].w;n++) strip.push(SYM[i]); }
+    for(var s=0;s<SCAT.w;s++) strip.push(SCAT);
+    return strip;
+  }
+  var STRIP = buildStrip();
+
+  // 5 paylines over a 3x5 grid (row indices per column)
+  var PAYLINES = [
+    [1,1,1,1,1], // middle
+    [0,0,0,0,0], // top
+    [2,2,2,2,2], // bottom
+    [0,1,2,1,0], // V
+    [2,1,0,1,2]  // ^
+  ];
+
+  // ---------- state ----------
+  var S = null;
+  function freshState(){
+    return {
+      credits: START_CREDITS,
+      bet: 5,
+      jar: 0,            // persists across spins
+      soured: false,     // jar went past 150 -> next cash forced smaller
+      grid: emptyGrid(), // current symbols [col][row]
+      busy: false,
+      auto: 0,           // remaining auto spins
+      inFeature: false
+    };
+  }
+  function emptyGrid(){
+    var g = [];
+    for(var c=0;c<COLS;c++){ g[c]=[]; for(var r=0;r<ROWS;r++) g[c][r]=SYM[0]; }
+    return g;
+  }
+
+  // ---------- dom ----------
+  var $ = function(id){return document.getElementById(id);};
+  var el = {
+    cred:$("cred"), grid:$("grid"), winAmt:$("winAmt"), winTag:$("winTag"), pays:$("pays"),
+    spinPill:$("spinPill"), jarPill:$("jarPill"), fill:$("fill"), jarVal:$("jarVal"),
+    marks:$("marks"), jar:$("jar"), jarMeta:$("jarMeta"), btnCash:$("btnCash"), cashHint:$("cashHint"),
+    betShow:$("betShow"), betDown:$("betDown"), betUp:$("betUp"),
+    btnSpin:$("btnSpin"), spinHint:$("spinHint"), btnAuto:$("btnAuto"),
+    btnTest:$("btnTest"), btnReset:$("btnReset"),
+    log:$("log"), logTxt:$("logTxt"),
+    ov:$("ov"), ovcard:$("ovcard"), ovTitle:$("ovTitle"), ovBody:$("ovBody"), ovRow:$("ovRow")
+  };
+
+  // cell node cache: cells[col][row]
+  var cells = [];
+  function buildGridDom(){
+    el.grid.innerHTML = "";
+    cells = [];
+    for(var c=0;c<COLS;c++){
+      var col = document.createElement("div");
+      col.className = "col";
+      cells[c] = [];
+      for(var r=0;r<ROWS;r++){
+        var cell = document.createElement("div");
+        cell.className = "cell";
+        cell.textContent = SYM[0].e;
+        col.appendChild(cell);
+        cells[c][r] = cell;
+      }
+      el.grid.appendChild(col);
+    }
+  }
+
+  function buildMarks(){
+    // jar tick marks (scaled: jar shown 0..150 across height)
+    var pts = [
+      {v:50,  lab:"50"},
+      {v:100, lab:"100", cls:"full"},
+      {v:150, lab:"150", cls:"over"}
+    ];
+    var html = "";
+    for(var i=0;i<pts.length;i++){
+      var pctFromBottom = (pts[i].v/JAR_OVER)*100;
+      html += '<div class="mk '+(pts[i].cls||"")+'" style="bottom:'+pctFromBottom+'%"><span>'+pts[i].lab+'</span></div>';
+    }
+    el.marks.innerHTML = html;
+  }
+
+  function buildPays(){
+    var html = "";
+    html += '<span class="sy">'+SCAT.e+'</span><b>3+ scatter</b> = pay+arm ';
+    html += '<span class="sep">·</span> ';
+    for(var i=SYM.length-1;i>=0;i--){
+      html += '<span class="sy">'+SYM[i].e+'</span><b>'+SYM[i].p3+'×</b>';
+      if(i>0) html += ' <span class="sep">·</span> ';
+    }
+    el.pays.innerHTML = html;
+  }
+
+  // ---------- log ----------
+  function log(txt, kind, ic){
+    el.logTxt.textContent = txt;
+    el.log.className = "log " + (kind||"info");
+    el.log.firstElementChild.textContent = ic || (kind==="win"?"💵":kind==="near"?"💔":kind==="sour"?"🫙":kind==="bust"?"💥":"🫙");
+  }
+
+  // ---------- rng helpers ----------
+  function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+  function randSym(){ return pick(STRIP); }
+
+  // ---------- rendering ----------
+  function renderCredits(flash){
+    el.cred.textContent = Math.floor(S.credits);
+    if(flash){ el.cred.classList.remove("flash"); void el.cred.offsetWidth; el.cred.classList.add("flash"); }
+  }
+
+  function renderJar(){
+    var v = Math.max(0, Math.min(JAR_OVER, S.jar));
+    var h = (v/JAR_OVER)*100;
+    el.fill.style.height = h + "%";
+    el.fill.classList.toggle("over", S.jar >= JAR_FULL && S.jar <= JAR_OVER);
+    el.fill.classList.toggle("sourbad", S.soured);
+    el.jarVal.textContent = Math.round(S.jar);
+    el.jarPill.textContent = "SOUR " + Math.round(S.jar);
+
+    var armed = S.jar >= JAR_FULL;
+    el.btnCash.classList.toggle("armed", armed && !S.busy);
+    el.btnCash.classList.toggle("over", S.jar > JAR_FULL && !S.soured);
+    el.btnCash.disabled = !(armed && !S.busy && !S.inFeature);
+    if(S.soured){
+      el.cashHint.textContent = "soured — cash now";
+      el.btnCash.textContent = "Cash the Jar";
+      el.btnCash.appendChild(makeHint());
+    } else if(S.jar >= JAR_OVER){
+      el.cashHint.textContent = "max overfill!";
+    } else if(armed){
+      el.cashHint.textContent = (S.jar>JAR_FULL? "overfilled — bigger bonus" : "armed · press to claim");
+    } else {
+      el.cashHint.textContent = "fill to 100 first";
+    }
+
+    // jar meta
+    if(S.soured){
+      el.jarMeta.innerHTML = '<span class="ovr">Jar <b>SOURED</b> past 150 — forced dump.</span>';
+    } else if(S.jar > JAR_FULL){
+      el.jarMeta.innerHTML = 'Overfilling… <span class="ovr"><b>'+Math.round(S.jar)+'/150</b></span><br>only 1-row misses count now.';
+    } else if(S.jar >= JAR_FULL){
+      el.jarMeta.innerHTML = '<b>FULL.</b> Cash now, or push your luck toward 150.';
+    } else {
+      el.jarMeta.innerHTML = 'Almost-wins drip in here.<br><b>100 = arm the bonus.</b>';
+    }
+  }
+  function makeHint(){
+    var s=document.createElement("span"); s.className="hint"; s.id="cashHint";
+    s.textContent = el.cashHint? el.cashHint.textContent : "";
+    return s;
+  }
+
+  function renderBet(){
+    el.betShow.textContent = S.bet;
+    el.spinHint.textContent = "bet "+S.bet+" · chase the tease";
+    var chips = document.querySelectorAll(".chip");
+    for(var i=0;i<chips.length;i++) chips[i].classList.toggle("sel", +chips[i].dataset.bet===S.bet);
+    el.betDown.disabled = S.busy || S.bet<=1;
+    el.betUp.disabled = S.busy || S.bet>=10;
+  }
+
+  function renderButtons(){
+    var canSpin = !S.busy && !S.inFeature && S.credits >= S.bet;
+    el.btnSpin.disabled = !canSpin;
+    el.btnAuto.disabled = S.busy && S.auto===0 ? true : (S.inFeature || (!canSpin && S.auto===0));
+    el.btnAuto.classList.toggle("stopping", S.auto>0);
+    el.btnAuto.firstChild.nodeValue = S.auto>0 ? ("Stop ("+S.auto+")") : "Auto ×8";
+    el.btnTest.disabled = S.busy || S.inFeature;
+    el.btnReset.disabled = false;
+    renderBet();
+  }
+
+  function clearCellFx(){
+    for(var c=0;c<COLS;c++) for(var r=0;r<ROWS;r++){
+      cells[c][r].classList.remove("winhit","nearhit","ghost","payline","wildlock","wilddrop","spin");
+    }
+  }
+  function renderGrid(){
+    for(var c=0;c<COLS;c++) for(var r=0;r<ROWS;r++){
+      cells[c][r].textContent = S.grid[c][r].e;
+    }
+  }
+
+  function renderAll(flash){
+    renderCredits(flash);
+    renderJar();
+    renderButtons();
+  }
+
+  // ---------- spin core ----------
+  function rollGrid(){
+    var g = [];
+    for(var c=0;c<COLS;c++){ g[c]=[]; for(var r=0;r<ROWS;r++) g[c][r]=randSym(); }
+    return g;
+  }
+
+  // count scatters & their positions
+  function scatterInfo(g){
+    var positions=[]; // {c,r}
+    for(var c=0;c<COLS;c++) for(var r=0;r<ROWS;r++){
+      if(g[c][r].k===SCAT.k) positions.push({c:c,r:r});
+    }
+    return positions;
+  }
+
+  // evaluate paylines for real wins (left-aligned matches, scatter not a line sym)
+  function evalLines(g, bet){
+    var total=0, hitKeys={}, lines=[];
+    for(var li=0; li<PAYLINES.length; li++){
+      var rowmap = PAYLINES[li];
+      var first = g[0][rowmap[0]];
+      if(first.k===SCAT.k){ continue; }
+      var count=1;
+      for(var c=1;c<COLS;c++){
+        var s = g[c][rowmap[c]];
+        if(s.k===first.k){ count++; } else break;
+      }
+      if(count>=3){
+        var pay = (count===3?first.p3:count===4?first.p4:first.p5) * bet;
+        total += pay;
+        lines.push({idx:li,sym:first,count:count,pay:pay});
+        for(var k=0;k<count;k++){ hitKeys[(k)+","+rowmap[k]] = true; }
+      }
+    }
+    return {total:total, hitKeys:hitKeys, lines:lines};
+  }
+
+  // scatter pay (3+) -> pays a multiple of bet
+  function evalScatter(scPos, bet){
+    var n = scPos.length;
+    if(n<3) return 0;
+    var mult = n===3?4 : n===4?12 : 30;
+    return mult*bet;
+  }
+
+  // ---- NEAR-MISS detection on the honest stops ----
+  // returns array of misses: {type, rowsOff(1|2), where:[{c,r,sym}], ghost}
+  function detectNearMiss(g, lineResult, scPos){
+    var misses=[];
+
+    // (A) SCATTER near-miss: exactly 2 scatters landed, and a 3rd scatter sits 1 or 2 rows
+    //     off in a column that has no scatter. The "ghost" cell is the would-be scatter.
+    if(scPos.length===2){
+      var colsWith = {}; for(var i=0;i<scPos.length;i++) colsWith[scPos[i].c]=true;
+      var best=null;
+      for(var c=0;c<COLS;c++){
+        if(colsWith[c]) continue;
+        for(var r=0;r<ROWS;r++){
+          if(g[c][r].k===SCAT.k) continue;
+          var d=99;
+          for(var s=0;s<scPos.length;s++){ d=Math.min(d, Math.abs(scPos[s].r - r)); }
+          if(d===0) d=1; // same row but no scatter here -> count as 1 short
+          if(d<=2 && (best===null || d<best.rowsOff)){
+            best = {type:"scatter", rowsOff:d, where:[{c:c,r:r,sym:g[c][r]}], anchors:scPos.slice()};
+          }
+        }
+      }
+      if(best) misses.push(best);
+    }
+
+    // (B) LINE near-miss: a payline shows 4 matching from the left and the 5th reel is
+    //     "one symbol short" — the 5th cell differs but the SAME symbol sits 1 (or 2)
+    //     rows away in that 5th column (the reel stopped a notch off).
+    for(var li=0; li<PAYLINES.length; li++){
+      var rowmap = PAYLINES[li];
+      var first = g[0][rowmap[0]];
+      if(first.k===SCAT.k) continue;
+      var count=1;
+      for(var c=1;c<COLS;c++){
+        if(g[c][rowmap[c]].k===first.k) count++; else break;
+      }
+      if(count===4){
+        var targetRow = rowmap[4];
+        var col5 = 4;
+        var nearestD=99, nearestR=-1;
+        for(var r=0;r<ROWS;r++){
+          if(g[col5][r].k===first.k){
+            var d=Math.abs(r-targetRow);
+            if(d>0 && d<nearestD){ nearestD=d; nearestR=r; }
+          }
+        }
+        if(nearestR>=0 && nearestD<=2){
+          var where=[];
+          for(var c2=0;c2<5;c2++) where.push({c:c2,r:rowmap[c2],sym:first});
+          misses.push({type:"line", rowsOff:nearestD, line:li, where:where,
+                        ghost:{c:col5,r:targetRow,sym:first}, hadRow:nearestR});
+        }
+      }
+    }
+
+    return misses;
+  }
+
+  // testing helper: manufacture a 1-row line tease so the designer reliably sees the mechanic.
+  function forceNearMiss(g){
+    var li = 0; // middle line
+    var rowmap = PAYLINES[li];
+    var sym = pick(SYM.slice(0,5)); // avoid the very top symbol for frequency feel
+    for(var c=0;c<4;c++){ g[c][rowmap[c]] = sym; }
+    var targetRow = rowmap[4];
+    var offRow = targetRow===0?1:(targetRow===2?1:0); // a different row, 1 off
+    var filler = pick(SYM.filter(function(x){return x.k!==sym.k;}));
+    g[4][targetRow] = filler;
+    g[4][offRow] = sym;
+    return g; // detection picks it up as a 1-row line miss
+  }
+
+  function dripJar(amount, onDone){
+    // animate a droplet falling into the jar, then raise level
+    var d = document.createElement("div");
+    d.className = "drip";
+    var landPctFromTop = 100 - (Math.min(JAR_OVER,S.jar)/JAR_OVER*100);
+    d.style.setProperty("--land", Math.max(8, landPctFromTop) + "%");
+    el.jar.appendChild(d);
+    setTimeout(function(){
+      if(d.parentNode) d.parentNode.removeChild(d);
+      // only 1-row misses count once overfilling past 100 (spec rule)
+      var add = amount;
+      if(S.jar >= JAR_FULL){
+        if(amount < DRIP_BIG){ if(onDone) onDone(); return; }
+      }
+      S.jar += add;
+      if(S.jar > JAR_OVER){
+        S.jar = Math.min(S.jar, JAR_OVER + 4); // tiny spill shown
+        S.soured = true;
+      }
+      renderJar();
+      if(onDone) onDone();
+    }, 420);
+  }
+
+  function doSpin(forced){
+    if(S.busy || S.inFeature) return;
+    if(S.credits < S.bet){
+      log("Out of credits for a "+S.bet+"-bet. Reset to refill.", "bust", "⛔");
+      stopAuto();
+      showReset();
+      return;
+    }
+    S.busy = true;
+    S.credits -= S.bet;
+    renderCredits(true);
+    renderButtons();
+    clearCellFx();
+
+    // spin animation: bob the cells, scrolling random faces
+    for(var c=0;c<COLS;c++) for(var r=0;r<ROWS;r++) cells[c][r].classList.add("spin");
+
+    var scrollTimer = setInterval(function(){
+      for(var c=0;c<COLS;c++) for(var r=0;r<ROWS;r++){
+        cells[c][r].textContent = randSym().e;
+      }
+    }, 55);
+
+    // stop reels left-to-right
+    var finalGrid = rollGrid();
+    if(forced){ finalGrid = forceNearMiss(finalGrid); }
+
+    setTimeout(function(){
+      clearInterval(scrollTimer);
+      var col = 0;
+      function settleCol(){
+        if(col>=COLS){ resolveSpin(finalGrid); return; }
+        for(var r=0;r<ROWS;r++){
+          cells[col][r].classList.remove("spin");
+          cells[col][r].textContent = finalGrid[col][r].e;
+        }
+        col++;
+        setTimeout(settleCol, 105);
+      }
+      settleCol();
+    }, 700);
+  }
+
+  function resolveSpin(g){
+    S.grid = g;
+    var scPos = scatterInfo(g);
+    var lr = evalLines(g, S.bet);
+    var scatPay = evalScatter(scPos, S.bet);
+    var realWin = lr.total + scatPay;
+
+    // paint real-win cells
+    for(var li=0; li<lr.lines.length; li++){
+      var L = lr.lines[li], rm = PAYLINES[L.idx];
+      for(var k=0;k<L.count;k++){ cells[k][rm[k]].classList.add("winhit"); }
+    }
+    if(scatPay>0){ for(var i=0;i<scPos.length;i++) cells[scPos[i].c][scPos[i].r].classList.add("winhit"); }
+
+    if(realWin>0){
+      S.credits += realWin;
+      var tag = [];
+      for(var t=0;t<lr.lines.length;t++) tag.push(lr.lines[t].count+"× "+lr.lines[t].sym.e);
+      if(scatPay>0) tag.push(scPos.length+"× "+SCAT.e);
+      flashWin(realWin, tag.join("  "));
+      log("WIN "+realWin+" cr — "+tag.join(", ")+".", "win", "💵");
+    } else {
+      el.winAmt.textContent = "0"; el.winAmt.className="amt zero";
+      el.winTag.textContent = "no line"; el.winTag.className="tag none";
+    }
+
+    // ---- near-miss banking (the heart) ----
+    var misses = detectNearMiss(g, lr, scPos);
+    // testing: if nothing teased AND no real win, force a tease most of the time
+    if(misses.length===0 && realWin===0 && Math.random()<FORCE_NEAR_CHANCE){
+      forceNearMiss(g);
+      renderGrid();
+      misses = detectNearMiss(g, evalLines(g,S.bet), scatterInfo(g));
+    }
+
+    if(misses.length>0 && S.jar < JAR_OVER && !S.soured){
+      misses.sort(function(a,b){ return a.rowsOff-b.rowsOff; });
+      bankMisses(misses, function(){ afterSpin(realWin); });
+    } else {
+      afterSpin(realWin);
+    }
+  }
+
+  function bankMisses(misses, done){
+    var idx=0;
+    var bankedTotal=0, closest=99;
+    function step(){
+      if(idx>=misses.length){
+        if(bankedTotal>0){
+          log("So close! "+(closest===1?"Missed by one row":"Missed by two rows")+
+              " — broker scoops +"+bankedTotal+" sour into the jar.", "near", closest===1?"💔":"🥲");
+        }
+        renderButtons();
+        if(done) done();
+        return;
+      }
+      var m = misses[idx];
+      // paint the tease
+      for(var i=0;i<m.where.length;i++){
+        var cell = cells[m.where[i].c][m.where[i].r];
+        if(cell) cell.classList.add("nearhit");
+      }
+      // ghost cell = the would-be winning symbol that stopped short
+      if(m.type==="scatter" && m.where[0]){ var gc=cells[m.where[0].c][m.where[0].r]; if(gc) gc.classList.add("ghost"); }
+      if(m.ghost){ var gg=cells[m.ghost.c][m.ghost.r]; if(gg){ gg.classList.add("ghost"); gg.textContent=m.ghost.sym.e; } }
+
+      var drip = m.rowsOff===1 ? DRIP_BIG : DRIP_SMALL;
+      if(m.rowsOff===1) closest=Math.min(closest,1); else closest=Math.min(closest,2);
+
+      var before = S.jar;
+      dripJar(drip, function(){
+        bankedTotal += Math.round(S.jar - before);
+        idx++;
+        setTimeout(step, 180);
+      });
+    }
+    step();
+  }
+
+  function afterSpin(realWin){
+    S.busy = false;
+    renderAll(true);
+
+    // auto-cash safety: if jar soured, force the bonus immediately
+    if(S.soured){
+      log("The jar SOURED past 150 — it dumps itself into a (smaller) Reclamation.", "sour", "🫙");
+      stopAuto();
+      setTimeout(function(){ startReclamation(true); }, 500);
+      return;
+    }
+    // jar armed nudge (player still chooses when to cash)
+    if(S.jar >= JAR_FULL && realWin===0 && S.jar<=JAR_FULL){
+      log("Jar is FULL (100). Press CASH THE JAR to claim — or chase 1-row misses toward 150.", "sour", "🫙");
+    }
+
+    // continue auto
+    if(S.auto>0){
+      S.auto--;
+      if(S.auto<=0){ stopAuto(); }
+      renderButtons();
+      if(S.auto>=0 && S.credits>=S.bet && !S.inFeature){
+        // stop auto if jar just armed so player can decide
+        if(S.jar>=JAR_FULL && !S.soured){
+          stopAuto();
+          log("Auto stopped — the jar is full. Your call when to cash it.", "sour", "🫙");
+        } else {
+          setTimeout(function(){ if(!S.busy && S.auto>=0) doSpin(false); }, 360);
+        }
+      }
+    }
+
+    if(S.credits < S.bet && S.jar < JAR_FULL){
+      if(S.credits < 1){ showReset(); }
+    }
+  }
+
+  function flashWin(amount, tag){
+    el.winAmt.textContent = "+"+amount; el.winAmt.className="amt";
+    el.winTag.textContent = tag; el.winTag.className="tag";
+  }
+
+  // ---------- bet ----------
+  function setBet(v){
+    if(S.busy) return;
+    v = Math.max(1, Math.min(10, v));
+    S.bet = v;
+    renderButtons();
+  }
+  function stepBet(d){ if(!S.busy) setBet(S.bet + d); }
+
+  // ---------- auto ----------
+  function toggleAuto(){
+    if(S.inFeature) return;
+    if(S.auto>0){ stopAuto(); return; }
+    if(S.busy) return;
+    if(S.credits < S.bet){ log("Not enough credits to auto-spin.", "bust", "⛔"); return; }
+    S.auto = 8;
+    renderButtons();
+    doSpin(false);
+  }
+  function stopAuto(){ S.auto = 0; renderButtons(); }
+
+  // ---------- THE RECLAMATION feature ----------
+  // wilds awarded scale with jar depth at cash-time.
+  function wildsForJar(jarVal, soured){
+    // 100 -> 10 wilds; 150 -> ~14 wilds; soured -> reduced
+    var base = 5 + Math.round((Math.min(jarVal,JAR_OVER)-50)/10);
+    if(soured) base = Math.max(4, base - 5); // sour penalty: notably fewer
+    return Math.max(4, Math.min(ROWS*COLS-1, base));
+  }
+
+  function cashJar(){
+    if(S.busy || S.inFeature) return;
+    if(S.jar < JAR_FULL && !S.soured){
+      log("Jar isn't full yet — keep teasing it up to 100.", "info", "🫙");
+      return;
+    }
+    startReclamation(S.soured);
+  }
+
+  function startReclamation(soured){
+    if(S.inFeature) return;
+    S.inFeature = true;
+    S.busy = true;
+    stopAuto();
+    var jarAtCash = S.jar;
+    var nWild = wildsForJar(jarAtCash, soured);
+
+    // build a fresh base board (non-wild faces), then drop wilds onto it
+    var board = [];
+    for(var c=0;c<COLS;c++){ board[c]=[]; for(var r=0;r<ROWS;r++) board[c][r]=randSym(); }
+    // choose wild positions
+    var slots=[];
+    for(var c2=0;c2<COLS;c2++) for(var r2=0;r2<ROWS;r2++) slots.push({c:c2,r:r2});
+    for(var i=slots.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=slots[i]; slots[i]=slots[j]; slots[j]=t; }
+    var wilds = slots.slice(0, nWild);
+
+    el.ov.classList.add("on");
+    el.ovcard.className = "ovcard" + (soured?" overcard":"");
+    el.ovTitle.textContent = soured ? "🫙 SOUR DUMP — RECLAMATION" : "🫙 THE RECLAMATION";
+
+    var subtitle = soured
+      ? "<p>The jar curdled past 150 and forced itself open. A <b>smaller</b> pour of "+nWild+" locked wilds — still guaranteed.</p>"
+      : "<p>Every almost-win you banked pours back as <b>locked wilds</b>. A deeper jar means more wilds.</p>"
+        + "<p>Cashed at <b>"+Math.round(jarAtCash)+"</b> → <b>"+nWild+"</b> wilds.</p>";
+
+    el.ovBody.innerHTML =
+      subtitle +
+      '<div class="fboard" id="fboard"></div>' +
+      '<p class="fcounter">Running total: <b id="fTotal">0</b> cr · wild <span id="fWcount">0</span>/'+nWild+'</p>';
+    el.ovRow.innerHTML = '';
+
+    // render base board faces
+    var fboard = $("fboard");
+    var fcells=[];
+    for(var c3=0;c3<COLS;c3++){
+      fcells[c3]=[];
+      for(var r3=0;r3<ROWS;r3++){
+        var fc = document.createElement("div");
+        fc.className="fcell";
+        fc.textContent = board[c3][r3].e;
+        fboard.appendChild(fc);
+        fcells[c3][r3]=fc;
+      }
+    }
+
+    // drop wilds one at a time, each recomputing the guaranteed wins, total ticks up
+    var dropped=0, runningTotal=0;
+    var fTotal=$("fTotal"), fWcount=$("fWcount");
+
+    function dropNext(){
+      if(dropped>=wilds.length){ finishReclamation(board, wilds, runningTotal, jarAtCash, soured); return; }
+      var w = wilds[dropped];
+      board[w.c][w.r] = WILD;
+      var cell = fcells[w.c][w.r];
+      cell.textContent = WILD.e;
+      cell.className = "fcell w pop";
+      dropped++;
+      fWcount.textContent = dropped;
+      // recompute current guaranteed line wins with wilds substituting
+      runningTotal = scoreFeatureBoard(board);
+      tickTo(fTotal, runningTotal);
+      setTimeout(dropNext, 360);
+    }
+    setTimeout(dropNext, 420);
+  }
+
+  // score a feature board where WILD substitutes for any symbol on the 5 paylines
+  function scoreFeatureBoard(board){
+    var total=0;
+    for(var li=0; li<PAYLINES.length; li++){
+      var rm = PAYLINES[li];
+      var runSym=null, count=0;
+      for(var c=0;c<COLS;c++){
+        var s = board[c][rm[c]];
+        if(s.k===WILD.k){ count++; continue; }
+        if(s.k===SCAT.k){ break; } // scatter breaks a line run
+        if(runSym===null){ runSym=s; count++; }
+        else if(s.k===runSym.k){ count++; }
+        else break;
+      }
+      if(count>=3){
+        var sym = runSym || SYM[2]; // all-wild line -> pay as a mid symbol
+        var pay = (count===3?sym.p3:count===4?sym.p4:sym.p5) * S.bet;
+        if(runSym===null) pay = Math.round(pay*1.5); // all-wild kicker
+        total += pay;
+      }
+    }
+    return total;
+  }
+
+  function tickTo(node, target){
+    var cur = parseInt(node.textContent,10)||0;
+    if(cur===target){ node.textContent=target; return; }
+    var step = Math.max(1, Math.round((target-cur)/6));
+    var v = cur;
+    var t = setInterval(function(){
+      v += step;
+      if((step>0 && v>=target)||(step<0 && v<=target)){ v=target; clearInterval(t); }
+      node.textContent = v;
+    }, 30);
+  }
+
+  function finishReclamation(board, wilds, total, jarAtCash, soured){
+    var fTotal=$("fTotal"); if(fTotal) fTotal.textContent = total;
+    // small fairness floor: a guaranteed bonus should pay at least the jar's "stored" feel
+    var floor = Math.round((jarAtCash/100) * S.bet * (soured?4:8));
+    if(total < floor) total = floor;
+
+    el.ovTitle.textContent = soured ? "🫙 SOUR DUMP PAID" : "💵 RECLAMATION PAID";
+    el.ovBody.insertAdjacentHTML("beforeend",
+      '<p class="num">+'+total+' cr</p>' +
+      '<p>'+wilds.length+' locked wilds painted the board. The jar is empty again.</p>');
+    el.ovRow.innerHTML = '<button id="ovTake">Collect '+total+' cr</button>';
+
+    var take = $("ovTake");
+    take.addEventListener("click", function(){
+      el.ov.classList.remove("on");
+      S.credits += total;
+      S.jar = 0;
+      S.soured = false;
+      S.inFeature = false;
+      S.busy = false;
+      log("RECLAMATION banked: +"+total+" cr. Jar reset. Back to chasing teases.", "win", "💵");
+      renderAll(true);
+      if(S.credits < S.bet && S.credits < 1) showReset();
+    });
+  }
+
+  // ---------- TEST: force the feature now ----------
+  function testFeature(){
+    if(S.busy || S.inFeature) return;
+    // top the jar to a juicy overfill so the pour is clearly bigger, then run it
+    S.jar = 130; // overfilled but not soured -> visibly more wilds
+    S.soured = false;
+    renderJar();
+    log("⚡ TEST — jar topped to 130 (overfilled). Pouring The Reclamation…", "sour", "⚡");
+    setTimeout(function(){ startReclamation(false); }, 350);
+  }
+
+  // ---------- reset / game over ----------
+  function showReset(){
+    el.ovcard.className = "ovcard bustcard";
+    el.ovTitle.textContent = "OUT OF CREDIT";
+    el.ovBody.innerHTML = '<p>The booth has wrung you dry.</p><p class="num">'+Math.floor(S.credits)+' cr</p>'
+      + '<p>Reset the float to keep prototyping. <span class="small">(Your jar is kept — the broker never forgets.)</span></p>';
+    el.ovRow.innerHTML = '<button id="ovReset">Reset to '+START_CREDITS+'</button>';
+    el.ov.classList.add("on");
+    $("ovReset").addEventListener("click", function(){ el.ov.classList.remove("on"); doReset(false); });
+  }
+
+  function doReset(full){
+    var keepBet = S ? S.bet : 5;
+    var keepJar = (S && !full) ? S.jar : 0;
+    var keepSour = (S && !full) ? S.soured : false;
+    S = freshState();
+    S.bet = keepBet;
+    S.jar = keepJar;     // jar persists across resets (shared-boat flavor)
+    S.soured = keepSour;
+    el.ov.classList.remove("on");
+    clearCellFx();
+    renderGrid();
+    el.winAmt.textContent="0"; el.winAmt.className="amt zero";
+    el.winTag.textContent="spin to play"; el.winTag.className="tag none";
+    log("Float reset to "+START_CREDITS+" cr. The jar kept its level. SPIN to chase teases.", "info", "🫙");
+    renderAll(true);
+  }
+
+  // ---------- wire up ----------
+  function init(){
+    S = freshState();
+    buildGridDom();
+    buildMarks();
+    buildPays();
+    renderGrid();
+
+    el.betDown.addEventListener("click", function(){ stepBet(-1); });
+    el.betUp.addEventListener("click", function(){ stepBet(1); });
+    var chips = document.querySelectorAll(".chip");
+    for(var i=0;i<chips.length;i++){
+      chips[i].addEventListener("click", function(){ setBet(+this.dataset.bet); });
+    }
+    el.btnSpin.addEventListener("click", function(){ try{ stopAuto(); doSpin(false); }catch(e){ recover(e); } });
+    el.btnAuto.addEventListener("click", function(){ try{ toggleAuto(); }catch(e){ recover(e); } });
+    el.btnCash.addEventListener("click", function(){ try{ cashJar(); }catch(e){ recover(e); } });
+    el.btnTest.addEventListener("click", function(){ try{ testFeature(); }catch(e){ recover(e); } });
+    el.btnReset.addEventListener("click", function(){ try{ doReset(false); }catch(e){ recover(e); } });
+
+    // keyboard
+    document.addEventListener("keydown", function(ev){
+      if(ev.target && /input|textarea|select/i.test(ev.target.tagName)) return;
+      var k = ev.key.toLowerCase();
+      if(k===" " || k==="enter"){ ev.preventDefault(); if(!el.btnSpin.disabled){ stopAuto(); el.btnSpin.click(); } }
+      else if(k==="c"){ if(!el.btnCash.disabled) el.btnCash.click(); }
+      else if(k==="a"){ el.btnAuto.click(); }
+      else if(k==="t"){ if(!el.btnTest.disabled) el.btnTest.click(); }
+      else if(k==="+"||k==="="){ stepBet(1); }
+      else if(k==="-"||k==="_"){ stepBet(-1); }
+    });
+
+    renderAll();
+  }
+
+  // crash guard: never leave a blank/broken screen
+  function recover(e){
+    try{
+      if(window.console&&console.error) console.error("Recovered:", e);
+      if(!S) S = freshState();
+      S.busy = false; S.inFeature = false; S.auto = 0;
+      el.ov.classList.remove("on");
+      log("Hiccup at the booth — recovered. Carry on.", "info", "🛠️");
+      renderAll();
+    }catch(_){ /* last resort */ }
+  }
+  window.addEventListener("error", function(){ try{ recover("window"); }catch(_){} });
+
+  // boot
+  try{ init(); }catch(e){
+    document.body.innerHTML = '<div style="color:#e8e8f0;font-family:monospace;padding:24px">'
+      +'The Near-Miss Bank failed to start. <button onclick="location.reload()">Reload</button></div>';
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>THE THRESHOLD AUCTION</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  .topbar{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#1e1e2e;border-bottom:1px solid #2c2c40}
+  .title{color:#ff3e6e;font-weight:700;letter-spacing:2px;font-size:17px}
+  .credits{color:#ffcf4d;font-weight:700}
+  .stage{flex:1;display:flex;gap:14px;padding:14px;min-height:0}
+  .reelzone{flex:1;display:flex;flex-direction:column;gap:12px;min-height:0}
+  .reels{flex:1;display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(3,1fr);gap:6px;background:#1e1e2e;border-radius:10px;border:1px solid #2c2c40;padding:8px}
+  .cell{display:flex;align-items:center;justify-content:center;font-size:30px;background:#14141f;border-radius:7px;transition:transform .1s}
+  .cell.gavel{box-shadow:0 0 12px #ffcf4d;background:#2a230d}
+  .cell.win{box-shadow:0 0 10px #3ef0c0}
+  .controls{display:flex;align-items:center;gap:10px}
+  .panel{width:250px;background:#1e1e2e;border-radius:10px;border:1px solid #2c2c40;padding:14px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+  .ah-title{color:#3ef0c0;letter-spacing:2px;font-size:12px;text-align:center}
+  .pricebox{text-align:center;background:#0d0d16;border-radius:8px;padding:10px;border:1px solid #2c2c40}
+  .price{font-size:34px;font-weight:800;color:#ffcf4d}
+  .pricelbl{font-size:10px;color:#9a9ab0;letter-spacing:1px}
+  .reserve{font-size:12px;color:#ff3e6e;margin-top:4px}
+  .yourbid{font-size:13px;color:#3ef0c0}
+  .paddles{min-height:26px;font-size:20px;text-align:center;letter-spacing:2px}
+  button{font-family:inherit;font-weight:700;border:none;border-radius:7px;padding:10px;cursor:pointer;letter-spacing:1px;font-size:13px}
+  .b-spin{background:#ff3e6e;color:#fff;font-size:16px;padding:12px 22px}
+  .b-bid{background:#ffcf4d;color:#0d0d16;font-size:16px}
+  .b-req{background:#3ea0f0;color:#0d0d16}
+  .b-test{background:#ffcf4d;color:#0d0d16}
+  .b-reset{background:#2c2c40;color:#e8e8f0}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .betctl{display:flex;align-items:center;gap:8px}
+  .betctl button{padding:4px 12px}
+  .fuel{font-size:12px;color:#9a9ab0;line-height:1.5}
+  .ladder{display:flex;gap:3px;flex-wrap:wrap}
+  .rung{width:26px;height:20px;border-radius:4px;background:#14141f;display:flex;align-items:center;justify-content:center;font-size:10px;border:1px solid #2c2c40}
+  .rung.on{background:#3ef0c0;color:#0d0d16;font-weight:700}
+  .msg{padding:8px 16px;background:#1a1a28;border-top:1px solid #2c2c40;font-size:13px;color:#9a9ab0;min-height:20px}
+  .big{color:#ffcf4d;font-weight:700}
+  .pulse{animation:pl .6s infinite}
+  @keyframes pl{50%{box-shadow:0 0 18px #ff3e6e}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="title">THE THRESHOLD AUCTION</div>
+  <div class="credits">CREDITS <span id="credits">1000</span></div>
+</div>
+<div class="stage">
+  <div class="reelzone">
+    <div class="reels" id="reels"></div>
+    <div class="controls">
+      <button class="b-spin" id="spinBtn">SPIN</button>
+      <div class="betctl">BET <button id="betDown">−</button><span id="bet">10</span><button id="betUp">+</button></div>
+      <button class="b-req" id="reqBtn">REQUEST LOT</button>
+      <button class="b-test" id="testBtn">⚡ TEST FEATURE</button>
+      <button class="b-reset" id="resetBtn">Reset</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="ah-title">◆ AUCTION HOUSE ◆</div>
+    <div class="pricebox">
+      <div class="pricelbl">CURRENT PRICE</div>
+      <div class="price" id="price">0</div>
+      <div class="reserve">RESERVE: <span id="reserve">—</span></div>
+      <div class="yourbid">YOUR BID: <span id="yourbid">0</span></div>
+    </div>
+    <div class="paddles" id="paddles"></div>
+    <button class="b-bid" id="bidBtn" disabled>BID</button>
+    <div class="fuel" id="fuelInfo">Overbid past reserve = bonus fuel.<br>More spins + higher ladder start.</div>
+    <div class="pricelbl">MULTIPLIER LADDER</div>
+    <div class="ladder" id="ladder"></div>
+    <div class="fuel" id="lotInfo"></div>
+  </div>
+</div>
+<div class="msg" id="msg">SPIN for wins. Land 2+ gavels 🔨 to call an auction — or REQUEST LOT to start one.</div>
+<script>
+(function(){
+  var SYM=['🍒','🔔','💎','⭐','7️⃣','🔨'];
+  var PAY={'🍒':2,'🔔':3,'💎':6,'⭐':8,'7️⃣':12};
+  var credits=1000, bet=10;
+  var grid=[];
+  var auction=null; // {price,reserve,yourbid,timer,gavelTriggered}
+  var $=function(id){return document.getElementById(id);};
+  function fmt(n){return Math.floor(n).toLocaleString();}
+  function setCredits(v){credits=Math.max(0,Math.round(v));$('credits').textContent=fmt(credits);}
+  function msg(t,cls){var m=$('msg');m.innerHTML=t;m.className='msg'+(cls?' '+cls:'');}
+  function rnd(a){return a[Math.floor(Math.random()*a.length)];}
+
+  // build grid 5x3
+  var cells=[];
+  function buildGrid(){
+    var r=$('reels'); r.innerHTML='';
+    for(var i=0;i<15;i++){var d=document.createElement('div');d.className='cell';r.appendChild(d);cells.push(d);}
+  }
+  function drawGrid(forceGavels){
+    grid=[];
+    for(var i=0;i<15;i++){
+      var s;
+      if(Math.random()<0.06) s='🔨';
+      else s=SYM[Math.floor(Math.random()*5)];
+      grid.push(s);
+    }
+    if(forceGavels){ grid[2]='🔨'; grid[7]='🔨'; }
+    for(var j=0;j<15;j++){
+      cells[j].textContent=grid[j];
+      cells[j].className='cell'+(grid[j]==='🔨'?' gavel':'');
+    }
+  }
+  function countGavels(){var c=0;for(var i=0;i<15;i++)if(grid[i]==='🔨')c++;return c;}
+
+  function evalWins(){
+    // 3 rows, pay 3+ matching from left in a row (simple)
+    var total=0;
+    for(var row=0;row<3;row++){
+      var line=[grid[row*5+0],grid[row*5+1],grid[row*5+2],grid[row*5+3],grid[row*5+4]];
+      var first=line[0]; if(first==='🔨'){continue;}
+      var run=1; for(var c=1;c<5;c++){if(line[c]===first)run++;else break;}
+      if(run>=3){
+        var w=PAY[first]*run*(bet/10);
+        total+=w;
+        for(var k=0;k<run;k++)cells[row*5+k].classList.add('win');
+      }
+    }
+    return Math.round(total);
+  }
+
+  function spin(){
+    if(auction)return;
+    if(credits<bet){msg('Not enough credits. Press Reset.');return;}
+    setCredits(credits-bet);
+    drawGrid(false);
+    var win=evalWins();
+    var g=countGavels();
+    if(win>0){setCredits(credits+win);msg('Win '+fmt(win)+' credits!');}
+    else msg('No win. Spin again.');
+    if(g>=2){
+      setTimeout(function(){callAuction(false);},500);
+    }
+    if(credits<=0 && win===0)msg('Out of credits — press Reset.');
+  }
+
+  function callAuction(requested){
+    var reserve=Math.round(bet*8 + Math.random()*bet*4);
+    auction={price:0, reserve:reserve, yourbid:0, gavel:!requested, dropTimer:0, alive:true};
+    $('reserve').textContent=fmt(reserve);
+    $('yourbid').textContent='0';
+    $('bidBtn').disabled=false;
+    $('spinBtn').disabled=true; $('reqBtn').disabled=true;
+    $('bidBtn').classList.add('pulse');
+    setLadder(0);
+    $('lotInfo').textContent='';
+    msg((requested?'You requested a LOT. ':'🔨 GAVELS! Auction called. ')+'BID to stay in. Stop bidding to let the gavel fall.','big');
+    auction.loop=setInterval(auctionTick,800);
+  }
+
+  function auctionTick(){
+    if(!auction)return;
+    var a=auction;
+    // price ticks up
+    var step=Math.max(2,Math.round(a.reserve*0.12));
+    var raised=false;
+    if(Math.random()<0.7){ a.price+=step; raised=true; }
+    else a.price+=Math.round(step*0.4);
+    $('price').textContent=fmt(a.price);
+    // phantom paddles
+    var p=''; var n=raised?(1+Math.floor(Math.random()*3)):0;
+    for(var i=0;i<n;i++)p+='🚩';
+    $('paddles').textContent=p?('RIVALS RAISE '+p):'(rivals quiet)';
+    // drop-out detection: count steps since last bid
+    a.dropTimer++;
+    if(a.dropTimer>=2){ // one full step passed without a new bid
+      resolveAuction();
+    }
+  }
+
+  $('bidBtn').onclick=function(){
+    if(!auction)return;
+    var a=auction;
+    if(credits<a.price){msg('Not enough credits to commit this bid!');return;}
+    a.yourbid=a.price; a.dropTimer=0;
+    $('yourbid').textContent=fmt(a.yourbid);
+    var over=a.yourbid-a.reserve;
+    if(over>=0)msg('Committed '+fmt(a.yourbid)+' — '+fmt(over)+' past reserve = fuel! Keep going or stop.','big');
+    else msg('Committed '+fmt(a.yourbid)+' — still '+fmt(-over)+' under reserve.');
+  };
+
+  function resolveAuction(){
+    var a=auction;
+    clearInterval(a.loop);
+    $('bidBtn').disabled=true; $('bidBtn').classList.remove('pulse');
+    $('paddles').textContent='🔨 GAVEL!';
+    auction=null;
+    var bid=a.yourbid;
+    if(bid<=0){
+      $('spinBtn').disabled=false;$('reqBtn').disabled=false;
+      msg('No bid placed — shut out, no charge. Back to spins.');
+      return;
+    }
+    if(bid<a.reserve){
+      // shut out, refund most, door prize
+      var refund=Math.round(bid*0.8);
+      setCredits(credits+refund);
+      var door=Math.round(bet*(1+Math.random()*3));
+      setCredits(credits+door);
+      msg('Shut out below reserve. Refunded '+fmt(refund)+' + door prize respin '+fmt(door)+'.');
+      $('spinBtn').disabled=false;$('reqBtn').disabled=false;
+      return;
+    }
+    // entered! charge the bid
+    setCredits(credits-bid);
+    var over=bid-a.reserve;
+    var fuelTier=Math.floor(over/Math.max(1,a.reserve*0.25)); // each 25% of reserve overbid = +tier
+    var spins=6+fuelTier*2;
+    var startRung=Math.min(8,fuelTier);
+    msg('GAVEL SLAMS at '+fmt(bid)+'! Overbid '+fmt(over)+' → '+spins+' spins, ladder starts rung '+(startRung+1)+'.','big');
+    runLot(spins,startRung);
+  }
+
+  function setLadder(rung){
+    var l=$('ladder'); l.innerHTML='';
+    var mults=[1,2,3,5,8,12,18,25,40];
+    for(var i=0;i<mults.length;i++){
+      var d=document.createElement('div');
+      d.className='rung'+(i<=rung?' on':'');
+      d.textContent='x'+mults[i];
+      l.appendChild(d);
+    }
+  }
+
+  function runLot(spins,startRung){
+    var mults=[1,2,3,5,8,12,18,25,40];
+    var rung=startRung, total=0, i=0;
+    $('spinBtn').disabled=true;$('reqBtn').disabled=true;$('bidBtn').disabled=true;
+    setLadder(rung);
+    var iv=setInterval(function(){
+      if(i>=spins){
+        clearInterval(iv);
+        setCredits(credits+total);
+        $('lotInfo').innerHTML='<span class="big">THE LOT total: '+fmt(total)+' credits!</span>';
+        msg('THE LOT pays '+fmt(total)+' credits!','big');
+        $('spinBtn').disabled=false;$('reqBtn').disabled=false;
+        return;
+      }
+      drawGrid(false);
+      // forced win each lot spin (it's a bonus)
+      var base=Math.round(bet*(1+Math.random()*4));
+      var w=base*mults[rung];
+      total+=w;
+      // animate
+      for(var c=0;c<5;c++)cells[c].classList.add('win');
+      $('lotInfo').innerHTML='Spin '+(i+1)+'/'+spins+' · x'+mults[rung]+' · +'+fmt(w)+'<br><span class="big">Running: '+fmt(total)+'</span>';
+      // climb ladder on win
+      rung=Math.min(mults.length-1,rung+1); setLadder(rung);
+      i++;
+    },650);
+  }
+
+  $('spinBtn').onclick=spin;
+  $('reqBtn').onclick=function(){
+    if(auction)return;
+    var opening=bet*3;
+    if(credits<opening){msg('Need '+opening+' for opening bid.');return;}
+    msg('Requesting a lot... opening bid '+opening+' escrowed.');
+    callAuction(true);
+    // seed price near opening
+    auction.price=opening; $('price').textContent=fmt(opening);
+  };
+  $('betUp').onclick=function(){if(auction)return;bet=Math.min(100,bet+10);$('bet').textContent=bet;};
+  $('betDown').onclick=function(){if(auction)return;bet=Math.max(10,bet-10);$('bet').textContent=bet;};
+  $('testBtn').onclick=function(){
+    if(auction)return;
+    drawGrid(true);
+    msg('TEST: gavels forced — auction starting!','big');
+    setTimeout(function(){callAuction(false);},400);
+  };
+  $('resetBtn').onclick=function(){
+    if(auction){clearInterval(auction.loop);auction=null;}
+    setCredits(1000);bet=10;$('bet').textContent=bet;
+    $('spinBtn').disabled=false;$('reqBtn').disabled=false;$('bidBtn').disabled=true;
+    $('price').textContent='0';$('yourbid').textContent='0';$('reserve').textContent='—';
+    $('paddles').textContent='';$('lotInfo').textContent='';setLadder(-1);
+    drawGrid(false);
+    for(var i=0;i<15;i++)cells[i].classList.remove('win');
+    msg('Reset. 1000 credits.');
+  };
+
+  buildGrid(); drawGrid(false); setLadder(-1); setCredits(1000);
+})();
+</script>
+</body>
+</html>

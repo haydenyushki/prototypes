@@ -1,0 +1,1065 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>BALLAST</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#262638; --text:#e8e8f0;
+    --neon:#ff3e6e; --aqua:#3ef0c0; --gold:#ffcf4d;
+    --dim:#8a8aa6; --line:#33334a; --sea:#15324a;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; height:100%; }
+  body{
+    background:var(--bg); color:var(--text);
+    font-family: ui-monospace, "Segoe UI", system-ui, sans-serif;
+    display:flex; flex-direction:column; min-height:100%;
+    overflow-x:hidden;
+    -webkit-user-select:none; user-select:none;
+  }
+  .wrap{
+    width:100%; max-width:760px; margin:0 auto; padding:8px 10px 14px;
+    display:flex; flex-direction:column; gap:8px; flex:1 1 auto;
+  }
+  /* top bar */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    gap:8px; padding:6px 12px;
+    background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line); border-radius:10px;
+  }
+  .title{
+    font-weight:800; letter-spacing:3px; font-size:18px;
+    color:var(--neon); text-shadow:0 0 10px rgba(255,62,110,.55);
+  }
+  .title small{ color:var(--dim); letter-spacing:1px; font-weight:600; font-size:10px; display:block; margin-top:1px; }
+  .credbox{ text-align:right; line-height:1.05; }
+  .credbox .lab{ font-size:9px; color:var(--dim); letter-spacing:2px; }
+  .credbox .val{ font-size:21px; font-weight:800; color:var(--gold); text-shadow:0 0 8px rgba(255,207,77,.4); }
+
+  .panel{ background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px; }
+
+  /* HUD row */
+  .hud{ display:flex; gap:8px; flex-wrap:wrap; }
+  .hud .cell{ flex:1 1 90px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:6px 8px; }
+  .hud .cell .lab{ font-size:9px; color:var(--dim); letter-spacing:1.5px; }
+  .hud .cell .v{ font-size:16px; font-weight:800; }
+  .v.aqua{ color:var(--aqua); } .v.gold{ color:var(--gold); } .v.neon{ color:var(--neon); }
+
+  /* stability meter */
+  .stabwrap{ display:flex; align-items:center; gap:8px; }
+  .stablab{ font-size:9px; color:var(--dim); letter-spacing:1.5px; min-width:54px; }
+  .stabtrack{
+    position:relative; flex:1 1 auto; height:16px; border-radius:9px;
+    background:linear-gradient(90deg,#1f6b4d 0%, #2f8f3f 30%, #c9b23a 62%, #d05a2a 82%, #c0202f 100%);
+    border:1px solid var(--line); overflow:hidden;
+  }
+  .stabtrack .redzone{ position:absolute; top:0; right:0; height:100%; width:18%; background:repeating-linear-gradient(45deg, rgba(0,0,0,.18) 0 6px, rgba(255,255,255,.06) 6px 12px); }
+  .stabneedle{
+    position:absolute; top:-2px; width:4px; height:20px; background:var(--text);
+    border-radius:2px; box-shadow:0 0 6px rgba(255,255,255,.7); transform:translateX(-50%);
+    transition:left .35s cubic-bezier(.2,.8,.2,1.2);
+  }
+  .stabpct{ font-size:12px; font-weight:800; min-width:38px; text-align:right; }
+
+  /* stage / barge */
+  .stage{
+    position:relative; background:
+      linear-gradient(180deg,#0e1726 0%, #112b40 55%, #0c2235 100%);
+    border:1px solid var(--line); border-radius:10px; overflow:hidden;
+    padding:6px;
+  }
+  .seaglow{ position:absolute; inset:auto 0 0 0; height:42%; background:
+      radial-gradient(120% 80% at 50% 120%, rgba(62,240,192,.18), transparent 60%); pointer-events:none; }
+  .deckrow{ display:flex; justify-content:center; }
+  .bay{
+    position:relative;
+    display:grid; grid-template-columns:repeat(5, 1fr);
+    gap:4px; width:100%; max-width:430px;
+    padding:6px 6px 0;
+  }
+  .col{
+    position:relative;
+    display:flex; flex-direction:column-reverse; align-items:stretch;
+    min-height:54px; border-radius:6px;
+    background:rgba(255,255,255,.02);
+    border:1px dashed rgba(255,255,255,.09);
+    cursor:pointer; transition:transform .12s, box-shadow .12s, border-color .12s;
+  }
+  .col .colnum{ position:absolute; top:-15px; left:50%; transform:translateX(-50%); font-size:9px; color:var(--dim); letter-spacing:1px; }
+  .col.armed{ border-color:var(--aqua); box-shadow:0 0 0 1px var(--aqua), 0 0 14px rgba(62,240,192,.35) inset; }
+  .col.armed:hover{ transform:translateY(-2px); box-shadow:0 0 0 2px var(--aqua), 0 0 18px rgba(62,240,192,.5) inset; }
+  .col.full{ opacity:.55; cursor:not-allowed; }
+
+  /* containers */
+  .box{
+    height:30px; display:flex; align-items:center; justify-content:space-between;
+    padding:0 6px; border-radius:4px; font-size:11px; font-weight:800;
+    color:#10131a; margin-top:3px;
+    border:1px solid rgba(0,0,0,.35);
+    box-shadow:inset 0 2px 0 rgba(255,255,255,.28), inset 0 -3px 0 rgba(0,0,0,.22);
+    position:relative;
+    animation:drop .28s cubic-bezier(.3,1.4,.5,1) both;
+  }
+  @keyframes drop{ from{ transform:translateY(-46px); opacity:.2; } to{ transform:none; opacity:1; } }
+  .box .w{ font-size:9px; opacity:.8; }
+  .box .v{ letter-spacing:.5px; }
+  .box.light{ background:linear-gradient(180deg,#7fd4ff,#4aa6e6); }
+  .box.med{ background:linear-gradient(180deg,#ffd27a,#f0a93e); }
+  .box.heavy{ background:linear-gradient(180deg,#ff8e6e,#e85a3e); }
+  .box.reinf{ background:linear-gradient(180deg,#caa6ff,#8e63e6); color:#0c0a16; box-shadow:inset 0 2px 0 rgba(255,255,255,.4), inset 0 -3px 0 rgba(0,0,0,.3), 0 0 12px rgba(150,100,255,.55); }
+  .box.welded{ outline:2px solid var(--aqua); outline-offset:-2px; }
+  .box.welded::after{ content:"🔩"; position:absolute; left:-2px; top:-7px; font-size:10px; filter:drop-shadow(0 0 3px var(--aqua)); }
+  .box.falling{ animation:sink .55s ease-in forwards; z-index:5; }
+  @keyframes sink{ to{ transform:translateY(150px) rotate(22deg); opacity:0; } }
+  .box.tipoff{ animation:tip .5s ease-in forwards; z-index:5; }
+  @keyframes tip{ to{ transform:translate(40px,120px) rotate(60deg); opacity:0; } }
+
+  .weldline{ position:absolute; left:2px; right:2px; height:2px; background:var(--aqua); box-shadow:0 0 8px var(--aqua); border-radius:2px; pointer-events:none; }
+  .weldline span{ position:absolute; right:0; top:-13px; font-size:8px; color:var(--aqua); letter-spacing:1px; }
+
+  .milestone{ position:absolute; left:2px; right:2px; height:0; border-top:1px dashed rgba(255,207,77,.5); pointer-events:none; }
+  .milestone span{ position:absolute; left:0; top:-12px; font-size:8px; color:var(--gold); letter-spacing:.5px; }
+
+  /* incoming queue / crane */
+  .crane{
+    display:flex; align-items:center; gap:8px; padding:6px 8px; margin-top:6px;
+    background:rgba(0,0,0,.25); border:1px solid var(--line); border-radius:8px;
+    min-height:48px;
+  }
+  .crane .lab{ font-size:9px; color:var(--dim); letter-spacing:1.5px; min-width:74px; }
+  .pending{ display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .pbox{
+    min-width:46px; height:34px; border-radius:5px; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; font-weight:800; font-size:11px; color:#10131a;
+    border:1px solid rgba(0,0,0,.4); box-shadow:inset 0 2px 0 rgba(255,255,255,.3);
+  }
+  .pbox.cur{ outline:2px solid var(--text); outline-offset:1px; animation:pulse 1s infinite; }
+  @keyframes pulse{ 50%{ box-shadow:0 0 12px var(--aqua), inset 0 2px 0 rgba(255,255,255,.3);} }
+  .pbox .w{ font-size:8px; opacity:.8; }
+
+  /* reels */
+  .reels{ display:grid; grid-template-columns:repeat(5,1fr); gap:5px; }
+  .reel{
+    background:var(--panel2); border:1px solid var(--line); border-radius:8px;
+    height:54px; display:flex; align-items:center; justify-content:center;
+    font-size:28px; overflow:hidden; position:relative;
+  }
+  .reel.spin .sym{ animation:reelspin .5s linear infinite; }
+  @keyframes reelspin{ from{ transform:translateY(-60%);} to{ transform:translateY(60%);} }
+  .reel.win{ box-shadow:0 0 0 2px var(--gold), 0 0 16px rgba(255,207,77,.4) inset; }
+  .reel.scat{ box-shadow:0 0 0 2px var(--aqua), 0 0 16px rgba(62,240,192,.45) inset; }
+
+  /* controls */
+  .controls{ display:flex; flex-direction:column; gap:8px; }
+  .betrow{ display:flex; gap:8px; align-items:stretch; flex-wrap:wrap; }
+  .betmode{ display:flex; gap:6px; flex:1 1 auto; }
+  .modebtn{
+    flex:1 1 0; padding:7px 6px; border-radius:8px; cursor:pointer; text-align:center;
+    background:var(--panel2); border:1px solid var(--line); color:var(--text);
+    font-weight:700; font-size:11px; line-height:1.15;
+  }
+  .modebtn small{ display:block; font-size:8px; color:var(--dim); font-weight:600; margin-top:2px; }
+  .modebtn.sel.ballast{ border-color:var(--aqua); color:var(--aqua); box-shadow:0 0 12px rgba(62,240,192,.25) inset; }
+  .modebtn.sel.topheavy{ border-color:var(--neon); color:var(--neon); box-shadow:0 0 12px rgba(255,62,110,.25) inset; }
+
+  .betstep{ display:flex; align-items:center; gap:4px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:3px 5px; }
+  .betstep button{ width:28px; height:28px; border-radius:6px; border:1px solid var(--line); background:var(--panel); color:var(--text); font-size:16px; font-weight:800; cursor:pointer; }
+  .betstep .bv{ min-width:54px; text-align:center; }
+  .betstep .bv .lab{ font-size:8px; color:var(--dim); letter-spacing:1px; }
+  .betstep .bv .n{ font-size:15px; font-weight:800; color:var(--gold); }
+
+  .actrow{ display:flex; gap:8px; flex-wrap:wrap; }
+  .btn{
+    flex:1 1 auto; padding:12px 10px; border-radius:10px; cursor:pointer;
+    font-weight:800; font-size:14px; letter-spacing:1px; border:1px solid var(--line);
+    background:var(--panel2); color:var(--text); transition:transform .08s, filter .15s;
+  }
+  .btn:active{ transform:translateY(1px); }
+  .btn[disabled]{ opacity:.4; cursor:not-allowed; }
+  .btn.primary{ background:linear-gradient(180deg,#ff5a83,#e22a59); border-color:#ff6f95; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.4); box-shadow:0 0 18px rgba(255,62,110,.35); }
+  .btn.weld{ background:linear-gradient(180deg,#46e6c2,#1fb89a); border-color:#5ff0d2; color:#06231d; box-shadow:0 0 16px rgba(62,240,192,.35); }
+  .btn.test{ background:linear-gradient(180deg,#2a2a40,#20202f); border-color:#5a5a7a; color:var(--aqua); }
+  .btn.ghost{ flex:0 0 auto; background:var(--panel2); }
+
+  .msg{
+    min-height:20px; padding:7px 10px; border-radius:8px; font-size:12px; font-weight:600;
+    background:var(--panel); border:1px solid var(--line); text-align:center; letter-spacing:.3px;
+    transition:color .2s, border-color .2s;
+  }
+  .msg.win{ color:var(--gold); border-color:rgba(255,207,77,.5); }
+  .msg.bad{ color:var(--neon); border-color:rgba(255,62,110,.5); }
+  .msg.good{ color:var(--aqua); border-color:rgba(62,240,192,.5); }
+
+  .hint{ font-size:10px; color:var(--dim); text-align:center; }
+
+  /* overlay */
+  .overlay{
+    position:fixed; inset:0; background:rgba(10,10,18,.82); display:flex;
+    align-items:center; justify-content:center; padding:16px; z-index:50;
+    opacity:0; pointer-events:none; transition:opacity .25s;
+  }
+  .overlay.show{ opacity:1; pointer-events:auto; }
+  .card{
+    background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line); border-radius:14px; padding:20px 22px; max-width:380px; width:100%;
+    text-align:center; box-shadow:0 18px 60px rgba(0,0,0,.6);
+  }
+  .card h2{ margin:0 0 4px; font-size:22px; letter-spacing:2px; }
+  .card.jackpot h2{ color:var(--gold); text-shadow:0 0 16px rgba(255,207,77,.6); }
+  .card.bust h2{ color:var(--neon); }
+  .card.cash h2{ color:var(--aqua); }
+  .card p{ margin:6px 0; font-size:13px; color:var(--text); }
+  .card .big{ font-size:30px; font-weight:800; color:var(--gold); margin:8px 0; }
+  .card .btn{ margin-top:12px; }
+
+  .flash{ position:fixed; inset:0; pointer-events:none; z-index:40; opacity:0; }
+  .flash.on{ animation:fl .5s ease-out; }
+  @keyframes fl{ 0%{ opacity:.6; background:radial-gradient(circle at 50% 50%, var(--gold), transparent 70%);} 100%{ opacity:0;} }
+
+  @media (max-width:480px){
+    .title{ font-size:15px; letter-spacing:2px; }
+    .credbox .val{ font-size:18px; }
+    .reel{ height:46px; font-size:23px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+
+  <div class="topbar">
+    <div class="title">⚓ BALLAST <small id="subtitle">SALVAGE STACK · #15</small></div>
+    <div class="credbox">
+      <div class="lab">CREDITS</div>
+      <div class="val" id="credits">1000</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="hud">
+      <div class="cell"><div class="lab">MODE</div><div class="v aqua" id="hudMode">BALLASTED</div></div>
+      <div class="cell"><div class="lab">RESPINS</div><div class="v neon" id="hudRespins">—</div></div>
+      <div class="cell"><div class="lab">TOP ROW</div><div class="v gold" id="hudRow">0</div></div>
+      <div class="cell"><div class="lab">CARGO</div><div class="v gold" id="hudCargo">0</div></div>
+    </div>
+    <div class="stabwrap" style="margin-top:8px;">
+      <div class="stablab">STABILITY</div>
+      <div class="stabtrack">
+        <div class="redzone"></div>
+        <div class="stabneedle" id="needle" style="left:6%"></div>
+      </div>
+      <div class="stabpct" id="stabPct">6%</div>
+    </div>
+  </div>
+
+  <div class="stage panel" style="padding:6px;">
+    <div class="seaglow"></div>
+    <div class="deckrow">
+      <div class="bay" id="bay"><!-- columns injected --></div>
+    </div>
+    <div class="crane">
+      <div class="lab" id="craneLab">FEEDER QUEUE</div>
+      <div class="pending" id="pending"><span class="hint">spin to load cargo →</span></div>
+    </div>
+  </div>
+
+  <div class="reels" id="reels"><!-- reels injected --></div>
+
+  <div class="controls">
+    <div class="betrow">
+      <div class="betmode">
+        <div class="modebtn sel ballast" id="mBallast" data-mode="ballast">BALLASTED<small>safe · light cargo · forgiving</small></div>
+        <div class="modebtn topheavy" id="mTop" data-mode="topheavy">TOP-HEAVY<small>swing · rich cargo · twitchy</small></div>
+      </div>
+      <div class="betstep">
+        <button id="betMinus">−</button>
+        <div class="bv"><div class="lab">BET</div><div class="n" id="betVal">10</div></div>
+        <button id="betPlus">+</button>
+      </div>
+    </div>
+
+    <div class="actrow">
+      <button class="btn primary" id="mainBtn">SPIN</button>
+      <button class="btn weld" id="weldBtn" disabled>🔩 WELD</button>
+    </div>
+    <div class="actrow">
+      <button class="btn test" id="testBtn">⚡ TEST FEATURE</button>
+      <button class="btn ghost" id="resetBtn">RESET</button>
+    </div>
+  </div>
+
+  <div class="msg" id="msg">Pick a bet mode, set your stake, and SPIN the feeder to start salvaging.</div>
+  <div class="hint" id="hint">During Salvage: tap a glowing column to drop the highlighted container. WELD locks your tower so a topple can't take it (costs a respin).</div>
+
+</div>
+
+<div class="flash" id="flash"></div>
+<div class="overlay" id="overlay">
+  <div class="card" id="card">
+    <h2 id="cardTitle">—</h2>
+    <p id="cardSub">—</p>
+    <div class="big" id="cardBig">0</div>
+    <p id="cardNote" style="color:var(--dim);font-size:11px"></p>
+    <button class="btn primary" id="cardBtn">COLLECT</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+(function(){
+  // ---------- safety wrapper so we never crash to blank ----------
+  function safe(fn){ return function(){ try{ return fn.apply(this,arguments);}catch(e){ console.error(e); try{ setMsg("⚠ recovered from an error — carry on.","bad"); }catch(_){} } }; }
+
+  // ---------- DOM ----------
+  var $ = function(id){ return document.getElementById(id); };
+  var elCredits=$("credits"), elMsg=$("msg"), elHint=$("hint"),
+      elBay=$("bay"), elReels=$("reels"), elPending=$("pending"),
+      elNeedle=$("needle"), elStabPct=$("stabPct"),
+      elMode=$("hudMode"), elRespins=$("hudRespins"), elRow=$("hudRow"), elCargo=$("hudCargo"),
+      elMain=$("mainBtn"), elWeld=$("weldBtn"), elTest=$("testBtn"), elReset=$("resetBtn"),
+      elBetVal=$("betVal"), elBetMinus=$("betMinus"), elBetPlus=$("betPlus"),
+      elCraneLab=$("craneLab"),
+      mBallast=$("mBallast"), mTop=$("mTop"),
+      overlay=$("overlay"), card=$("card"), cardTitle=$("cardTitle"),
+      cardSub=$("cardSub"), cardBig=$("cardBig"), cardNote=$("cardNote"), cardBtn=$("cardBtn"),
+      flash=$("flash");
+
+  // ---------- constants ----------
+  var COLS=5, MAX_ROW=10;
+  var BETS=[5,10,20,50,100];
+  var MILESTONES=[6,8,10]; // rows that unlock reinforced
+  // weight class definitions per box tier
+  // symbols for reels
+  var SYM=["📦","🛢️","⚙️","🔧","🪝","🏗️","💠"]; // 🏗️ = crane scatter, 💠 = premium manifest
+  var CRANE="🏗️";
+  var WIN_SYM=["📦","🛢️","⚙️","🔧","🪝","💠"];
+
+  // mode tuning
+  var MODES={
+    ballast:{
+      name:"BALLASTED",
+      // tilt sensitivity: lower = more forgiving
+      tiltK:0.62,
+      // chance weights for dropped box tiers (light, med, heavy)
+      tier:[0.62,0.30,0.08],
+      reinforcedMult:3,        // reinforced value multiplier
+      valLight:[8,14], valMed:[18,30], valHeavy:[34,52],
+      heightMult:[1,1,1,1,1.1,1.25,1.5,1.8,2.2,2.6,3.2], // index = top row
+      jackpotMult:40,
+      cls:"ballast"
+    },
+    topheavy:{
+      name:"TOP-HEAVY",
+      tiltK:0.92,
+      tier:[0.34,0.36,0.30],
+      reinforcedMult:5,
+      valLight:[12,22], valMed:[30,52], valHeavy:[60,100],
+      heightMult:[1,1,1,1,1.2,1.5,2,2.6,3.4,4.4,6],
+      jackpotMult:120,
+      cls:"topheavy"
+    }
+  };
+
+  // ---------- state ----------
+  var S=null;
+  function freshState(){
+    return {
+      credits: 1000,
+      betIdx: 1,
+      mode: "ballast",
+      inBonus:false,
+      respins:0,
+      stacks: makeStacks(),   // array[5] of arrays (bottom->top) of box objs
+      weldHeight:0,           // welded up to (and including) this many rows
+      queue:[],               // light containers waiting (from base game) — feed into salvage
+      pending:[],             // boxes currently falling that need placement
+      pendIdx:0,
+      reinforcedUnlocked:false,
+      busy:false,
+      forcedJackpot:false
+    };
+  }
+  function makeStacks(){ var a=[]; for(var i=0;i<COLS;i++) a.push([]); return a; }
+
+  // ---------- helpers ----------
+  function rnd(a,b){ return a + Math.random()*(b-a); }
+  function ri(a,b){ return Math.floor(rnd(a,b+1)); }
+  function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+  function fmt(n){ return Math.round(n).toLocaleString("en-US"); }
+  function bet(){ return BETS[S.betIdx]; }
+  function mode(){ return MODES[S.mode]; }
+  function topRow(){ var m=0; for(var c=0;c<COLS;c++) if(S.stacks[c].length>m) m=S.stacks[c].length; return m; }
+  function totalCargo(){ var v=0; for(var c=0;c<COLS;c++) for(var r=0;r<S.stacks[c].length;r++) v+=S.stacks[c][r].val; return v; }
+
+  function setMsg(t,kind){ elMsg.textContent=t; elMsg.className="msg"+(kind?(" "+kind):""); }
+  function setHint(t){ elHint.textContent=t; }
+
+  // ---------- container factory ----------
+  function makeBox(tier, reinforced){
+    var m=mode(), val, cls, wlabel, weight;
+    if(tier===0){ val=rnd(m.valLight[0],m.valLight[1]); cls="light"; wlabel="LT"; weight=1; }
+    else if(tier===1){ val=rnd(m.valMed[0],m.valMed[1]); cls="med"; wlabel="MD"; weight=2; }
+    else { val=rnd(m.valHeavy[0],m.valHeavy[1]); cls="heavy"; wlabel="HV"; weight=3.4; }
+    if(reinforced){ val*=m.reinforcedMult; cls="reinf"; wlabel="RF"; weight=2.2; }
+    val = Math.max(2, Math.round(val * (bet()/10))); // scale with bet
+    return { val:val, cls:cls, wlabel:wlabel, weight:weight, welded:false };
+  }
+  function rollTier(){
+    var t=mode().tier, r=Math.random();
+    if(r<t[0]) return 0; if(r<t[0]+t[1]) return 1; return 2;
+  }
+
+  // ---------- rendering ----------
+  function buildShell(){
+    // columns
+    elBay.innerHTML="";
+    for(var c=0;c<COLS;c++){
+      var col=document.createElement("div");
+      col.className="col"; col.dataset.col=c;
+      var num=document.createElement("div"); num.className="colnum"; num.textContent=(c+1);
+      col.appendChild(num);
+      (function(ci){ col.addEventListener("click", safe(function(){ onColumnClick(ci); })); })(c);
+      elBay.appendChild(col);
+    }
+    // reels
+    elReels.innerHTML="";
+    for(var i=0;i<COLS;i++){
+      var rl=document.createElement("div"); rl.className="reel"; rl.dataset.i=i;
+      var s=document.createElement("div"); s.className="sym"; s.textContent=pick(SYM);
+      rl.appendChild(s);
+      elReels.appendChild(rl);
+    }
+  }
+
+  function boxEl(b){
+    var d=document.createElement("div");
+    d.className="box "+b.cls+(b.welded?" welded":"");
+    var w=document.createElement("span"); w.className="w"; w.textContent=b.wlabel;
+    var v=document.createElement("span"); v.className="v"; v.textContent=fmt(b.val);
+    d.appendChild(w); d.appendChild(v);
+    return d;
+  }
+
+  function renderStacks(){
+    var cols=elBay.querySelectorAll(".col");
+    for(var c=0;c<COLS;c++){
+      var col=cols[c];
+      // wipe boxes (keep colnum)
+      var kids=col.querySelectorAll(".box,.weldline,.milestone");
+      for(var k=0;k<kids.length;k++) kids[k].remove();
+      var st=S.stacks[c];
+      for(var r=0;r<st.length;r++){
+        col.appendChild(boxEl(st[r]));
+      }
+      // weld line
+      if(S.weldHeight>0){
+        var wl=document.createElement("div"); wl.className="weldline";
+        // place above the welded row: use bottom offset
+        wl.style.bottom = (S.weldHeight*33 + 3) + "px";
+        var sp=document.createElement("span"); sp.textContent="WELD "+S.weldHeight; wl.appendChild(sp);
+        col.appendChild(wl);
+      }
+      // milestone markers (only show next relevant ones, on column 0 for clarity)
+    }
+    // milestone lines across (draw on each col faintly at rows 6/8/10)
+    for(var c2=0;c2<COLS;c2++){
+      var col2=cols[c2];
+      MILESTONES.forEach(function(mr){
+        var ms=document.createElement("div"); ms.className="milestone";
+        ms.style.bottom=(mr*33)+"px";
+        if(c2===4){ var s2=document.createElement("span"); s2.textContent="R"+mr+(mr===10?" ★":""); ms.appendChild(s2); }
+        col2.appendChild(ms);
+      });
+    }
+    updateHUD();
+  }
+
+  function updateHUD(){
+    elCredits.textContent=fmt(S.credits);
+    elMode.textContent=mode().name;
+    elMode.className="v "+(S.mode==="ballast"?"aqua":"neon");
+    elRespins.textContent = S.inBonus ? S.respins : "—";
+    var tr=topRow();
+    elRow.textContent=tr;
+    elCargo.textContent=fmt(totalCargo());
+    elBetVal.textContent=fmt(bet());
+  }
+
+  function renderPending(){
+    elPending.innerHTML="";
+    if(!S.inBonus){ elPending.innerHTML='<span class="hint">spin to load cargo →</span>'; return; }
+    if(S.pending.length===0){
+      elPending.innerHTML='<span class="hint">crane reloading… choose WELD or next spin</span>';
+      return;
+    }
+    for(var i=0;i<S.pending.length;i++){
+      var b=S.pending[i];
+      var d=document.createElement("div"); d.className="pbox "+b.cls+(i===S.pendIdx?" cur":"");
+      var w=document.createElement("div"); w.className="w"; w.textContent=b.wlabel;
+      var v=document.createElement("div"); v.textContent=fmt(b.val);
+      d.appendChild(w); d.appendChild(v);
+      if(i<S.pendIdx){ d.style.opacity=".35"; }
+      elPending.appendChild(d);
+    }
+  }
+
+  // ---------- stability model ----------
+  // compute a tilt 0..1; >= 0.84 => red => topple
+  function computeStability(){
+    // center-of-mass horizontal offset from center column (2) weighted by weight*height
+    var num=0, den=0, totH=0, maxH=topRow();
+    for(var c=0;c<COLS;c++){
+      var st=S.stacks[c];
+      for(var r=0;r<st.length;r++){
+        var b=st[r];
+        // weight contribution amplified by how high it sits (top-heavy risk)
+        var hf = 1 + r*0.5;              // higher rows weigh more on tilt
+        var contrib = b.weight*hf;
+        var lever = (c-2);               // -2..2
+        num += contrib*lever;
+        den += contrib;
+        totH += contrib;
+      }
+    }
+    var lateral = den>0 ? Math.abs(num/den) : 0;   // 0..2 imbalance
+    // base height pressure: tall narrow towers are inherently tippy
+    var heightPress = Math.max(0, (maxH-3)) * 0.06;
+    // unevenness: difference between tallest and shortest occupied span
+    var heights = S.stacks.map(function(s){return s.length;});
+    var occ = heights.filter(function(h){return h>0;});
+    var spread = occ.length? (Math.max.apply(null,heights)-Math.min.apply(null,occ)) : 0;
+    var spreadPress = spread*0.03;
+
+    var tilt = (lateral*0.42 + heightPress + spreadPress) * mode().tiltK;
+    // welded base reduces tilt: welded rows act as ballast
+    if(S.weldHeight>0){ tilt *= Math.max(0.45, 1 - S.weldHeight*0.07); }
+    if(tilt<0) tilt=0; if(tilt>1.3) tilt=1.3;
+    return tilt;
+  }
+
+  function renderStability(tilt){
+    var pct=Math.min(100, Math.round(tilt*100));
+    var left = Math.min(98, Math.max(2, pct));
+    elNeedle.style.left=left+"%";
+    elStabPct.textContent=pct+"%";
+    elStabPct.style.color = pct>=84? "var(--neon)" : (pct>=62? "var(--gold)":"var(--aqua)");
+  }
+
+  // ---------- base game spin ----------
+  var spinning=false;
+  function doSpin(){
+    if(S.busy||spinning) return;
+    if(S.inBonus){ return; } // main btn becomes END/disabled in bonus
+    if(S.credits < bet()){ setMsg("Not enough credits for that bet. Lower the stake or RESET.","bad"); return; }
+    S.credits -= bet(); updateHUD();
+    spinning=true; S.busy=true;
+    elMain.disabled=true; elTest.disabled=true; setControlsBonus(false);
+    setMsg("Feeder spinning…");
+    var reels=elReels.querySelectorAll(".reel");
+    for(var i=0;i<reels.length;i++){ reels[i].className="reel spin"; }
+
+    // predetermine result
+    var craneCount = 0;
+    // boosted scatter odds for testing
+    var scatterChance = 0.34; // per-reel-ish via final assembly
+    var result=[];
+    for(var r=0;r<COLS;r++){
+      if(Math.random()<scatterChance){ result.push(CRANE); craneCount++; }
+      else result.push(pick(WIN_SYM));
+    }
+    // sometimes force exactly 3 to make trigger frequent & visible
+    if(craneCount<3 && Math.random()<0.30){
+      // upgrade random non-crane reels to crane until 3
+      while(craneCount<3){
+        var idx=ri(0,COLS-1);
+        if(result[idx]!==CRANE){ result[idx]=CRANE; craneCount++; }
+      }
+    }
+
+    // stop reels staggered
+    var stops=0;
+    for(var j=0;j<COLS;j++){
+      (function(jj){
+        setTimeout(function(){
+          var rl=reels[jj]; rl.className="reel";
+          rl.querySelector(".sym").textContent=result[jj];
+          stops++;
+          if(stops===COLS){ resolveSpin(result, craneCount); }
+        }, 380 + jj*150);
+      })(j);
+    }
+  }
+
+  function resolveSpin(result, craneCount){
+    spinning=false;
+    // line win: count max matching symbol (simple)
+    var counts={};
+    for(var i=0;i<COLS;i++){ var s=result[i]; if(s===CRANE) continue; counts[s]=(counts[s]||0)+1; }
+    var bestSym=null, bestN=0;
+    for(var k in counts){ if(counts[k]>bestN){ bestN=counts[k]; bestSym=k; } }
+    var win=0;
+    var reels=elReels.querySelectorAll(".reel");
+    if(bestN>=3){
+      var base = (bestSym==="💠")? 6 : 2.2;
+      win = Math.round(bet() * base * (bestN-2));
+      // highlight winning reels
+      for(var w=0;w<COLS;w++){ if(result[w]===bestSym) reels[w].classList.add("win"); }
+    }
+    // scatters highlight
+    for(var sc=0;sc<COLS;sc++){ if(result[sc]===CRANE) reels[sc].classList.add("scat"); }
+
+    // every win loads light containers into the salvage queue (flavor + carry-in)
+    if(win>0){
+      S.credits += win;
+      var loaded = Math.min(4, bestN-1);
+      for(var q=0;q<loaded;q++) S.queue.push(makeBox(0,false));
+      setMsg("Line pays "+fmt(win)+" · "+loaded+" container"+(loaded>1?"s":"")+" loaded to feeder queue.","win");
+    } else {
+      setMsg(craneCount>=3? "" : "No pay. Spin again to feed the queue.");
+    }
+    renderQueuePreview();
+    updateHUD();
+
+    if(craneCount>=3){
+      setTimeout(function(){ startSalvage(false); }, 650);
+    } else {
+      S.busy=false; elMain.disabled=false; elTest.disabled=false;
+    }
+  }
+
+  function renderQueuePreview(){
+    if(S.inBonus) return;
+    if(S.queue.length===0){ elPending.innerHTML='<span class="hint">spin to load cargo →</span>'; return; }
+    elPending.innerHTML="";
+    var head=document.createElement("span"); head.className="hint"; head.textContent="queued: "; elPending.appendChild(head);
+    for(var i=0;i<Math.min(S.queue.length,6);i++){
+      var b=S.queue[i];
+      var d=document.createElement("div"); d.className="pbox "+b.cls; d.style.minWidth="40px"; d.style.height="28px";
+      var v=document.createElement("div"); v.textContent=fmt(b.val); d.appendChild(v);
+      elPending.appendChild(d);
+    }
+  }
+
+  // ---------- SALVAGE BONUS ----------
+  function startSalvage(forced){
+    S.inBonus=true; S.busy=true; S.respins=5; S.weldHeight=0;
+    S.stacks=makeStacks(); S.reinforcedUnlocked=false;
+    S.forcedJackpot=false;
+    elCraneLab.textContent="CRANE DROP — TAP A COLUMN";
+    setMsg(forced? "⚡ TEST: SALVAGE forced — crane is dropping cargo!":"🏗️ SALVAGE! 3 cranes! 5 respins to build your tower.","good");
+    setHint("Tap a glowing column to drop the highlighted container. A box with nothing under it tips into the sea. Keep the STABILITY needle out of the red — or WELD to lock your tower.");
+    setControlsBonus(true);
+    flashScreen();
+    // seed the tower with any queued light containers as a starting ballast row (nice carry-in)
+    seedQueueIntoBase();
+    renderStacks();
+    renderStability(computeStability());
+    setTimeout(craneDrop, 600);
+  }
+
+  function seedQueueIntoBase(){
+    // place up to 5 queued light boxes spread across the bottom for a stable base
+    var order=[2,1,3,0,4]; var placed=0;
+    while(S.queue.length>0 && placed<5){
+      var b=S.queue.shift();
+      S.stacks[order[placed]].push(b);
+      placed++;
+    }
+  }
+
+  function craneDrop(){
+    if(!S.inBonus) return;
+    if(S.respins<=0){ endSalvage("respins"); return; }
+    // If the deck is already full to max height, the round must resolve — cash it out.
+    if(allColumnsFull()){
+      setMsg("Deck is full to max height across all bays — buyer takes the tower!","good");
+      S.busy=true;
+      setTimeout(function(){ endSalvage("deck-full"); }, 600);
+      return;
+    }
+    // unlock reinforced if past milestone
+    var tr=topRow();
+    if(!S.reinforcedUnlocked && tr>=MILESTONES[0]){ S.reinforcedUnlocked=true; }
+    // build the drop: 1-3 boxes
+    var n=ri(1,3);
+    var boxes=[];
+    for(var i=0;i<n;i++){
+      var tier=rollTier();
+      var reinforced = S.reinforcedUnlocked && Math.random()<0.5;
+      boxes.push(makeBox(tier, reinforced));
+    }
+    S.pending=boxes; S.pendIdx=0;
+    S.busy=false; // allow column taps
+    elCraneLab.textContent="CRANE DROP — place "+boxes.length+" container"+(boxes.length>1?"s":"");
+    renderPending();
+    armColumns(true);
+    setMsg("Crane drops "+boxes.length+" container"+(boxes.length>1?"s":"")+". Place the highlighted one — or WELD to bank your tower.", null);
+    updateWeldBtn();
+  }
+
+  function armColumns(on){
+    var cols=elBay.querySelectorAll(".col");
+    for(var c=0;c<COLS;c++){
+      var full = S.stacks[c].length>=MAX_ROW;
+      cols[c].classList.toggle("armed", on && !full && S.pending.length>0);
+      cols[c].classList.toggle("full", full);
+    }
+  }
+
+  function allColumnsFull(){
+    for(var c=0;c<COLS;c++){ if(S.stacks[c].length<MAX_ROW) return false; }
+    return true;
+  }
+
+  function onColumnClick(c){
+    if(!S.inBonus || S.busy) return;
+    if(S.pending.length===0) return;
+    if(S.stacks[c].length>=MAX_ROW){
+      if(allColumnsFull()){
+        // No room anywhere — the dropped container goes overboard so the round can progress.
+        var jb=S.pending[S.pendIdx];
+        setMsg("Deck is FULL to max height — no room, container lost overboard ("+fmt(jb.val)+"). WELD now to bank the tower!","bad");
+        advancePending();
+      } else {
+        setMsg("Column "+(c+1)+" is at max height — pick a shorter column.","bad");
+      }
+      return;
+    }
+    var b=S.pending[S.pendIdx];
+    // support check: dropping into an empty column lands on the deck (supported).
+    // dropping onto an existing stack is supported. Both are fine.
+    // UNSUPPORTED case in this stacking model = none for direct column drop,
+    // BUT we model "overhang risk": if neighbor columns are 2+ shorter, a heavy box can tip off.
+    var tipped = tipCheck(c,b);
+    if(tipped){
+      // animate tip-off and lose it
+      placeBoxVisual(c,b,true);
+      setMsg("Container had no neighbour support and TIPPED into the sea — lost "+fmt(b.val)+".","bad");
+      advancePending();
+      return;
+    }
+    S.stacks[c].push(b);
+    placeBoxVisual(c,b,false);
+    advancePendingAfterPlace(c);
+  }
+
+  // overhang/tip rule: a heavy/reinforced box placed on a tall isolated column
+  // with both neighbours much lower can tip. Light boxes never tip.
+  function tipCheck(c,b){
+    var h=S.stacks[c].length; // height BEFORE placing (it will sit at row h)
+    if(h===0) return false;          // on the deck, never tips
+    if(b.cls==="light") return false;
+    var L = c>0? S.stacks[c-1].length : 99; // wall acts as support at edges
+    var R = c<COLS-1? S.stacks[c+1].length : 99;
+    var lowerNeighbour = Math.min(L,R);
+    var gap = h - lowerNeighbour;     // how much taller this column is than its lowest neighbour
+    if(gap>=2){
+      var risk = (b.cls==="heavy"||b.cls==="reinf")? 0.55 : 0.30;
+      // top-heavy mode tips a bit more
+      if(S.mode==="topheavy") risk+=0.12;
+      return Math.random()<risk;
+    }
+    return false;
+  }
+
+  function placeBoxVisual(c, b, tipped){
+    armColumns(false);
+    renderStacks();
+    var cols=elBay.querySelectorAll(".col");
+    var col=cols[c];
+    var boxes=col.querySelectorAll(".box");
+    var last=boxes[boxes.length-1];
+    if(tipped && last){ last.classList.add("tipoff"); setTimeout(function(){ if(last&&last.parentNode) last.remove(); }, 480); }
+  }
+
+  function advancePending(){
+    S.pendIdx++;
+    if(S.pendIdx>=S.pending.length){ finishDropRound(); }
+    else { renderPending(); armColumns(true); }
+  }
+
+  function advancePendingAfterPlace(c){
+    // refill rule: landing a container resets respins to 5
+    S.respins=5;
+    // check topple after each placement
+    var tilt=computeStability();
+    renderStability(tilt);
+    updateHUD();
+    if(tilt>=0.84){
+      // TOPPLE
+      armColumns(false);
+      setTimeout(function(){ doTopple(); }, 260);
+      return;
+    }
+    // milestone reached?
+    checkMilestone();
+    advancePending();
+  }
+
+  function finishDropRound(){
+    S.pending=[]; S.pendIdx=0;
+    renderPending();
+    elCraneLab.textContent="CRANE RELOADING…";
+    updateWeldBtn();
+    // small pause then next crane drop (consumes a respin)
+    S.respins = Math.max(0, S.respins); // unchanged by simply finishing if a box landed it was reset
+    setMsg("Tower holds. STABILITY "+Math.round(computeStability()*100)+"%. Next crane incoming — or WELD now.", "good");
+    S.busy=true;
+    setTimeout(function(){
+      S.respins--; // each crane spin costs a respin (landing a box already reset to 5)
+      updateHUD();
+      craneDrop();
+    }, 900);
+  }
+
+  function checkMilestone(){
+    var tr=topRow();
+    for(var i=0;i<MILESTONES.length;i++){
+      var mr=MILESTONES[i];
+      if(tr>=mr && !S["ms"+mr]){
+        S["ms"+mr]=true;
+        S.reinforcedUnlocked=true;
+        flashScreen();
+        if(mr===MAX_ROW){
+          setMsg("★ ROW "+mr+" REACHED — max height! WELD now for the DEEP-SALVAGE JACKPOT!","win");
+        } else {
+          setMsg("Row "+mr+" milestone — REINFORCED containers unlocked (worth "+mode().reinforcedMult+"×)!","win");
+        }
+      }
+    }
+  }
+
+  // ---------- WELD ----------
+  function doWeld(){
+    if(!S.inBonus || S.busy) return;
+    var tr=topRow();
+    if(tr<=S.weldHeight){ setMsg("Nothing new to weld — build higher first.","bad"); return; }
+    // mark all boxes up to current top as welded
+    for(var c=0;c<COLS;c++){ for(var r=0;r<S.stacks[c].length;r++){ S.stacks[c][r].welded=true; } }
+    S.weldHeight=tr;
+    armColumns(false);
+    S.pending=[]; S.pendIdx=0; renderPending();
+    // welding costs a respin and does NOT reset
+    S.respins--;
+    renderStacks();
+    renderStability(computeStability());
+    updateWeldBtn();
+
+    // Deep-Salvage jackpot: welded an intact max-height tower
+    if(tr>=MAX_ROW || S.forcedJackpot){
+      deepSalvageJackpot();
+      return;
+    }
+    if(S.respins<=0){ setMsg("Welded to row "+tr+" — locked stable. Out of respins, cashing out.","good"); setTimeout(function(){ endSalvage("welded-out"); }, 700); return; }
+    setMsg("🔩 WELDED to row "+tr+" — this tower is now topple-proof up to here. "+S.respins+" respins left.","good");
+    S.busy=true;
+    setTimeout(function(){ S.busy=false; craneDrop(); }, 700);
+  }
+
+  function updateWeldBtn(){
+    var can = S.inBonus && !S.busy && topRow()>S.weldHeight && S.respins>0;
+    elWeld.disabled=!can;
+  }
+
+  // ---------- TOPPLE ----------
+  function doTopple(){
+    // find lowest gap: everything above the lowest row that has an empty column collapses,
+    // but welded rows are protected.
+    // Implement: the tower breaks at weldHeight (welded part survives). Above weld, all falls.
+    var saved=0, lost=0;
+    var breakRow = S.weldHeight; // welded rows survive
+    var cols=elBay.querySelectorAll(".col");
+    var anyFall=false;
+    for(var c=0;c<COLS;c++){
+      var st=S.stacks[c];
+      var survivors=[];
+      for(var r=0;r<st.length;r++){
+        if(r<breakRow){ survivors.push(st[r]); saved+=st[r].val; }
+        else { lost+=st[r].val; anyFall=true; }
+      }
+      // animate the falling ones
+      var boxes=cols[c].querySelectorAll(".box");
+      for(var bi=breakRow; bi<boxes.length; bi++){ boxes[bi].classList.add("falling"); }
+      S.stacks[c]=survivors;
+    }
+    setMsg("💥 TOPPLE! The tower crashed into the sea — "+fmt(lost)+" cargo lost"+(breakRow>0?" (welded base held)":"")+".","bad");
+    elCraneLab.textContent="TOPPLE!";
+    armColumns(false);
+    S.busy=true;
+    setTimeout(function(){
+      renderStacks();
+      renderStability(computeStability());
+      updateHUD();
+      // if welded base remains and respins left, continue; else end
+      if(breakRow>0 && S.respins>0 && topRow()>0){
+        setMsg("Welded base survived ("+fmt(saved)+" cargo). "+S.respins+" respins left — rebuild higher.","good");
+        S.busy=false;
+        setTimeout(craneDrop, 700);
+      } else {
+        // topple to deck = round over, pay whatever's standing (welded base)
+        setTimeout(function(){ endSalvage("topple"); }, 500);
+      }
+    }, 650);
+  }
+
+  // ---------- END / PAYOUT ----------
+  function endSalvage(reason){
+    S.inBonus=false; S.pending=[]; S.pendIdx=0;
+    armColumns(false);
+    var cargo=totalCargo();
+    var tr=topRow();
+    var hm = mode().heightMult[Math.min(tr, MAX_ROW)] || 1;
+    var payout=Math.round(cargo*hm);
+    S.credits += payout;
+    elCraneLab.textContent="FEEDER QUEUE";
+    setControlsBonus(false);
+    renderStacks(); updateHUD();
+    var note="Top row "+tr+" × height bonus "+hm.toFixed(2)+"  →  "+fmt(cargo)+" × "+hm.toFixed(2);
+    showCard("cash","SALVAGE PAID", "Buyer takes "+ (tr>0? tr+" rows of":"the") +" cargo still standing.", payout, note);
+    if(payout>0) flashScreen();
+  }
+
+  function deepSalvageJackpot(){
+    S.inBonus=false; S.pending=[]; S.pendIdx=0;
+    armColumns(false);
+    var cargo=totalCargo();
+    var jp = Math.round(bet()*mode().jackpotMult);
+    var hm = mode().heightMult[MAX_ROW];
+    var stand=Math.round(cargo*hm);
+    var total = jp+stand;
+    S.credits += total;
+    setControlsBonus(false);
+    renderStacks(); updateHUD();
+    bigFlash();
+    showCard("jackpot","★ DEEP-SALVAGE ★",
+      "Max-height tower WELDED intact! Jackpot "+fmt(jp)+" + standing cargo "+fmt(stand)+".",
+      total, "Bet "+fmt(bet())+" × "+mode().jackpotMult+" jackpot  +  "+fmt(cargo)+" × "+hm.toFixed(2)+" height");
+  }
+
+  function showCard(kind,title,sub,amount,note){
+    card.className="card "+kind;
+    cardTitle.textContent=title;
+    cardSub.textContent=sub;
+    cardBig.textContent="+ "+fmt(amount);
+    cardNote.textContent=note||"";
+    cardBtn.textContent= S.credits<=0? "RESET" : "COLLECT";
+    overlay.classList.add("show");
+  }
+  function closeCard(){
+    overlay.classList.remove("show");
+    if(S.credits<bet()){
+      // ensure player can still act
+      if(S.credits<=0){ setMsg("Out of credits. Press RESET to refill to 1000.","bad"); }
+      else setMsg("Low credits — lower your bet or RESET.","bad");
+    } else {
+      setMsg("Round over. SPIN the feeder to start another salvage run.");
+    }
+    S.busy=false; elMain.disabled=false; elTest.disabled=false; updateWeldBtn();
+    renderQueuePreview();
+  }
+
+  // ---------- controls mode ----------
+  function setControlsBonus(on){
+    if(on){
+      elMain.textContent="◼ IN SALVAGE";
+      elMain.disabled=true;
+      elMain.classList.remove("primary");
+      elBetMinus.disabled=true; elBetPlus.disabled=true;
+      mBallast.style.pointerEvents="none"; mTop.style.pointerEvents="none";
+      mBallast.style.opacity=".55"; mTop.style.opacity=".55";
+    } else {
+      elMain.textContent="SPIN";
+      elMain.disabled=false;
+      elMain.classList.add("primary");
+      elBetMinus.disabled=false; elBetPlus.disabled=false;
+      mBallast.style.pointerEvents=""; mTop.style.pointerEvents="";
+      mBallast.style.opacity=""; mTop.style.opacity="";
+      elWeld.disabled=true;
+    }
+    updateWeldBtn();
+  }
+
+  // ---------- effects ----------
+  function flashScreen(){ flash.className="flash on"; setTimeout(function(){ flash.className="flash"; }, 480); }
+  function bigFlash(){ flash.className="flash on"; setTimeout(function(){ flash.className="flash on"; }, 200); setTimeout(function(){ flash.className="flash"; }, 900); }
+
+  // ---------- TEST FEATURE ----------
+  function testFeature(){
+    if(S.inBonus){ setMsg("Already in Salvage — play it out!","good"); return; }
+    if(S.busy||spinning) return;
+    // free trigger for testing
+    setMsg("⚡ TEST FEATURE — forcing SALVAGE bonus…","good");
+    S.busy=true; elMain.disabled=true; elTest.disabled=true;
+    // quick crane flash on reels
+    var reels=elReels.querySelectorAll(".reel"); var pos=[0,2,4];
+    for(var i=0;i<COLS;i++){ reels[i].querySelector(".sym").textContent = (i%2===0)?CRANE:pick(WIN_SYM); reels[i].classList.toggle("scat", i%2===0); }
+    setTimeout(function(){ for(var i=0;i<COLS;i++) reels[i].classList.remove("scat"); startSalvage(true); }, 500);
+  }
+
+  // ---------- reset ----------
+  function resetGame(refillOnly){
+    var keepMode=S?S.mode:"ballast"; var keepBet=S?S.betIdx:1;
+    S=freshState(); S.mode=keepMode; S.betIdx=keepBet;
+    overlay.classList.remove("show");
+    spinning=false;
+    buildShell();
+    setControlsBonus(false);
+    renderStacks();
+    renderStability(computeStability());
+    renderQueuePreview();
+    syncModeButtons();
+    setMsg("Credits restored to 1000. Pick a mode and SPIN.","good");
+    setHint("During Salvage: tap a glowing column to drop the highlighted container. WELD locks your tower so a topple can't take it (costs a respin).");
+  }
+
+  // ---------- bet & mode ----------
+  function changeBet(d){
+    if(S.inBonus) return;
+    S.betIdx=Math.max(0,Math.min(BETS.length-1,S.betIdx+d));
+    updateHUD();
+  }
+  function setModeSel(m){
+    if(S.inBonus) return;
+    S.mode=m; syncModeButtons(); updateHUD();
+    renderStability(computeStability());
+    setMsg(m==="ballast"
+      ? "BALLASTED: lighter cargo, forgiving tilt — steadier modest towers."
+      : "TOP-HEAVY: heavier, richer cargo and a twitchy gauge — huge if you top out, ruinous if it tips.",
+      m==="ballast"?"good":"bad");
+  }
+  function syncModeButtons(){
+    mBallast.className="modebtn ballast"+(S.mode==="ballast"?" sel":"");
+    mTop.className="modebtn topheavy"+(S.mode==="topheavy"?" sel":"");
+  }
+
+  // ---------- wire up ----------
+  elMain.addEventListener("click", safe(doSpin));
+  elWeld.addEventListener("click", safe(doWeld));
+  elTest.addEventListener("click", safe(testFeature));
+  elReset.addEventListener("click", safe(function(){ resetGame(false); }));
+  elBetMinus.addEventListener("click", safe(function(){ changeBet(-1); }));
+  elBetPlus.addEventListener("click", safe(function(){ changeBet(1); }));
+  mBallast.addEventListener("click", safe(function(){ setModeSel("ballast"); }));
+  mTop.addEventListener("click", safe(function(){ setModeSel("topheavy"); }));
+  cardBtn.addEventListener("click", safe(function(){
+    if(S.credits<=0){ resetGame(false); } else { closeCard(); }
+  }));
+
+  // keyboard convenience
+  document.addEventListener("keydown", safe(function(e){
+    if(e.repeat) return;
+    if(e.code==="Space"){ e.preventDefault(); if(S.inBonus){ if(!elWeld.disabled) doWeld(); } else { doSpin(); } }
+    else if(S.inBonus && e.key>="1" && e.key<="5"){ onColumnClick(parseInt(e.key,10)-1); }
+    else if(e.key==="w"||e.key==="W"){ if(!elWeld.disabled) doWeld(); }
+  }));
+
+  // ---------- boot ----------
+  resetGame(false);
+  setMsg("Pick a bet mode, set your stake, and SPIN the feeder to start salvaging. Try ⚡ TEST FEATURE to jump straight into the stack.");
+
+})();
+</script>
+</body>
+</html>

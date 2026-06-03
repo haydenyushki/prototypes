@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COLD STORAGE</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+#top h1{margin:0;font-size:18px;letter-spacing:2px;color:#ff3e6e;text-shadow:0 0 8px #ff3e6e88}
+#cred{font-size:16px;color:#ffcf4d}
+#power{padding:6px 14px;background:#1a1a28;display:flex;align-items:center;gap:8px;font-size:12px;border-bottom:1px solid #333}
+#powerbar{flex:1;height:14px;background:#0c0c14;border-radius:7px;overflow:hidden}
+#powerfill{height:100%;width:100%;background:linear-gradient(90deg,#ff3e6e,#3ef0c0);transition:width .3s}
+#main{flex:1;display:flex;min-height:0}
+#left{flex:1;display:flex;align-items:center;justify-content:center;padding:8px}
+#right{width:200px;background:#1a1a28;border-left:1px solid #333;padding:10px;display:flex;flex-direction:column;gap:8px}
+#grid{display:grid;grid-template-columns:repeat(4,76px);grid-template-rows:repeat(4,76px);gap:5px;background:#0c0c14;padding:6px;border-radius:6px}
+.drawer{background:#23232f;border-radius:5px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;position:relative;border:1px solid #333;transition:opacity .4s}
+.drawer.frozen{background:#1a3a4a;border-color:#3ef0c0}
+.drawer .val{font-size:12px;font-weight:bold;color:#ffcf4d}
+.frost{position:absolute;bottom:2px;left:4px;right:4px;height:5px;background:#0c0c14;border-radius:3px;overflow:hidden}
+.frostfill{height:100%;background:#3ef0c0;transition:width .3s}
+.spoil{animation:melt .6s forwards}
+@keyframes melt{to{opacity:.15;transform:scale(.9)}}
+button{background:#ff3e6e;color:#fff;border:none;padding:9px;border-radius:5px;font-weight:bold;cursor:pointer;font-family:inherit;font-size:13px}
+button:hover{filter:brightness(1.15)}
+button:disabled{opacity:.4;cursor:default}
+.alt{background:#3ef0c0;color:#0c0c14}
+.gold{background:#ffcf4d;color:#0c0c14}
+#msg{padding:6px 14px;background:#1a1a28;border-top:1px solid #333;font-size:13px;min-height:20px;color:#3ef0c0}
+.lbl{font-size:11px;color:#9999b0;text-transform:uppercase;letter-spacing:1px}
+#info{font-size:11px;color:#9999b0;line-height:1.5}
+#betmode{display:flex;gap:4px}
+#betmode button{flex:1;padding:6px;font-size:11px}
+.selmode{outline:2px solid #fff}
+</style>
+</head>
+<body>
+<div id="top"><h1>COLD STORAGE</h1><div id="cred">CREDITS <span id="credVal">1000</span></div></div>
+<div id="power"><span>POWER</span><div id="powerbar"><div id="powerfill"></div></div><span id="powerpct">100%</span></div>
+<div id="main">
+<div id="left"><div id="grid"></div></div>
+<div id="right">
+<div class="lbl">Bet mode</div>
+<div id="betmode"><button id="modeMaint" class="alt selmode">Maintenance</button><button id="modeBrown">Brownout</button></div>
+<div class="lbl">Bet</div>
+<div style="display:flex;align-items:center;gap:6px;justify-content:center"><button id="betDown">-</button><span id="betVal">10</span><button id="betUp">+</button></div>
+<button id="spin">SPIN</button>
+<button id="scavenge" disabled>SCAVENGE</button>
+<button id="stabilise" disabled>STABILISE</button>
+<button id="cash" class="gold" disabled>CASH NOW</button>
+<button id="test" class="alt">⚡ TEST FEATURE</button>
+<button id="reset" class="gold">Reset</button>
+<div class="lbl">Bank (frozen)</div>
+<div id="bank" style="font-size:20px;color:#ffcf4d;font-weight:bold">0</div>
+<div id="info">Spin for line wins. 3 ❄ scatters start Cold Storage. Specimens thaw each respin!</div>
+</div>
+</div>
+<div id="msg">Spin to play. Land 3 liquid-nitrogen ❄ to enter Cold Storage.</div>
+<script>
+(function(){
+const N=4,TOTAL=16;
+const SPECS=[["🦴",20],["🧠",40],["🫀",60],["👁️",80],["🦷",30],["🧬",120]];
+const NITRO="❄️",GEN="🔋";
+let credits=1000,bet=10,mode="maint";
+let frozen=[],val=[],frost=[];
+let inFeat=false,respins=0,power=100,maxFrost=4;
+let decay=1, powerDrain=8;
+const $=id=>document.getElementById(id);
+const gridEl=$("grid");
+let cells=[];
+for(let i=0;i<TOTAL;i++){const d=document.createElement("div");d.className="drawer";d.innerHTML='<div class="em">·</div><div class="val"></div><div class="frost" style="display:none"><div class="frostfill"></div></div>';gridEl.appendChild(d);cells.push(d);}
+
+function setCred(v){credits=Math.max(0,Math.round(v));$("credVal").textContent=credits;}
+function msg(t){$("msg").textContent=t;}
+function setMode(m){mode=m;
+  if(m==="maint"){maxFrost=4;powerDrain=8;$("modeMaint").classList.add("selmode");$("modeBrown").classList.remove("selmode");}
+  else{maxFrost=2;powerDrain=16;$("modeBrown").classList.add("selmode");$("modeMaint").classList.remove("selmode");}
+}
+function bankTotal(){let t=0;for(let i=0;i<TOTAL;i++)if(frozen[i])t+=val[i];return t;}
+function updateBank(){$("bank").textContent=Math.round(bankTotal()*bet/10);}
+function setPower(p){power=Math.max(0,Math.min(100,p));$("powerfill").style.width=power+"%";$("powerpct").textContent=Math.round(power)+"%";}
+
+function renderCell(i){
+  const c=cells[i];
+  if(frozen[i]){
+    c.className="drawer frozen";
+    c.querySelector(".em").textContent=SPECS_EMOJI[i]||"🧊";
+    c.querySelector(".val").textContent=Math.round(val[i]*bet/10);
+    const f=c.querySelector(".frost");f.style.display="block";
+    f.querySelector(".frostfill").style.width=(frost[i]/maxFrost*100)+"%";
+  }else{
+    c.className="drawer";c.querySelector(".em").textContent="·";c.querySelector(".val").textContent="";
+    c.querySelector(".frost").style.display="none";
+  }
+}
+let SPECS_EMOJI=new Array(TOTAL).fill("");
+function render(){for(let i=0;i<TOTAL;i++)renderCell(i);updateBank();}
+
+function resetBoard(){frozen=new Array(TOTAL).fill(false);val=new Array(TOTAL).fill(0);frost=new Array(TOTAL).fill(0);SPECS_EMOJI=new Array(TOTAL).fill("");}
+
+function baseSpin(force){
+  if(inFeat)return;
+  if(credits<bet){msg("Not enough credits.");return;}
+  setCred(credits-bet);
+  let nitros=0,win=0;
+  // simulate 3-row reels visually on the grid (use first 12 cells as 4x3 + show)
+  let syms=[];
+  for(let i=0;i<TOTAL;i++){
+    let r=Math.random();
+    if(r<(force?0.30:0.06)){syms.push(NITRO);nitros++;}
+    else {let s=SPECS[Math.floor(Math.random()*SPECS.length)];syms.push(s[0]);}
+  }
+  for(let i=0;i<TOTAL;i++){cells[i].className="drawer";cells[i].querySelector(".em").textContent=syms[i];cells[i].querySelector(".val").textContent="";cells[i].querySelector(".frost").style.display="none";}
+  // simple line pay: rows of 4 matching specimen
+  for(let r=0;r<N;r++){let a=syms[r*N];let m=1;for(let c=1;c<N;c++){if(syms[r*N+c]===a&&a!==NITRO)m++;else break;}if(m>=3)win+=bet*(m-2)*2;}
+  if(win>0){setCred(credits+win);msg("Line win +"+Math.round(win)+(nitros>=3?"":"!"));}
+  else msg(nitros>=3?"":"No win. Spin again.");
+  if(nitros>=3)setTimeout(()=>startFeature(),500);
+}
+
+function startFeature(){
+  inFeat=true;respins=5;setPower(100);resetBoard();
+  $("spin").disabled=true;$("scavenge").disabled=false;$("stabilise").disabled=false;$("cash").disabled=false;
+  // seed a couple frozen specimens
+  for(let k=0;k<3;k++)placeSpecimen();
+  render();
+  msg("COLD STORAGE! 5 respins. SCAVENGE for more, STABILISE to refreeze, CASH NOW to bank.");
+}
+function placeSpecimen(){
+  let empty=[];for(let i=0;i<TOTAL;i++)if(!frozen[i])empty.push(i);
+  if(!empty.length)return false;
+  let i=empty[Math.floor(Math.random()*empty.length)];
+  let s=SPECS[Math.floor(Math.random()*SPECS.length)];
+  // brownout: rarer but bigger
+  if(mode==="brown"&&Math.random()<0.4){s=["💎",200];}
+  frozen[i]=true;val[i]=s[1];frost[i]=maxFrost;SPECS_EMOJI[i]=s[0];
+  return true;
+}
+
+function endRespinDecay(){
+  // every frozen drawer loses one frost
+  let spoiled=0;
+  for(let i=0;i<TOTAL;i++){
+    if(frozen[i]){
+      frost[i]--;
+      if(frost[i]<=0){
+        frozen[i]=false;val[i]=0;
+        cells[i].classList.add("spoil");
+        spoiled++;
+        (function(idx){setTimeout(()=>{cells[idx].classList.remove("spoil");renderCell(idx);},600);})(i);
+      }
+    }
+  }
+  setPower(power-powerDrain);
+  if(spoiled>0)msg(spoiled+" specimen(s) SPOILED — value lost! Power "+Math.round(power)+"%");
+  render();
+  // power out -> force cash
+  if(power<=0){setTimeout(()=>forceCash(),300);return;}
+  if(respins<=0){setTimeout(()=>forceCash(),300);}
+}
+
+function scavenge(){
+  if(!inFeat)return;
+  respins--;
+  let before=frozen.filter(Boolean).length;
+  // generator chance
+  if(Math.random()<0.18){setPower(power+30);msg("🔋 Generator! Power topped up.");}
+  // spin empties
+  let added=0;
+  let emptyCount=frozen.filter(f=>!f).length;
+  for(let k=0;k<emptyCount;k++){if(Math.random()<0.45){if(placeSpecimen())added++;}}
+  if(added>0){respins=5;msg("SCAVENGE: caught "+added+" specimen(s) — respins refilled to 5.");}
+  render();
+  endRespinDecay();
+}
+function stabilise(){
+  if(!inFeat)return;
+  respins--;
+  for(let i=0;i<TOTAL;i++)if(frozen[i])frost[i]=maxFrost;
+  msg("STABILISE: refroze every drawer.");
+  render();
+  endRespinDecay();
+}
+function cashNow(){
+  if(!inFeat)return;
+  finishFeature("CASH NOW");
+}
+function forceCash(){
+  if(!inFeat)return;
+  finishFeature(power<=0?"POWER OUT — auto-cashed":"Respins out — auto-cashed");
+}
+function finishFeature(reason){
+  let count=frozen.filter(Boolean).length;
+  let pay=Math.round(bankTotal()*bet/10);
+  if(count===TOTAL){pay+=Math.round(bet*100);msg("❄ DEEP FREEZE JACKPOT! All 16 drawers cashed! +"+pay);}
+  else msg(reason+" — banked +"+pay);
+  setCred(credits+pay);
+  inFeat=false;
+  $("spin").disabled=false;$("scavenge").disabled=true;$("stabilise").disabled=true;$("cash").disabled=true;
+  $("bank").textContent="0";
+}
+
+$("spin").onclick=()=>baseSpin(false);
+$("scavenge").onclick=scavenge;
+$("stabilise").onclick=stabilise;
+$("cash").onclick=cashNow;
+$("betUp").onclick=()=>{bet=Math.min(100,bet+10);$("betVal").textContent=bet;render();};
+$("betDown").onclick=()=>{bet=Math.max(10,bet-10);$("betVal").textContent=bet;render();};
+$("modeMaint").onclick=()=>{if(!inFeat)setMode("maint");};
+$("modeBrown").onclick=()=>{if(!inFeat)setMode("brown");};
+$("test").onclick=()=>{if(inFeat)return;if(credits<bet){msg("Need credits.");return;}setCred(credits-bet);startFeature();};
+$("reset").onclick=()=>{setCred(1000);bet=10;$("betVal").textContent=bet;inFeat=false;resetBoard();setPower(100);
+  $("spin").disabled=false;$("scavenge").disabled=true;$("stabilise").disabled=true;$("cash").disabled=true;$("bank").textContent="0";
+  for(let i=0;i<TOTAL;i++){cells[i].className="drawer";cells[i].querySelector(".em").textContent="·";cells[i].querySelector(".val").textContent="";cells[i].querySelector(".frost").style.display="none";}
+  msg("Reset. Spin to play.");};
+
+setMode("maint");setPower(100);resetBoard();
+})();
+</script>
+</body>
+</html>

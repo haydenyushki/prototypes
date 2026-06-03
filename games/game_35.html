@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Repo Man</title>
+<style>
+  html,body{margin:0;height:100%}
+  *{box-sizing:border-box}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  #topbar{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#1e1e2e;border-bottom:2px solid #ff3e6e}
+  #title{font-weight:bold;font-size:18px;color:#ff3e6e;letter-spacing:1px}
+  #credits{font-size:16px;color:#ffcf4d}
+  #meters{display:flex;justify-content:space-between;align-items:center;padding:6px 14px;background:#181824;gap:10px}
+  .meter{font-size:13px}
+  #warrants{color:#3ef0c0}
+  #repobar{flex:1;max-width:200px;height:16px;background:#2a1a1a;border-radius:8px;overflow:hidden;position:relative;border:1px solid #ff3e6e}
+  #repofill{height:100%;width:0%;background:linear-gradient(90deg,#7a1a1a,#ff3e6e);transition:width .3s}
+  #repolabel{position:absolute;width:100%;text-align:center;font-size:11px;top:1px;color:#fff}
+  #incoming{color:#ff3e6e;font-weight:bold;animation:blink .5s infinite;display:none}
+  @keyframes blink{50%{opacity:.3}}
+  #main{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:8px}
+  #grid{display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(4,1fr);gap:4px;background:#101018;padding:6px;border-radius:8px;aspect-ratio:5/4;max-height:100%;max-width:100%}
+  .cell{background:#22222e;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:clamp(16px,5vmin,38px);position:relative;transition:.1s;user-select:none}
+  .cell.spinning{animation:blur .3s linear infinite}
+  @keyframes blur{50%{filter:blur(1px);opacity:.7}}
+  .cell.warrant{box-shadow:0 0 12px #3ef0c0}
+  .cell.drone{box-shadow:0 0 12px #ff3e6e}
+  .cell.locked{box-shadow:0 0 14px #ffcf4d;background:linear-gradient(135deg,#3a2f10,#5a4515)}
+  .cellval{position:absolute;bottom:1px;font-size:10px;color:#ffcf4d;font-weight:bold}
+  #controls{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:6px}
+  button{background:#262636;color:#e8e8f0;border:1px solid #3a3a4e;border-radius:6px;padding:8px 12px;font-family:inherit;font-size:13px;cursor:pointer}
+  button:hover:not(:disabled){background:#33334a}
+  button:disabled{opacity:.35;cursor:default}
+  #spinbtn{background:#ff3e6e;color:#fff;font-weight:bold;border:none}
+  #stashbtn{background:#3ef0c0;color:#0a2a23;font-weight:bold;border:none}
+  #rushbtn{background:#ffcf4d;color:#2a2010;font-weight:bold;border:none}
+  #testbtn{background:#ff3e6e;color:#fff;font-weight:bold;border:none}
+  #msg{padding:6px 14px;background:#1e1e2e;border-top:1px solid #2a2a3e;font-size:13px;min-height:30px;text-align:center}
+  #bet{display:flex;align-items:center;gap:4px;font-size:13px}
+  #betval{color:#ffcf4d;min-width:28px;text-align:center}
+  .stashed{color:#3ef0c0;font-size:12px}
+  .auction #grid{box-shadow:0 0 30px #ffcf4d}
+</style>
+</head>
+<body>
+<div id="topbar">
+  <div id="title">🚁 THE REPO MAN</div>
+  <div id="credits">CREDITS <span id="creditval">1000</span></div>
+</div>
+<div id="meters">
+  <div class="meter" id="warrants">WARRANTS <span id="warval">0</span>/6 <span class="stashed" id="stashinfo"></span></div>
+  <div id="incoming">⚠ REPO INCOMING ⚠</div>
+  <div class="meter">REPO</div>
+  <div id="repobar"><div id="repofill"></div><div id="repolabel"></div></div>
+</div>
+<div id="main"><div id="grid"></div></div>
+<div id="controls">
+  <div id="bet"><button id="betdown">-</button>BET<span id="betval">10</span><button id="betup">+</button></div>
+  <button id="spinbtn">SPIN</button>
+  <button id="stashbtn" disabled>STASH</button>
+  <button id="rushbtn" disabled>RUSH</button>
+  <button id="testbtn">⚡ TEST FEATURE</button>
+  <button id="resetbtn">Reset</button>
+</div>
+<div id="msg">Collect 6 WARRANTS for the Auction Block. The repo drone steals them — STASH to protect, or RUSH early.</div>
+<script>
+(function(){
+  const COLS=5, ROWS=4;
+  const SYMS=['🍒','🔔','💎','7️⃣','🍋','🪙'];
+  const $=id=>document.getElementById(id);
+  const gridEl=$('grid');
+  let cells=[], credits=1000, bet=10, warrants=0, stashed=0, repo=0, repoMax=6;
+  let busy=false, incoming=false, stashCooldown=0, inAuction=false;
+
+  function setMsg(t){$('msg').textContent=t;}
+  function upd(){
+    $('creditval').textContent=Math.floor(credits);
+    $('warval').textContent=warrants;
+    $('stashinfo').textContent=stashed>0?'(🔒'+stashed+' stashed)':'';
+    const pct=Math.min(100,repo/repoMax*100);
+    $('repofill').style.width=pct+'%';
+    $('repolabel').textContent=repo+'/'+repoMax;
+    $('incoming').style.display=incoming?'block':'none';
+    const tot=warrants;
+    $('stashbtn').disabled=busy||inAuction||(tot<3)||stashCooldown>0;
+    $('rushbtn').disabled=busy||inAuction||(tot<3);
+    $('stashbtn').textContent=stashCooldown>0?'STASH ('+stashCooldown+')':(stashed>0?'UN-STASH':'STASH');
+  }
+
+  function buildDom(){
+    gridEl.innerHTML='';cells=[];
+    for(let i=0;i<ROWS*COLS;i++){const d=document.createElement('div');d.className='cell';gridEl.appendChild(d);cells.push(d);}
+  }
+  buildDom();
+
+  function spin(){
+    if(busy||inAuction)return;
+    if(credits<bet){outCheck();return;}
+    credits-=bet;busy=true;
+    // spin animation
+    cells.forEach(c=>{c.className='cell spinning';c.textContent=SYMS[Math.floor(Math.random()*SYMS.length)];});
+    setMsg('Spinning...');
+    upd();
+    setTimeout(()=>{
+      // resolve: place symbols, some warrants, some drones, line pay
+      let gotWarrants=0, gotDrones=0, lineWin=0;
+      const result=[];
+      for(let i=0;i<ROWS*COLS;i++){
+        const r=Math.random();
+        if(r<0.16){result.push('warrant');gotWarrants++;}
+        else if(r<0.30){result.push('drone');gotDrones++;}
+        else result.push('sym'+Math.floor(Math.random()*SYMS.length));
+      }
+      for(let i=0;i<result.length;i++){
+        const cell=cells[i];cell.className='cell';
+        if(result[i]==='warrant'){cell.classList.add('warrant');cell.textContent='📜';}
+        else if(result[i]==='drone'){cell.classList.add('drone');cell.textContent='🚁';}
+        else {cell.textContent=SYMS[parseInt(result[i].slice(3))];}
+      }
+      // simple line pay: 3+ same symbol in a row
+      for(let r=0;r<ROWS;r++){
+        let run=1;
+        for(let c=1;c<COLS;c++){
+          if(result[r*COLS+c]===result[r*COLS+c-1] && result[r*COLS+c].startsWith('sym'))run++;
+          else{if(run>=3)lineWin+=bet*run*0.5;run=1;}
+        }
+        if(run>=3)lineWin+=bet*run*0.5;
+      }
+      lineWin=Math.round(lineWin);
+      credits+=lineWin;
+      warrants+=gotWarrants;
+      // repo meter fills on drones + passive tick
+      repo+=gotDrones + (Math.random()<0.4?1:0);
+      let msg='+'+gotWarrants+' warrant(s)'+(lineWin?', line pay +'+lineWin:'')+'. Repo +'+gotDrones+'.';
+
+      // resolve repo confiscation if it was incoming
+      if(incoming){
+        incoming=false;
+        confiscate();
+        msg='🚁 REPO! Drone confiscated warrants.';
+      } else if(repo>=repoMax){
+        // telegraph next spin
+        incoming=true;
+        repo=repoMax;
+        msg+=' ⚠ REPO INCOMING next spin — STASH or RUSH!';
+      }
+      // cooldown tick
+      if(stashCooldown>0)stashCooldown--;
+      upd();
+      // check trigger
+      if(warrants>=6){
+        setMsg(msg+' 6 warrants — full AUCTION!');
+        busy=false;
+        startAuction(6);
+        return;
+      }
+      busy=false;
+      setMsg(msg);
+      if(credits<bet)outCheck();
+    },500);
+  }
+
+  function confiscate(){
+    if(stashed>0){
+      // stashed warrants are immune to this one theft; consume protection
+      setMsg('🔒 STASH held! Confiscation blocked. (Stash now spent — un-stash to use them.)');
+      // protection used: stash stays but the immunity was for this event; we model: stash protects, then auto-available
+      repo=0;
+      return;
+    }
+    const take=Math.min(2,warrants);
+    warrants-=take;
+    repo=0;
+    setMsg('🚁 Repo drone seized '+take+' warrant(s)! Now at '+warrants+'.');
+  }
+
+  function stash(){
+    if(busy||inAuction)return;
+    if(stashed>0){
+      // un-stash: return to tally
+      warrants+=stashed;
+      setMsg('Un-stashed '+stashed+' warrant(s) back into the tally.');
+      stashed=0;upd();return;
+    }
+    if(warrants<3||stashCooldown>0)return;
+    stashed=warrants;warrants=0;
+    stashCooldown=2;
+    incoming=false; // stashing defuses the immediate threat
+    setMsg('🔒 Stashed '+stashed+' warrant(s) — safe from one theft, but they can\'t grow the tally until un-stashed.');
+    upd();
+  }
+
+  function rush(){
+    if(busy||inAuction)return;
+    const total=warrants+stashed;
+    if(total<3)return;
+    setMsg('RUSH! Triggering a smaller Auction Block at '+total+' warrant(s).');
+    warrants+=stashed;stashed=0;
+    startAuction(total);
+  }
+
+  // ---------- AUCTION BLOCK (hold & respin) ----------
+  let aBoard=[], aRespins=0;
+  function startAuction(seedCount){
+    inAuction=true;busy=true;
+    document.body.classList.add('auction');
+    repo=0;incoming=false;
+    aBoard=new Array(ROWS*COLS).fill(null);
+    // seed locked tiles
+    let placed=0;
+    const order=[...Array(ROWS*COLS).keys()].sort(()=>Math.random()-0.5);
+    for(const i of order){if(placed>=seedCount)break;aBoard[i]={val:(Math.floor(Math.random()*9)+2)*bet};placed++;}
+    aRespins=3;
+    renderAuction();
+    setMsg('🏆 AUCTION BLOCK — '+seedCount+' seed tile(s)'+(seedCount>=6?' (JACKPOT REACHABLE)':'')+'. Respinning...');
+    setTimeout(auctionRespin,900);
+  }
+
+  function renderAuction(){
+    for(let i=0;i<ROWS*COLS;i++){
+      const cell=cells[i];cell.className='cell';
+      if(aBoard[i]){cell.classList.add('locked');cell.innerHTML='🪙<div class="cellval">'+aBoard[i].val+'</div>';}
+      else{cell.textContent='';}
+    }
+    warrants=0;stashed=0;upd();
+  }
+
+  function auctionRespin(){
+    // fill empties; new values lock
+    let added=0;
+    for(let i=0;i<ROWS*COLS;i++){
+      if(!aBoard[i] && Math.random()<0.28){aBoard[i]={val:(Math.floor(Math.random()*12)+3)*bet};added++;}
+    }
+    renderAuction();
+    if(added>0)aRespins=3; else aRespins--;
+    if(aRespins>0 && aBoard.some(x=>!x)){
+      setMsg('Auction: '+added+' new tile(s) lock. Respins left '+aRespins+'.');
+      setTimeout(auctionRespin,800);
+    } else {
+      endAuction();
+    }
+  }
+
+  function endAuction(){
+    let total=aBoard.reduce((a,b)=>a+(b?b.val:0),0);
+    const filled=aBoard.filter(Boolean).length;
+    let jackpot=0;
+    if(filled===ROWS*COLS){jackpot=bet*100;total+=jackpot;}
+    credits+=total;
+    inAuction=false;busy=false;
+    document.body.classList.remove('auction');
+    buildDom();
+    setMsg('🏆 Auction paid '+Math.floor(total)+(jackpot?' (FULL GRID JACKPOT +'+jackpot+'!)':'')+'. Back to base — SPIN.');
+    upd();
+    if(credits<bet)outCheck();
+  }
+
+  function outCheck(){if(credits<bet&&!inAuction){setMsg('Out of credits — press Reset.');$('spinbtn').disabled=true;}}
+
+  $('spinbtn').onclick=spin;
+  $('stashbtn').onclick=stash;
+  $('rushbtn').onclick=rush;
+  $('betup').onclick=()=>{bet=Math.min(100,bet+10);$('betval').textContent=bet;};
+  $('betdown').onclick=()=>{bet=Math.max(10,bet-10);$('betval').textContent=bet;};
+  $('resetbtn').onclick=()=>{credits=1000;warrants=0;stashed=0;repo=0;incoming=false;busy=false;inAuction=false;stashCooldown=0;document.body.classList.remove('auction');buildDom();$('spinbtn').disabled=false;setMsg('Credits restored. SPIN to collect warrants.');upd();};
+  $('testbtn').onclick=()=>{
+    if(inAuction||busy)return;
+    if(credits>=bet)credits-=bet;
+    startAuction(6); // force a full clean entry
+  };
+
+  upd();
+})();
+</script>
+</body>
+</html>

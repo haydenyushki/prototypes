@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Roaming Jackpot</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#bar{display:flex;justify-content:space-between;align-items:center;background:#1e1e2e;padding:10px 16px;border-bottom:2px solid #ff3e6e}
+#bar h1{font-size:18px;margin:0;color:#ff3e6e;letter-spacing:1px}
+#cred{font-size:16px;color:#ffcf4d}
+#rail{position:relative;height:70px;background:#101019;border-bottom:1px solid #2a2a3a;flex:none}
+#orb{position:absolute;top:6px;width:58px;height:58px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#bff7e8,#3ef0c0 45%,#0a8f74);box-shadow:0 0 18px #3ef0c0;transition:left .5s cubic-bezier(.5,1.6,.5,1);display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:10px;color:#04201a;font-weight:bold}
+#orb .rup{position:absolute;inset:-5px;border-radius:50%;border:4px solid #ff3e6e;clip-path:inset(0 0 0 0)}
+#row{flex:1;display:flex;gap:6px;padding:8px;overflow:hidden}
+.cab{flex:1;background:#1e1e2e;border:2px solid #2a2a3a;border-radius:6px;padding:6px;display:flex;flex-direction:column;min-width:0}
+.cab.me{border-color:#ff3e6e}
+.cab.hold{box-shadow:0 0 14px #3ef0c0;border-color:#3ef0c0}
+.cab .nm{font-size:11px;text-align:center;color:#9a9ab0;margin-bottom:4px;white-space:nowrap;overflow:hidden}
+.cab.me .nm{color:#ff3e6e}
+.reels{display:flex;gap:3px;justify-content:center;flex:1;align-items:center}
+.reel{width:26px;height:34px;background:#0d0d16;border:1px solid #333;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:20px}
+#ctrl{background:#1e1e2e;padding:10px 16px;border-top:2px solid #2a2a3a;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button{background:#2a2a3a;color:#e8e8f0;border:1px solid #444;border-radius:6px;padding:8px 14px;font-family:inherit;font-size:13px;cursor:pointer}
+button:hover{background:#37374a}
+#spin{background:#ff3e6e;border-color:#ff3e6e;color:#fff;font-weight:bold;font-size:15px;padding:10px 22px}
+#test{background:#ffcf4d;border-color:#ffcf4d;color:#222;font-weight:bold}
+.betbox{display:flex;align-items:center;gap:6px;font-size:13px}
+#msg{padding:8px 16px;background:#101019;font-size:13px;color:#9a9ab0;min-height:18px;border-top:1px solid #2a2a3a}
+#flash{position:fixed;inset:0;background:radial-gradient(circle,rgba(255,207,77,.95),rgba(20,20,31,.9));display:none;align-items:center;justify-content:center;flex-direction:column;z-index:50;text-align:center}
+#flash h2{font-size:42px;color:#fff;text-shadow:0 0 20px #ff3e6e;margin:0}
+#flash .amt{font-size:60px;color:#ffcf4d;text-shadow:0 0 24px #ffcf4d}
+.tag{display:inline-block;font-size:10px;padding:1px 5px;border-radius:4px;margin-left:4px}
+</style>
+</head>
+<body>
+<div id="bar"><h1>THE ROAMING JACKPOT</h1><div id="cred">CREDITS <span id="credv">1000</span></div></div>
+<div id="rail"><div id="orb"><div class="rup" id="rup"></div><span id="orbchg">0</span></div></div>
+<div id="row"></div>
+<div id="msg">Spin to feed the orb. Land 🧲 MAGNET to pull it your way, 🔒 LATCH to bolt it down. Hold it when RUPTURE hits 100 to win the charge.</div>
+<div id="ctrl">
+  <div class="betbox">BET <button id="bdn">−</button><span id="betv">10</span><button id="bup">+</button></div>
+  <button id="spin">SPIN ▸</button>
+  <button id="test">⚡ TEST FEATURE</button>
+  <button id="reset">Reset</button>
+  <span id="latchtag"></span>
+</div>
+<div id="flash"><h2>ORB BURST!</h2><div class="amt" id="flashamt"></div></div>
+<script>
+const N=6, ME=2; // 6 cabinets, you are index 2
+let credits=1000, bet=10, orbPos=Math.floor(Math.random()*N), charge=0, rupture=0, latch=0;
+const SYMS=['🔩','⚙️','🔋','💎','🛰️','🧲','⚡','🔒'];
+const cred=document.getElementById('credv'), betv=document.getElementById('betv');
+const orb=document.getElementById('orb'), orbchg=document.getElementById('orbchg'), rup=document.getElementById('rup');
+const row=document.getElementById('row'), msg=document.getElementById('msg'), latchtag=document.getElementById('latchtag');
+const cabs=[];
+for(let i=0;i<N;i++){
+  const c=document.createElement('div'); c.className='cab'+(i===ME?' me':'');
+  const reels=[];
+  let rh='<div class="reels">';
+  for(let r=0;r<4;r++) rh+='<div class="reel" id="c'+i+'r'+r+'">🔩</div>';
+  rh+='</div>';
+  c.innerHTML='<div class="nm">'+(i===ME?'★ YOU':'DROID-'+(i+1))+'</div>'+rh;
+  row.appendChild(c); cabs.push(c);
+}
+function fmt(n){return Math.round(n).toLocaleString();}
+function placeOrb(){
+  const cab=cabs[orbPos]; const r=row.getBoundingClientRect(); const cr=cab.getBoundingClientRect();
+  orb.style.left=(cr.left-r.left+cr.width/2-29)+'px';
+}
+function updateRup(){
+  // ring fill via conic
+  rup.style.background='conic-gradient(#ff3e6e '+(rupture*3.6)+'deg,transparent 0)';
+  rup.style.border='none'; rup.style.borderRadius='50%';
+}
+function render(){
+  cred.textContent=fmt(credits); betv.textContent=bet; orbchg.textContent=fmt(charge);
+  updateRup();
+  cabs.forEach((c,i)=>{c.classList.toggle('hold',i===ME&&latch>0);});
+  latchtag.innerHTML = latch>0 ? '<span class="tag" style="background:#3ef0c0;color:#04201a">🔒 LATCHED '+latch+'</span>' : '';
+  placeOrb();
+}
+window.addEventListener('resize',placeOrb);
+function reelResult(weightSpecial){
+  // returns array of 4 symbols
+  const out=[];
+  for(let r=0;r<4;r++){
+    let pool=SYMS.slice(0,6); // base symbols
+    if(Math.random()<weightSpecial) pool=['🧲','🔒','⚡','🧲'];
+    out.push(pool[Math.floor(Math.random()*pool.length)]);
+  }
+  return out;
+}
+function showReels(i,res){for(let r=0;r<4;r++) document.getElementById('c'+i+'r'+r).textContent=res[r];}
+function moveOrbToward(target){
+  if(latch>0 && orbPos!==target) return; // latched, can't move unless already there
+  if(orbPos<target) orbPos++; else if(orbPos>target) orbPos--;
+}
+function moveOrbAway(from){
+  if(latch>0) return;
+  if(orbPos>0 && (orbPos===from? Math.random()<.5 : orbPos>from)) orbPos--; else if(orbPos<N-1) orbPos++;
+}
+function feedAndCheck(){
+  charge += bet*0.6 + Math.random()*bet;
+  rupture += 4+Math.random()*5;
+  if(rupture>=100){ burst(); }
+}
+function burst(){
+  rupture=0; latch=0;
+  const won = orbPos===ME;
+  const amt=Math.round(charge);
+  if(won){
+    credits+=amt;
+    const f=document.getElementById('flash'); document.getElementById('flashamt').textContent='+'+fmt(amt);
+    f.style.display='flex'; setTimeout(()=>{f.style.display='none';},1800);
+    msg.textContent='💥 BURST at YOUR terminal! You caught the swollen orb for +'+fmt(amt)+' credits!';
+  } else {
+    msg.textContent='💥 Orb burst at DROID-'+(orbPos+1)+'. It paid '+fmt(amt)+' to them. New orb spawning...';
+  }
+  charge = 20+Math.random()*30; // respawn small
+  orbPos = Math.floor(Math.random()*N);
+  render();
+}
+let busy=false;
+function spin(){
+  if(busy) return;
+  if(credits<bet){ msg.textContent='Not enough credits. Press Reset.'; return; }
+  busy=true; credits-=bet;
+  const swing = bet>=50; // max bet weights specials higher
+  // your spin
+  const myW = swing?0.42:0.22;
+  const myRes=reelResult(myW);
+  // droid spins
+  for(let i=0;i<N;i++){ if(i!==ME) showReels(i,reelResult(0.18)); }
+  showReels(ME,myRes);
+  if(latch>0) latch--;
+  // process your symbols
+  const magnets=myRes.filter(s=>s==='🧲').length;
+  const surges=myRes.filter(s=>s==='⚡').length;
+  const latches=myRes.filter(s=>s==='🔒').length;
+  for(let k=0;k<magnets;k++) moveOrbToward(ME);
+  if(latches>0){ latch=3; if(orbPos!==ME) moveOrbToward(ME); }
+  // droids also move orb (AI play)
+  for(let i=0;i<N;i++){ if(i===ME) continue;
+    if(Math.random()<0.25) moveOrbToward(i); // droid pulls toward itself
+  }
+  feedAndCheck();
+  let parts=[];
+  if(magnets) parts.push(magnets+'× 🧲 tugged the orb toward you');
+  if(latches) parts.push('🔒 LATCH! Bolted to your terminal 3 spins');
+  if(surges) parts.push(surges+'× ⚡ surge');
+  if(!busyMsgOverride()){
+    msg.textContent = parts.length? parts.join(' · ') : 'Spin. Orb at '+(orbPos===ME?'YOUR terminal':'DROID-'+(orbPos+1))+'. Rupture '+Math.round(rupture)+'%.';
+  }
+  render();
+  setTimeout(()=>{busy=false;},220);
+}
+function busyMsgOverride(){return false;}
+document.getElementById('spin').onclick=spin;
+document.getElementById('bup').onclick=()=>{const s=[10,25,50,100];let i=s.indexOf(bet);if(i<s.length-1)bet=s[i+1];render();};
+document.getElementById('bdn').onclick=()=>{const s=[10,25,50,100];let i=s.indexOf(bet);if(i>0)bet=s[i-1];render();};
+document.getElementById('test').onclick=()=>{
+  // force orb to you, big charge, near-rupture, then a spin bursts it
+  orbPos=ME; charge=Math.max(charge,800+Math.random()*1200); rupture=96; latch=3;
+  msg.textContent='⚡ TEST: orb LATCHED to you, fully swollen, rupture 96% — spin to catch the burst!';
+  render();
+};
+document.getElementById('reset').onclick=()=>{credits=1000;bet=10;charge=40;rupture=0;latch=0;orbPos=Math.floor(Math.random()*N);msg.textContent='Reset. Spin to feed the orb.';render();};
+charge=40; render();
+setTimeout(placeOrb,60);
+</script>
+</body>
+</html>

@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Charge Court</title>
+<style>
+  html,body{margin:0;height:100%;}
+  *{box-sizing:border-box;}
+  body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;
+    display:flex;flex-direction:column;height:100%;overflow:hidden;}
+  #top{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;
+    background:#1e1e2e;border-bottom:2px solid #ff3e6e;flex:0 0 auto;}
+  #title{font-weight:bold;font-size:18px;color:#ff3e6e;letter-spacing:1px;}
+  #credits{font-size:16px;color:#ffcf4d;}
+  #wrap{flex:1 1 auto;display:flex;flex-direction:column;padding:8px;gap:8px;overflow:auto;min-height:0;align-items:center;}
+  #meters{display:flex;gap:16px;align-items:center;flex-wrap:wrap;justify-content:center;font-size:12px;}
+  .bar{width:160px;height:12px;background:#26263a;border-radius:6px;overflow:hidden;display:inline-block;vertical-align:middle;}
+  #netbar{position:relative;}
+  #netbar .zero{position:absolute;left:50%;top:0;width:2px;height:100%;background:#e8e8f0;}
+  #netfill{position:absolute;top:0;height:100%;background:#3ef0c0;}
+  #dischfill{height:100%;width:0;background:linear-gradient(90deg,#3ef0c0,#ffcf4d);}
+  canvas{background:#1e1e2e;border-radius:8px;max-width:100%;height:auto;touch-action:none;}
+  #controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:6px;}
+  button{background:#ff3e6e;color:#fff;border:none;padding:10px 16px;border-radius:6px;font-weight:bold;
+    cursor:pointer;font-family:inherit;font-size:13px;}
+  button.sec{background:#26263a;color:#3ef0c0;border:1px solid #3ef0c0;}
+  button.pol{background:#26263a;color:#ffcf4d;border:1px solid #ffcf4d;}
+  button.pol.armed{background:#ffcf4d;color:#14141f;}
+  button.test{background:#ffcf4d;color:#14141f;}
+  button:disabled{opacity:.4;cursor:not-allowed;}
+  #msg{text-align:center;min-height:20px;color:#3ef0c0;font-size:13px;}
+  #ovd{font-size:16px;color:#ffcf4d;}
+  #betrow{display:flex;align-items:center;gap:6px;}
+  .bm{background:#26263a;border:1px solid #44445c;color:#e8e8f0;width:28px;height:28px;border-radius:4px;cursor:pointer;}
+  #ol{color:#ff3e6e;font-weight:bold;font-size:18px;min-height:22px;text-align:center;}
+</style>
+</head>
+<body>
+<div id="top">
+  <div id="title">CHARGE COURT</div>
+  <div id="credits">CREDITS: <span id="cr">1000</span></div>
+</div>
+<div id="wrap">
+  <div id="meters">
+    <div>NET CHARGE <span class="bar" id="netbar"><span id="netfill"></span><span class="zero"></span></span> <span id="netv">0</span></div>
+    <div>DISCHARGE <span class="bar"><span id="dischfill"></span></span></div>
+  </div>
+  <div id="ol"></div>
+  <canvas id="cv" width="420" height="380"></canvas>
+  <div id="msg">Press CHARGE to drop ions. They settle by magnet physics; balanced (net-zero) clusters pay out.</div>
+</div>
+<div id="controls">
+  <div id="betrow">BET <button class="bm" id="betdn">-</button><span id="bet">10</span><button class="bm" id="betup">+</button></div>
+  <button id="charge">CHARGE (spin)</button>
+  <button class="pol" id="polarize">POLARIZE</button>
+  <button class="test" id="test">⚡ TEST FEATURE</button>
+  <button class="sec" id="reset">Reset</button>
+</div>
+<script>
+(function(){
+  // Hex lattice ~37 cells: axial coords with radius 3 hexagon
+  var R=3;
+  var cells=[]; // {q,r,x,y}
+  for(var q=-R;q<=R;q++){
+    for(var r=-R;r<=R;r++){
+      if(Math.abs(q+r)<=R)cells.push({q:q,r:r});
+    }
+  }
+  var size=30; // hex pixel size
+  // pointy-top axial -> pixel
+  function axial(c){
+    var x=size*Math.sqrt(3)*(c.q+c.r/2);
+    var y=size*1.5*c.r;
+    return {x:x,y:y};
+  }
+  var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+  var W=cv.width,H=cv.height,OX=W/2,OY=H/2;
+  var board={}; // key "q,r" -> charge int (-3..3, nonzero) or undefined
+  function key(q,r){return q+','+r;}
+  var credits=1000,bet=10,disch=0,overload=false,polarize=false;
+  function setMsg(t){document.getElementById('msg').textContent=t;}
+  function rnd(n){return Math.floor(Math.random()*n);}
+  function neighbors(q,r){
+    var dirs=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
+    var out=[];for(var i=0;i<dirs.length;i++){var nq=q+dirs[i][0],nr=r+dirs[i][1];
+      if(Math.abs(nq)<=R&&Math.abs(nr)<=R&&Math.abs(nq+nr)<=R)out.push([nq,nr]);}
+    return out;
+  }
+  function hexDist(a,b){return (Math.abs(a.q-b.q)+Math.abs(a.q+a.r-b.q-b.r)+Math.abs(a.r-b.r))/2;}
+  function draw(highlight){
+    ctx.clearRect(0,0,W,H);
+    highlight=highlight||{};
+    cells.forEach(function(c){
+      var p=axial(c);var x=OX+p.x,y=OY+p.y;
+      // hex
+      ctx.beginPath();
+      for(var i=0;i<6;i++){var a=Math.PI/180*(60*i-30);
+        var px=x+size*0.92*Math.cos(a),py=y+size*0.92*Math.sin(a);
+        if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
+      ctx.closePath();
+      var ch=board[key(c.q,c.r)];
+      if(ch===undefined){ctx.fillStyle='#20202f';ctx.fill();ctx.strokeStyle='#2c2c40';ctx.stroke();}
+      else{
+        var mag=Math.abs(ch);
+        var hl=highlight[key(c.q,c.r)];
+        ctx.fillStyle='#20202f';ctx.fill();
+        var rad=6+mag*5;
+        ctx.beginPath();ctx.arc(x,y,rad,0,2*Math.PI);
+        ctx.fillStyle=ch>0?'#ff3e6e':'#3e7eff';
+        if(ch<0)ctx.fillStyle='#3e9bff';
+        ctx.fill();
+        if(hl){ctx.lineWidth=3;ctx.strokeStyle='#ffcf4d';ctx.stroke();ctx.lineWidth=1;}
+        ctx.fillStyle='#fff';ctx.font='bold 11px ui-monospace';ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText((ch>0?'+':'')+ch,x,y);
+      }
+    });
+  }
+  function emptyCells(){return cells.filter(function(c){return board[key(c.q,c.r)]===undefined;});}
+  function dropIons(){
+    var empties=emptyCells();
+    // drop into a portion of empties
+    var n=Math.min(empties.length, overload?empties.length:Math.max(4,Math.floor(empties.length*0.7)));
+    // shuffle
+    for(var i=empties.length-1;i>0;i--){var j=rnd(i+1);var t=empties[i];empties[i]=empties[j];empties[j]=t;}
+    var majority = polarize ? (Math.random()<0.5?1:-1) : 0;
+    for(var k=0;k<n;k++){
+      var c=empties[k];
+      var sign;
+      if(majority!==0){ sign = Math.random()<0.82?majority:-majority; }
+      else sign=Math.random()<0.5?1:-1;
+      var mag= overload ? (2+rnd(2)) : (1+rnd(3));
+      board[key(c.q,c.r)]=sign*mag;
+    }
+  }
+  function settle(){
+    // deterministic-ish: strongest ions first move one hex toward nearest opposite, away from nearest like
+    var moved=true,guard=0;
+    while(moved && guard<60){
+      moved=false;guard++;
+      // list ions sorted by magnitude desc
+      var ions=[];
+      cells.forEach(function(c){var ch=board[key(c.q,c.r)];if(ch!==undefined)ions.push({q:c.q,r:c.r,ch:ch});});
+      ions.sort(function(a,b){return Math.abs(b.ch)-Math.abs(a.ch);});
+      for(var i=0;i<ions.length;i++){
+        var ion=ions[i];var kk=key(ion.q,ion.r);
+        if(board[kk]===undefined)continue; // moved already
+        // find nearest opposite & nearest like among all OTHER ions
+        var best=null,bestScore=-1;
+        var nbs=neighbors(ion.q,ion.r).filter(function(n){return board[key(n[0],n[1])]===undefined;});
+        if(nbs.length===0)continue;
+        // compute force target: vector toward opposites, away from likes
+        nbs.forEach(function(n){
+          var score=0;
+          var nc={q:n[0],r:n[1]};
+          cells.forEach(function(o){
+            var och=board[key(o.q,o.r)];if(och===undefined)return;if(o.q===ion.q&&o.r===ion.r)return;
+            var dOld=hexDist({q:ion.q,r:ion.r},o);var dNew=hexDist(nc,o);
+            var opp = (och>0)!==(ion.ch>0); // opposite charge
+            var w=Math.abs(och)*Math.abs(ion.ch);
+            if(opp){ score += (dOld-dNew)*w; } // want closer to opposite
+            else { score += (dNew-dOld)*w; }   // want farther from like
+          });
+          if(score>bestScore){bestScore=score;best=n;}
+        });
+        if(best&&bestScore>0.01){
+          board[key(best[0],best[1])]=ion.ch;delete board[kk];moved=true;
+        }
+      }
+    }
+  }
+  function findClusters(){
+    // connected components; any component summing to 0 is a paying cluster
+    var visited={};var clusters=[];
+    cells.forEach(function(c){
+      var k=key(c.q,c.r);if(board[k]===undefined||visited[k])return;
+      var stack=[[c.q,c.r]],comp=[];visited[k]=true;
+      while(stack.length){var cur=stack.pop();comp.push(cur);
+        neighbors(cur[0],cur[1]).forEach(function(n){var nk=key(n[0],n[1]);
+          if(board[nk]!==undefined&&!visited[nk]){visited[nk]=true;stack.push(n);}});
+      }
+      var sum=0,mag=0;comp.forEach(function(p){var ch=board[key(p[0],p[1])];sum+=ch;mag+=Math.abs(ch);});
+      if(sum===0&&comp.length>=2){clusters.push({cells:comp,size:comp.length,mag:mag});}
+    });
+    return clusters;
+  }
+  function netCharge(){var s=0;cells.forEach(function(c){var ch=board[key(c.q,c.r)];if(ch)s+=ch;});return s;}
+  function refresh(){
+    document.getElementById('cr').textContent=credits;
+    document.getElementById('bet').textContent=bet;
+    var net=netCharge();
+    document.getElementById('netv').textContent=(net>0?'+':'')+net;
+    var nf=document.getElementById('netfill');
+    var frac=Math.max(-1,Math.min(1,net/30));
+    if(frac>=0){nf.style.left='50%';nf.style.width=(frac*50)+'%';nf.style.background='#ff3e6e';}
+    else{nf.style.width=(-frac*50)+'%';nf.style.left=(50+frac*50)+'%';nf.style.background='#3e9bff';}
+    document.getElementById('dischfill').style.width=Math.min(100,disch*100)+'%';
+    document.getElementById('ol').textContent=overload?'⚡ OVERLOAD — clusters pay DOUBLE ⚡':'';
+    document.getElementById('charge').disabled=credits<bet&&!overload;
+  }
+  var animQueue=[];
+  function charge(){
+    if(!overload&&credits<bet){setMsg('Not enough credits.');return;}
+    if(!overload)credits-=bet;
+    if(polarize&&!overload){credits-=Math.round(bet*0.5);}
+    dropIons();
+    draw();
+    setMsg('Settling...');
+    setTimeout(function(){runCascade(0);},220);
+  }
+  function runCascade(total){
+    settle();
+    var clusters=findClusters();
+    if(clusters.length===0){
+      // cascade ends
+      draw();
+      var net=netCharge();
+      var superB=0;
+      if(net===0 && Object.keys(board).filter(function(k){return board[k]!==undefined;}).length>0){
+        // superconductor — but board not empty means leftover; treat exact-zero net as trigger
+      }
+      finishSpin(total);
+      return;
+    }
+    // highlight & pay
+    var hl={};var roundPay=0;
+    clusters.forEach(function(cl){
+      cl.cells.forEach(function(p){hl[key(p[0],p[1])]=true;});
+      var pay=cl.size*cl.mag*bet;
+      if(overload)pay*=2;
+      roundPay+=pay;
+    });
+    draw(hl);
+    credits+=roundPay;total+=roundPay;
+    disch=Math.min(1,disch+clusters.length*0.18);
+    setMsg('💥 '+clusters.length+' cluster'+(clusters.length>1?'s':'')+' discharged! +'+roundPay+ (overload?' (OVERLOAD x2)':''));
+    refresh();
+    // clear cluster cells then refill
+    setTimeout(function(){
+      clusters.forEach(function(cl){cl.cells.forEach(function(p){delete board[key(p[0],p[1])];});});
+      // refill gaps
+      var empties=emptyCells();
+      empties.forEach(function(c){
+        if(Math.random()<0.8){var sign=Math.random()<0.5?1:-1;var mag=overload?(2+rnd(2)):(1+rnd(3));board[key(c.q,c.r)]=sign*mag;}
+      });
+      draw();
+      // check overload trigger
+      if(disch>=1&&!overload){overload=true;disch=0;setMsg('⚡ OVERLOAD MODE! High-magnitude drops, double pays.');}
+      var net=netCharge();
+      if(net===0){
+        var sup=Math.round(total*1.0)+bet*30;
+        credits+=sup;total+=sup;
+        setMsg('🔵 SUPERCONDUCTOR! Net-zero board — whole-board bonus +'+sup);
+        refresh();
+      }
+      setTimeout(function(){runCascade(total);},260);
+    },420);
+  }
+  function finishSpin(total){
+    polarize=false;document.getElementById('polarize').classList.remove('armed');
+    // overload ends when no new cluster possible — already ended cascade; turn off overload if it ran
+    var stillOL=overload;
+    if(overload && total===0){overload=false;setMsg('Overload ended (no balanced cluster formed).');}
+    setMsg(setMsgPrefix(total));
+    refresh();
+  }
+  function setMsgPrefix(total){
+    if(total>0)return 'Cascade complete — spin total +'+total+'. CHARGE again.';
+    return 'No balanced clusters this drop. CHARGE again.';
+  }
+  document.getElementById('charge').onclick=charge;
+  document.getElementById('polarize').onclick=function(){
+    polarize=!polarize;this.classList.toggle('armed',polarize);
+    setMsg(polarize?'POLARIZE armed — next drop is majority one charge (+0.5x bet stake).':'Polarize off.');
+  };
+  document.getElementById('test').onclick=function(){
+    // build a clean net-zero overload-ready board for a big collapse
+    board={};
+    // place pairs of opposite charges adjacent so they form neutral clusters
+    var es=cells.slice();
+    for(var i=0;i<es.length;i++){
+      var sign = i%2===0?1:-1; board[key(es[i].q,es[i].r)]=sign*(1+rnd(2));
+    }
+    // ensure net zero-ish by flipping last
+    overload=true;disch=0.0;
+    draw();
+    setMsg('⚡ TEST: OVERLOAD with a packed board — watch the settle and cascade.');
+    refresh();
+    setTimeout(function(){runCascade(0);},300);
+  };
+  document.getElementById('reset').onclick=function(){
+    credits=1000;board={};disch=0;overload=false;polarize=false;
+    document.getElementById('polarize').classList.remove('armed');
+    draw();setMsg('Reset. Press CHARGE to drop ions.');refresh();
+  };
+  document.getElementById('betup').onclick=function(){bet=Math.min(100,bet+10);refresh();};
+  document.getElementById('betdn').onclick=function(){bet=Math.max(10,bet-10);refresh();};
+  draw();refresh();
+})();
+</script>
+</body>
+</html>

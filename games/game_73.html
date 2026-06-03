@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quorum</title>
+<style>
+html,body{margin:0;height:100%}
+*{box-sizing:border-box}
+body{background:#14141f;color:#e8e8f0;font-family:ui-monospace,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+#bar{display:flex;justify-content:space-between;align-items:center;background:#1e1e2e;padding:10px 16px;border-bottom:2px solid #ff3e6e}
+#bar h1{font-size:18px;margin:0;color:#ff3e6e;letter-spacing:2px}
+#cred{font-size:16px;color:#ffcf4d}
+#main{flex:1;display:flex;overflow:hidden;align-items:stretch}
+#boardwrap{flex:1;display:flex;align-items:center;justify-content:center;padding:10px;min-width:0}
+#cv{background:#1a1410;border:2px solid #2a2a3a;border-radius:6px;max-width:100%;max-height:100%;cursor:pointer;touch-action:none}
+#side{width:210px;background:#1e1e2e;border-left:2px solid #2a2a3a;padding:12px;display:flex;flex-direction:column;gap:10px;flex:none;font-size:13px}
+.meter{height:14px;background:#0d0d16;border-radius:7px;overflow:hidden;display:flex}
+.meter .you{background:#3ef0c0;height:100%}
+.meter .house{background:#ff3e6e;height:100%}
+.row{display:flex;justify-content:space-between}
+#ctrl{background:#1e1e2e;padding:10px 16px;border-top:2px solid #2a2a3a;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button{background:#2a2a3a;color:#e8e8f0;border:1px solid #444;border-radius:6px;padding:8px 14px;font-family:inherit;font-size:13px;cursor:pointer}
+button:hover{background:#37374a}
+button:disabled{opacity:.4;cursor:default}
+#wild{background:#3ef0c0;border-color:#3ef0c0;color:#04201a;font-weight:bold}
+#wild.armed{box-shadow:0 0 12px #3ef0c0}
+#test{background:#ffcf4d;border-color:#ffcf4d;color:#222;font-weight:bold}
+.betbox{display:flex;align-items:center;gap:6px;font-size:13px}
+#msg{padding:8px 16px;background:#101019;font-size:13px;color:#9a9ab0;min-height:18px;border-top:1px solid #2a2a3a}
+#flash{position:fixed;inset:0;background:radial-gradient(circle,rgba(62,240,192,.95),rgba(20,20,31,.92));display:none;align-items:center;justify-content:center;flex-direction:column;z-index:50;text-align:center}
+#flash h2{font-size:38px;color:#04201a;text-shadow:0 0 18px #fff;margin:0}
+#flash .amt{font-size:54px;color:#04201a;font-weight:bold}
+.annex{color:#ffcf4d;font-weight:bold}
+</style>
+</head>
+<body>
+<div id="bar"><h1>QUORUM</h1><div id="cred">CREDITS <span id="credv">1000</span></div></div>
+<div id="main">
+<div id="boardwrap"><canvas id="cv" width="500" height="500"></canvas></div>
+<div id="side">
+  <div style="color:#ff3e6e">TERRITORY</div>
+  <div class="meter"><div class="you" id="myt" style="width:0%"></div><div class="house" id="ht" style="width:0%"></div></div>
+  <div class="row"><span style="color:#3ef0c0">You <span id="myarea">0</span></span><span style="color:#ff3e6e"><span id="harea">0</span> House</span></div>
+  <div class="row"><span>Value/pt</span><span id="vpp" style="color:#ffcf4d">1.0×</span></div>
+  <div class="row"><span>Stones left</span><span id="stones">30</span></div>
+  <div class="row"><span>Influence</span><span id="infl" style="color:#3ef0c0">0</span></div>
+  <div id="annexv" class="annex"></div>
+  <div style="font-size:11px;color:#777;margin-top:auto">Tap an empty point to place a stone. Surround empty regions to own them. Surround a house GROUP to capture it. Capture 4+ = ANNEXATION.</div>
+</div>
+</div>
+<div id="msg">Place a stone. You are CYAN, the house is PINK. Own area = credits. Capture a 4+ house group to trigger ANNEXATION. Landslide = MANDATE jackpot.</div>
+<div id="ctrl">
+  <div class="betbox">BET <button id="bdn">−</button><span id="betv">10</span><button id="bup">+</button></div>
+  <button id="wild">🕊️ ENVOY WILD</button>
+  <button id="pass">SETTLE ROUND</button>
+  <button id="test">⚡ TEST FEATURE</button>
+  <button id="reset">Reset</button>
+</div>
+<div id="flash"><h2 id="flashh">MANDATE!</h2><div class="amt" id="flashamt"></div></div>
+<script>
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+let SZ=9, board=[], credits=1000, bet=10, stonesLeft=30, vpp=1, influence=0, wildArmed=false, annexLeft=0;
+let lastPaidArea=0, busy=false;
+// board cell: 0 empty, 1 you, 2 house, 3 wild
+const cred=document.getElementById('credv'), betv=document.getElementById('betv'), msg=document.getElementById('msg');
+function fmt(n){return Math.round(n).toLocaleString();}
+function idx(r,c){return r*SZ+c;}
+function inb(r,c){return r>=0&&c>=0&&r<SZ&&c<SZ;}
+function newBoard(){ board=new Array(SZ*SZ).fill(0); stonesLeft=30; vpp=1; annexLeft=0; lastPaidArea=0; wildArmed=false; }
+function neighbors(r,c){const o=[];if(r>0)o.push([r-1,c]);if(r<SZ-1)o.push([r+1,c]);if(c>0)o.push([r,c-1]);if(c<SZ-1)o.push([r,c+1]);return o;}
+// flood a group of same-color stones (treating wild as both); returns {cells, libs}
+function groupOf(r,c,color){
+  const seen=new Set(), stack=[[r,c]], cells=[]; let libs=0; const libset=new Set();
+  while(stack.length){
+    const [cr,cc]=stack.pop(); const k=idx(cr,cc); if(seen.has(k))continue; seen.add(k);
+    const v=board[k];
+    if(v===0){continue;}
+    if(v===color||v===3){ cells.push([cr,cc]);
+      for(const [nr,nc] of neighbors(cr,cc)){
+        const nk=idx(nr,nc);
+        if(board[nk]===0){libset.add(nk);}
+        else if((board[nk]===color||board[nk]===3)&&!seen.has(nk)){stack.push([nr,nc]);}
+      }
+    }
+  }
+  return {cells,libs:libset.size};
+}
+// remove enemy groups with no liberties after a move by 'mover'
+function resolveCaptures(mover){
+  const enemy = mover===1?2:1;
+  const captured=[];
+  const checked=new Set();
+  for(let r=0;r<SZ;r++)for(let c=0;c<SZ;c++){
+    const k=idx(r,c);
+    if(checked.has(k))continue;
+    if(board[k]===enemy){
+      const g=groupOf(r,c,enemy);
+      g.cells.forEach(x=>checked.add(idx(x[0],x[1])));
+      if(g.libs===0){ g.cells.forEach(x=>{ board[idx(x[0],x[1])]=mover; captured.push(x); }); }
+    }
+  }
+  return captured;
+}
+// compute territory: empty regions bordered by only one color
+function computeTerritory(){
+  const owner=new Array(SZ*SZ).fill(0); // for empty: 1/2/0(neutral)
+  const seen=new Set();
+  let myT=0,hT=0;
+  // stones count as territory too
+  for(let r=0;r<SZ;r++)for(let c=0;c<SZ;c++){const v=board[idx(r,c)];if(v===1||v===3)myT++;else if(v===2)hT++;}
+  for(let r=0;r<SZ;r++)for(let c=0;c<SZ;c++){
+    const k=idx(r,c); if(board[k]!==0||seen.has(k))continue;
+    // flood empty region
+    const stack=[[r,c]], region=[]; let touch1=false,touch2=false;
+    while(stack.length){
+      const [cr,cc]=stack.pop(); const kk=idx(cr,cc); if(seen.has(kk))continue; if(board[kk]!==0)continue; seen.add(kk); region.push([cr,cc]);
+      for(const [nr,nc] of neighbors(cr,cc)){
+        const nv=board[idx(nr,nc)];
+        if(nv===0)stack.push([nr,nc]);
+        else if(nv===1||nv===3)touch1=true;
+        else if(nv===2)touch2=true;
+      }
+    }
+    let own=0; if(touch1&&!touch2)own=1; else if(touch2&&!touch1)own=2;
+    region.forEach(x=>owner[idx(x[0],x[1])]=own);
+    if(own===1)myT+=region.length; else if(own===2)hT+=region.length;
+  }
+  return {owner,myT,hT};
+}
+function housePlace(){
+  // weighted RNG placement: prefer empties adjacent to house stones or contesting yours
+  const empties=[];
+  for(let r=0;r<SZ;r++)for(let c=0;c<SZ;c++){if(board[idx(r,c)]===0){
+    let w=1;
+    for(const[nr,nc]of neighbors(r,c)){const v=board[idx(nr,nc)];if(v===2)w+=3;if(v===1)w+=2;}
+    empties.push({r,c,w});
+  }}
+  if(!empties.length)return null;
+  const tot=empties.reduce((a,b)=>a+b.w,0); let x=Math.random()*tot;
+  for(const e of empties){x-=e.w;if(x<=0){board[idx(e.r,e.c)]=2;return e;}}
+  const e=empties[0];board[idx(e.r,e.c)]=2;return e;
+}
+let terr={owner:new Array(SZ*SZ).fill(0),myT:0,hT:0};
+function draw(){
+  const W=cv.width, pad=26, step=(W-pad*2)/(SZ-1);
+  ctx.fillStyle='#1a1410';ctx.fillRect(0,0,W,W);
+  // shade territory
+  for(let r=0;r<SZ;r++)for(let c=0;c<SZ;c++){
+    const o=terr.owner[idx(r,c)];
+    if(board[idx(r,c)]===0&&o){
+      ctx.fillStyle = o===1?'rgba(62,240,192,.18)':'rgba(255,62,110,.18)';
+      ctx.fillRect(pad+c*step-step/2,pad+r*step-step/2,step,step);
+    }
+  }
+  // grid
+  ctx.strokeStyle='#4a3f33';ctx.lineWidth=1;
+  for(let i=0;i<SZ;i++){
+    ctx.beginPath();ctx.moveTo(pad,pad+i*step);ctx.lineTo(pad+(SZ-1)*step,pad+i*step);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(pad+i*step,pad);ctx.lineTo(pad+i*step,pad+(SZ-1)*step);ctx.stroke();
+  }
+  // stones
+  for(let r=0;r<SZ;r++)for(let c=0;c<SZ;c++){
+    const v=board[idx(r,c)]; if(!v)continue;
+    const x=pad+c*step, y=pad+r*step;
+    ctx.beginPath();ctx.arc(x,y,step*0.42,0,7);
+    if(v===1){ctx.fillStyle='#3ef0c0';ctx.shadowColor='#3ef0c0';}
+    else if(v===2){ctx.fillStyle='#ff3e6e';ctx.shadowColor='#ff3e6e';}
+    else {ctx.fillStyle='#ffcf4d';ctx.shadowColor='#ffcf4d';}
+    ctx.shadowBlur=8;ctx.fill();ctx.shadowBlur=0;
+    if(v===3){ctx.fillStyle='#222';ctx.font=(step*0.5)+'px serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('🕊',x,y);}
+  }
+}
+function render(){
+  terr=computeTerritory();
+  cred.textContent=fmt(credits); betv.textContent=bet;
+  const total=SZ*SZ;
+  document.getElementById('myt').style.width=(terr.myT/total*100)+'%';
+  document.getElementById('ht').style.width=(terr.hT/total*100)+'%';
+  document.getElementById('myarea').textContent=terr.myT;
+  document.getElementById('harea').textContent=terr.hT;
+  document.getElementById('vpp').textContent=vpp.toFixed(1)+'×';
+  document.getElementById('stones').textContent=stonesLeft;
+  document.getElementById('infl').textContent=influence;
+  document.getElementById('wild').classList.toggle('armed',wildArmed);
+  document.getElementById('annexv').textContent = annexLeft>0? '⭐ ANNEXATION '+annexLeft+' free expansions':'';
+  draw();
+}
+function payArea(){
+  // pay the gain in owned area * value per point * bet scale
+  const gain=Math.max(0,terr.myT-lastPaidArea);
+  if(gain>0){ const amt=gain*vpp*(bet/10); credits+=amt; }
+  lastPaidArea=terr.myT;
+}
+function afterPlace(captured,wasMine){
+  // momentum: holding territory grows vpp
+  if(terr.myT>0) vpp=Math.min(5, vpp+0.04*terr.myT/10);
+  if(captured.length>0 && wasMine){
+    const burst=captured.length*8*(bet/10); credits+=burst;
+    influence+=captured.length;
+    msg.textContent='⚔️ Captured '+captured.length+' house stone'+(captured.length>1?'s':'')+'! +'+fmt(burst)+' burst.';
+    if(captured.length>=4){ startAnnex(captured); return; }
+  }
+}
+function startAnnex(captured){
+  annexLeft=4;
+  document.getElementById('annexv').textContent='⭐ ANNEXATION!';
+  msg.innerHTML='<span class="annex">⭐ ANNEXATION!</span> Your captured zone spreads outward over 4 free placements.';
+  render();
+  const iv=setInterval(()=>{
+    if(annexLeft<=0){clearInterval(iv); annexLeft=0; payArea(); checkSettle(); render(); return;}
+    // expand: flip neutral/empty points adjacent to your stones to your stones
+    const cand=[];
+    for(let r=0;r<SZ;r++)for(let c=0;c<SZ;c++){
+      if(board[idx(r,c)]!==0)continue;
+      let adj=false,enemy=false;
+      for(const[nr,nc]of neighbors(r,c)){const v=board[idx(nr,nc)];if(v===1||v===3)adj=true;if(v===2)enemy=true;}
+      if(adj)cand.push({r,c,enemy});
+    }
+    // also push into a few enemy stones near captured zone
+    cand.sort((a,b)=>(b.enemy?1:0)-(a.enemy?0:0));
+    let placed=0;
+    cand.forEach(p=>{ if(placed<3 && Math.random()<0.7){ board[idx(p.r,p.c)]=1; placed++; } });
+    resolveCaptures(1);
+    annexLeft--;
+    payArea();
+    render();
+  },420);
+}
+function place(r,c){
+  if(busy||annexLeft>0)return;
+  if(board[idx(r,c)]!==0){msg.textContent='That point is taken.';return;}
+  if(stonesLeft<=0){msg.textContent='Round over — press SETTLE ROUND.';return;}
+  const cost=bet;
+  if(credits<cost){msg.textContent='Not enough credits.';return;}
+  credits-=cost;
+  board[idx(r,c)] = wildArmed?3:1; wildArmed=false;
+  // self-capture safety: if my new stone has no libs and captures nothing, still allow (rare) -> remove if suicidal
+  const cap=resolveCaptures(1);
+  const g=groupOf(r,c,1);
+  if(g.libs===0 && cap.length===0){ /* suicide: leave it, will be neutralized */ }
+  terr=computeTerritory();
+  afterPlace(cap,true);
+  payArea();
+  render();
+  // house responds
+  busy=true;
+  setTimeout(()=>{
+    if(stonesLeft>0){
+      const hp=housePlace();
+      const hcap=resolveCaptures(2);
+      if(hcap.length>0){ msg.textContent='🏛️ The house captured '+hcap.length+' of your stones.'; }
+    }
+    stonesLeft--;
+    terr=computeTerritory();
+    payArea();
+    if(stonesLeft<=0){ setTimeout(settle,400); }
+    render(); busy=false;
+  },360);
+}
+function checkSettle(){ if(stonesLeft<=0) settle(); }
+function settle(){
+  terr=computeTerritory();
+  const total=SZ*SZ;
+  const share=terr.myT/total;
+  const finalPay = terr.myT*vpp*(bet/10)*1.0;
+  credits+=finalPay;
+  if(share>=0.6){
+    const jp = 500*(bet/10) + terr.myT*vpp*(bet/10);
+    credits+=jp;
+    const f=document.getElementById('flash');
+    document.getElementById('flashamt').textContent='+'+fmt(jp);
+    f.style.display='flex';
+    msg.innerHTML='<span class="annex">🏛️ LANDSLIDE — MANDATE JACKPOT!</span> +'+fmt(jp)+' on top of settle.';
+    setTimeout(()=>{f.style.display='none';newRound();},2600);
+  } else {
+    msg.textContent='Round settled. You held '+terr.myT+' points (+'+fmt(finalPay)+'). Influence carries over.';
+    setTimeout(newRound,1400);
+  }
+  render();
+}
+function newRound(){ newBoard(); render(); }
+// canvas click -> point
+cv.addEventListener('click',e=>{
+  const rect=cv.getBoundingClientRect();
+  const scale=cv.width/rect.width;
+  const x=(e.clientX-rect.left)*scale, y=(e.clientY-rect.top)*scale;
+  const pad=26, step=(cv.width-pad*2)/(SZ-1);
+  const c=Math.round((x-pad)/step), r=Math.round((y-pad)/step);
+  if(inb(r,c)) place(r,c);
+});
+document.getElementById('wild').onclick=()=>{wildArmed=!wildArmed;msg.textContent=wildArmed?'🕊️ ENVOY WILD armed — your next stone counts as EITHER colour for enclosure.':'Envoy disarmed.';render();};
+document.getElementById('pass').onclick=()=>{ if(annexLeft>0)return; stonesLeft=0; settle(); };
+document.getElementById('bup').onclick=()=>{const s=[10,25,50,100];let i=s.indexOf(bet);if(i<s.length-1)bet=s[i+1];render();};
+document.getElementById('bdn').onclick=()=>{const s=[10,25,50,100];let i=s.indexOf(bet);if(i>0)bet=s[i-1];render();};
+document.getElementById('test').onclick=()=>{
+  newBoard();
+  // Build a 2x2 house block plus one extra = 5 stones, fully ringed by your stones
+  // except a single empty liberty. Filling that liberty captures all 5 -> ANNEXATION.
+  // House group: a solid 5-cell blob.
+  const hs=[[4,4],[4,5],[5,4],[5,5],[5,6]];
+  hs.forEach(([r,c])=>board[idx(r,c)]=1*0+2);
+  // All empty points orthogonally adjacent to the house group = its liberties.
+  const libSet=new Set();
+  hs.forEach(([r,c])=>{ for(const[nr,nc]of neighbors(r,c)){ if(inb(nr,nc)&&board[idx(nr,nc)]===0) libSet.add(idx(nr,nc)); }});
+  const libs=[...libSet];
+  // Choose the LAST liberty as the killing point; fill all the rest with your stones.
+  const kill=libs[libs.length-1];
+  libs.forEach(k=>{ if(k!==kill) board[k]=1; });
+  // killPoint coords for the message
+  const kr=Math.floor(kill/SZ), kc=kill%SZ;
+  window._killPoint=[kr,kc];
+  vpp=2.5;
+  lastPaidArea=computeTerritory().myT;
+  msg.textContent='⚡ TEST: a 5-stone HOUSE group is surrounded except ONE point — row '+(kr+1)+', col '+(kc+1)+' (the single empty gap touching the pink blob). Click it to CAPTURE 5 and fire ANNEXATION.';
+  render();
+  // highlight the kill point
+  const pad=26, step=(cv.width-pad*2)/(SZ-1);
+  ctx.strokeStyle='#ffcf4d'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.arc(pad+kc*step,pad+kr*step,step*0.45,0,7); ctx.stroke();
+};
+document.getElementById('reset').onclick=()=>{credits=1000;bet=10;influence=0;newBoard();msg.textContent='Reset. Place a stone.';render();};
+newBoard();
+render();
+</script>
+</body>
+</html>

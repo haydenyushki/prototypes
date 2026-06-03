@@ -1,0 +1,1033 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Foldspace</title>
+<style>
+  :root{
+    --bg:#14141f; --panel:#1e1e2e; --panel2:#262638; --ink:#e8e8f0;
+    --neon:#ff3e6e; --mint:#3ef0c0; --gold:#ffcf4d; --dim:#8a8aa8;
+    --void:#2a1030; --wild:#3a2a08;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:
+      radial-gradient(1200px 600px at 75% -10%, #20203a 0%, rgba(20,20,31,0) 60%),
+      radial-gradient(900px 500px at 0% 110%, #241032 0%, rgba(20,20,31,0) 55%),
+      var(--bg);
+    color:var(--ink);
+    font-family: ui-monospace, "Segoe UI", system-ui, sans-serif;
+    min-height:100%;
+    display:flex; flex-direction:column;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{
+    width:100%; max-width:760px; margin:0 auto; padding:10px 12px 18px;
+    display:flex; flex-direction:column; gap:10px; flex:1;
+  }
+  /* top bar */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    background:linear-gradient(180deg,#22223a,#1a1a28);
+    border:1px solid #34344e; border-radius:12px; padding:10px 14px;
+    box-shadow:0 0 0 1px #0008 inset;
+  }
+  .brand{display:flex; align-items:center; gap:10px; min-width:0}
+  .logo{font-size:22px; filter:drop-shadow(0 0 6px var(--neon))}
+  .title{font-weight:800; letter-spacing:1px; font-size:18px}
+  .title .sub{display:block; font-size:10px; letter-spacing:3px; color:var(--mint); font-weight:600}
+  .credits{
+    text-align:right; line-height:1.05; white-space:nowrap;
+  }
+  .credits .lab{font-size:9px; letter-spacing:3px; color:var(--dim)}
+  .credits .val{font-size:24px; font-weight:800; color:var(--gold); text-shadow:0 0 10px #ffcf4d55}
+
+  /* HUD row: total + mode */
+  .hud{
+    display:flex; gap:8px; flex-wrap:wrap; align-items:stretch;
+  }
+  .chip{
+    background:var(--panel); border:1px solid #33334d; border-radius:10px;
+    padding:7px 10px; flex:1 1 auto; min-width:120px;
+  }
+  .chip .lab{font-size:9px; letter-spacing:2px; color:var(--dim); display:block}
+  .chip .big{font-size:18px; font-weight:800}
+  .chip.run .big{color:var(--mint); text-shadow:0 0 8px #3ef0c055}
+  .chip.bet .big{color:var(--neon)}
+
+  /* board area */
+  .stage{
+    position:relative;
+    background:
+      repeating-linear-gradient(0deg, #ffffff05 0 1px, transparent 1px 26px),
+      repeating-linear-gradient(90deg, #ffffff05 0 1px, transparent 1px 26px),
+      linear-gradient(180deg,#191926,#15151f);
+    border:1px solid #34344e; border-radius:14px; padding:12px;
+    box-shadow:0 10px 30px #0006, 0 0 0 1px #0008 inset;
+    overflow:hidden;
+  }
+  .boardholder{
+    display:flex; align-items:center; justify-content:center;
+    min-height:300px;
+  }
+  .board{
+    display:grid; gap:4px;
+    transition:transform .12s ease;
+    position:relative;
+  }
+  .cell{
+    width:var(--cs); height:var(--cs);
+    border-radius:7px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    font-weight:800; position:relative;
+    background:#23233a; border:1px solid #34344e;
+    color:var(--ink);
+    box-shadow:0 2px 0 #0006, 0 0 0 1px #ffffff06 inset;
+    transition:transform .25s ease, opacity .25s ease, box-shadow .2s ease, background .2s ease;
+    overflow:hidden;
+  }
+  .cell .v{font-size:calc(var(--cs) * 0.34); line-height:1}
+  .cell .ic{font-size:calc(var(--cs) * 0.4); line-height:1}
+  .cell.num{background:linear-gradient(180deg,#2b2b46,#212137)}
+  .cell.empty{background:#1b1b2a; border-style:dashed; border-color:#2c2c42; box-shadow:none; opacity:.55}
+  .cell.wild{
+    background:linear-gradient(180deg,#4a3a0c,#352807);
+    border-color:var(--gold);
+    color:var(--gold);
+    box-shadow:0 0 10px #ffcf4d44, 0 2px 0 #0006;
+  }
+  .cell.void{
+    background:radial-gradient(circle at 50% 40%, #4a1156, #1d0826);
+    border-color:#7a2a90; color:#e9b6ff;
+    box-shadow:0 0 10px #b13ad055 inset;
+  }
+  /* tower height tint by tier */
+  .cell.t1{box-shadow:0 0 8px #3ef0c033, 0 2px 0 #0006}
+  .cell.t2{box-shadow:0 0 12px #3ef0c066, 0 2px 0 #0006; border-color:#3ef0c0aa}
+  .cell.t3{box-shadow:0 0 16px #ff3e6e88, 0 2px 0 #0006; border-color:#ff3e6e}
+  .cell .badge{
+    position:absolute; top:2px; right:2px;
+    font-size:calc(var(--cs) * 0.22); min-width:14px; padding:0 3px; height:14px;
+    line-height:14px; text-align:center;
+    background:var(--neon); color:#fff; border-radius:7px; font-weight:800;
+    box-shadow:0 0 6px #ff3e6e88;
+  }
+  .cell .mult{
+    position:absolute; bottom:1px; left:2px;
+    font-size:calc(var(--cs) * 0.22); font-weight:800; color:var(--gold);
+  }
+  .cell.pop{animation:pop .45s ease}
+  @keyframes pop{0%{transform:scale(.5);opacity:0}55%{transform:scale(1.18)}100%{transform:scale(1)}}
+  .cell.merge{animation:mergef .5s ease}
+  @keyframes mergef{0%{transform:scale(1)}40%{transform:scale(1.35); box-shadow:0 0 22px var(--gold)}100%{transform:scale(1)}}
+  .cell.killed{animation:killf .45s ease forwards}
+  @keyframes killf{0%{transform:scale(1);opacity:1}100%{transform:scale(.2) rotate(40deg);opacity:0}}
+
+  /* crease seams overlay */
+  .creaseLayer{position:absolute; inset:12px; pointer-events:none}
+  .seam{
+    position:absolute; background:
+      repeating-linear-gradient(var(--ang), var(--mint) 0 7px, transparent 7px 14px);
+    opacity:.9; filter:drop-shadow(0 0 5px var(--mint));
+    border-radius:4px;
+  }
+  .seam.h{height:3px; left:0; right:0; --ang:90deg}
+  .seam.v{width:3px; top:0; bottom:0; --ang:0deg}
+
+  .foldFlash{
+    position:absolute; inset:0; pointer-events:none; opacity:0;
+    background:linear-gradient(120deg, transparent 40%, #ffffff22 50%, transparent 60%);
+  }
+  .foldFlash.go{animation:sweep .5s ease}
+  @keyframes sweep{0%{opacity:0; transform:translateX(-30%)}30%{opacity:1}100%{opacity:0; transform:translateX(30%)}}
+
+  /* crease buttons */
+  .creasebar{display:flex; gap:8px; flex-wrap:wrap; justify-content:center}
+  .creasebar .ck{
+    flex:1 1 auto; min-width:120px; max-width:230px;
+    background:linear-gradient(180deg,#243a36,#1a2c29);
+    border:1px solid #2f6a5c; color:var(--mint);
+    border-radius:10px; padding:9px 8px; font-weight:800; cursor:pointer;
+    font-family:inherit; font-size:12px; letter-spacing:.5px;
+    transition:transform .08s, box-shadow .15s, background .15s;
+  }
+  .creasebar .ck small{display:block; color:#bfeee0; font-weight:600; font-size:10px; opacity:.8}
+  .creasebar .ck:hover{box-shadow:0 0 14px #3ef0c055; transform:translateY(-1px)}
+  .creasebar .ck:active{transform:translateY(1px)}
+
+  /* controls */
+  .controls{display:flex; gap:8px; flex-wrap:wrap; align-items:stretch}
+  button.btn{
+    font-family:inherit; cursor:pointer; border-radius:11px; font-weight:800;
+    border:1px solid #3a3a58; background:var(--panel2); color:var(--ink);
+    padding:12px 14px; font-size:14px; letter-spacing:.5px;
+    transition:transform .08s, box-shadow .15s, filter .15s, background .15s;
+    flex:1 1 auto;
+  }
+  button.btn:hover{filter:brightness(1.12)}
+  button.btn:active{transform:translateY(2px)}
+  button.btn:disabled{opacity:.4; cursor:not-allowed; filter:none; transform:none}
+  .btn.spin{background:linear-gradient(180deg,#ff5a82,#d8245a); border-color:#ff3e6e; color:#fff; box-shadow:0 0 16px #ff3e6e55; flex-basis:100%}
+  .btn.cash{background:linear-gradient(180deg,#ffdf7a,#e0a91f); border-color:var(--gold); color:#2a2206; box-shadow:0 0 14px #ffcf4d44}
+  .btn.test{background:linear-gradient(180deg,#3a3a58,#2a2a40); border-color:#5a5a86; color:var(--mint)}
+  .btn.small{font-size:12px; padding:10px}
+
+  .betrow{display:flex; gap:8px; align-items:stretch}
+  .modes{display:flex; gap:8px; flex:2 1 auto}
+  .mode{
+    flex:1; border-radius:11px; cursor:pointer; padding:9px 8px; text-align:left;
+    border:1px solid #3a3a58; background:var(--panel); color:var(--ink);
+    transition:box-shadow .15s, border-color .15s, transform .08s;
+  }
+  .mode b{display:block; font-size:13px}
+  .mode small{display:block; color:var(--dim); font-size:10px; line-height:1.25; margin-top:2px}
+  .mode:active{transform:translateY(1px)}
+  .mode.safe.on{border-color:var(--mint); box-shadow:0 0 14px #3ef0c055}
+  .mode.swing.on{border-color:var(--neon); box-shadow:0 0 14px #ff3e6e66}
+  .betstep{
+    display:flex; flex-direction:column; align-items:stretch; gap:4px; flex:1 1 120px;
+    background:var(--panel); border:1px solid #3a3a58; border-radius:11px; padding:6px 8px;
+  }
+  .betstep .lab{font-size:9px; letter-spacing:2px; color:var(--dim)}
+  .betstep .ctrls{display:flex; align-items:center; gap:6px}
+  .betstep button{
+    width:30px; height:30px; border-radius:8px; border:1px solid #3a3a58;
+    background:var(--panel2); color:var(--ink); font-weight:800; cursor:pointer; font-size:16px;
+  }
+  .betstep .amt{flex:1; text-align:center; font-weight:800; font-size:16px; color:var(--neon)}
+
+  /* message log */
+  .log{
+    background:#101019; border:1px solid #2a2a42; border-radius:10px;
+    padding:9px 12px; min-height:20px; font-size:13px; color:#cfcfe6;
+    box-shadow:0 0 0 1px #0006 inset;
+  }
+  .log b{color:var(--gold)}
+  .log .mint{color:var(--mint)}
+  .log .neon{color:var(--neon)}
+
+  /* floating win toast */
+  .toast{
+    position:absolute; left:50%; top:18px; transform:translateX(-50%) translateY(-6px);
+    background:rgba(20,20,31,.9); border:1px solid var(--gold); color:var(--gold);
+    padding:6px 14px; border-radius:30px; font-weight:800; font-size:15px;
+    box-shadow:0 0 18px #ffcf4d55; opacity:0; pointer-events:none; transition:opacity .2s, transform .2s;
+    z-index:20;
+  }
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+
+  /* singularity overlay */
+  .singwrap{
+    position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+    background:radial-gradient(circle at 50% 50%, rgba(255,62,110,.18), rgba(8,4,16,.92));
+    z-index:30; border-radius:14px; text-align:center; padding:16px;
+  }
+  .singwrap.show{display:flex; animation:fadein .3s ease}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+  .singcore{max-width:90%}
+  .singtitle{
+    font-size:30px; font-weight:900; letter-spacing:4px; color:#fff;
+    text-shadow:0 0 18px var(--neon), 0 0 40px var(--neon);
+    animation:throb 1.1s ease-in-out infinite;
+  }
+  @keyframes throb{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+  .singball{
+    width:108px; height:108px; border-radius:50%; margin:14px auto;
+    background:radial-gradient(circle at 35% 30%, #fff, var(--gold) 40%, var(--neon) 90%);
+    box-shadow:0 0 30px var(--gold), 0 0 70px var(--neon);
+    display:flex; align-items:center; justify-content:center; font-weight:900; font-size:26px; color:#2a1606;
+    animation:spinball 6s linear infinite;
+  }
+  @keyframes spinball{to{transform:rotate(360deg)}}
+  .singmath{color:#ffe6b0; font-size:14px; margin:6px 0 4px; line-height:1.5}
+  .singpay{font-size:34px; font-weight:900; color:var(--gold); text-shadow:0 0 16px #ffcf4d88}
+  .singjack{color:var(--mint); font-weight:900; letter-spacing:3px; margin-top:4px; font-size:14px}
+
+  .hint{font-size:11px; color:var(--dim); text-align:center; line-height:1.4}
+  .hint b{color:var(--mint)}
+  .foot{font-size:10px; color:#55556e; text-align:center; margin-top:2px}
+
+  @media (max-width:560px){
+    .modes{flex-wrap:wrap}
+    .mode{min-width:140px}
+    .credits .val{font-size:20px}
+    .singtitle{font-size:24px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="brand">
+      <span class="logo">🪐</span>
+      <span class="title">FOLDSPACE<span class="sub">COSMIC&nbsp;ORIGAMI&nbsp;SLOT</span></span>
+    </div>
+    <div class="credits">
+      <span class="lab">CREDITS</span>
+      <span class="val" id="credits">1000</span>
+    </div>
+  </div>
+
+  <div class="hud">
+    <div class="chip run"><span class="lab">FOLD TOTAL (banks on CASH)</span><span class="big" id="runTotal">0</span></div>
+    <div class="chip bet"><span class="lab">BET</span><span class="big" id="betShow">10</span></div>
+    <div class="chip"><span class="lab">BOARD</span><span class="big" id="boardSize">—</span></div>
+    <div class="chip"><span class="lab">WILD MULT</span><span class="big" id="wildShow" style="color:var(--gold)">×1</span></div>
+  </div>
+
+  <div class="stage">
+    <div class="toast" id="toast">+0</div>
+    <div class="boardholder">
+      <div class="board" id="board" aria-label="fold board"></div>
+      <div class="creaseLayer" id="creaseLayer"></div>
+      <div class="foldFlash" id="foldFlash"></div>
+    </div>
+    <div class="singwrap" id="singwrap">
+      <div class="singcore">
+        <div class="singtitle">SINGULARITY</div>
+        <div class="singball" id="singball">∞</div>
+        <div class="singmath" id="singmath"></div>
+        <div class="singpay" id="singpay">+0</div>
+        <div class="singjack" id="singjack"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="creasebar" id="creasebar"></div>
+
+  <div class="controls">
+    <button class="btn spin" id="spinBtn">🌀 SPIN — deal the 8×8 sheet</button>
+  </div>
+  <div class="controls">
+    <button class="btn cash" id="cashBtn" disabled>💰 CASH</button>
+    <button class="btn test" id="testBtn">⚡ TEST FEATURE</button>
+    <button class="btn small" id="resetBtn">↺ Reset</button>
+  </div>
+
+  <div class="betrow">
+    <div class="modes">
+      <div class="mode safe on" id="modeSafe">
+        <b>🛡️ Quarto</b>
+        <small>Few voids · generous wilds · gentle merges. Tidy, low-blowup folds.</small>
+      </div>
+      <div class="mode swing" id="modeSwing">
+        <b>💥 Singularity Run</b>
+        <small>Dense voids · steep ×merges. Clean fold-to-one is rare but astronomical.</small>
+      </div>
+    </div>
+    <div class="betstep">
+      <span class="lab">BET / SPIN</span>
+      <div class="ctrls">
+        <button id="betDown">−</button>
+        <span class="amt" id="betAmt">10</span>
+        <button id="betUp">+</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="log" id="log">Pick a bet mode, set your bet, then <b>SPIN</b>. Choose a crease to fold the sheet — towers stack and grow.</div>
+  <div class="hint" id="hint">Fold the board all the way to <b>one cell</b> to detonate the <b>SINGULARITY</b>. <b>CASH</b> before a void wastes your tall towers.</div>
+  <div class="foot">Prototype · spec #7 · play-money · RNG via Math.random()</div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- safe helpers ----------
+  var $ = function(id){ return document.getElementById(id); };
+  function rnd(n){ return Math.floor(Math.random()*n); }
+  function pick(arr){ return arr[rnd(arr.length)]; }
+  function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+  function fmt(n){ try{ return Math.round(n).toLocaleString("en-US"); }catch(e){ return ""+Math.round(n); } }
+
+  // ---------- state ----------
+  var BET_STEPS = [5,10,25,50,100];
+  var S = {
+    credits: 1000,
+    bet: 10,
+    betIdx: 1,
+    mode: "safe",       // 'safe' | 'swing'
+    board: null,        // 2D array
+    rows: 0, cols: 0,
+    runTotal: 0,        // unbanked winnings this fold-session
+    wildMult: 1,        // product of locked wilds
+    creases: [],        // current legal crease options
+    inHand: false,      // a fold session is live (board dealt, not yet cashed/ended)
+    busy: false,        // animation lock
+    foldCount: 0
+  };
+
+  // ---------- mode tuning ----------
+  function tuning(){
+    if(S.mode === "swing"){
+      return { voidP:0.16, wildP:0.07, mergeMult:3, valBias:[1,2,2,3,3,3,5,5,8,8,10] };
+    }
+    // safe / Quarto
+    return { voidP:0.05, wildP:0.13, mergeMult:2, valBias:[1,2,2,3,3,3,5,5] };
+  }
+
+  // ---------- DOM refs ----------
+  var boardEl=$("board"), creaseLayer=$("creaseLayer"), creasebar=$("creasebar"),
+      logEl=$("log"), toastEl=$("toast"), foldFlash=$("foldFlash");
+
+  // ---------- UI sync ----------
+  function syncHUD(){
+    $("credits").textContent = fmt(S.credits);
+    $("runTotal").textContent = fmt(S.runTotal);
+    $("betShow").textContent = fmt(S.bet);
+    $("betAmt").textContent = fmt(S.bet);
+    $("wildShow").textContent = "×"+S.wildMult;
+    $("boardSize").textContent = S.rows ? (S.rows+"×"+S.cols) : "—";
+  }
+  function log(html){ logEl.innerHTML = html; }
+  function toast(txt, ok){
+    toastEl.textContent = txt;
+    toastEl.style.borderColor = ok===false ? "var(--neon)" : "var(--gold)";
+    toastEl.style.color = ok===false ? "var(--neon)" : "var(--gold)";
+    toastEl.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function(){ toastEl.classList.remove("show"); }, 900);
+  }
+
+  // ---------- cell factory ----------
+  function numCell(v){ return {kind:"num", value:v, symbol:v, count:1, merged:false}; }
+  function wildCell(){ return {kind:"wild", value:0, symbol:"W", count:1, merged:false}; }
+  function voidCell(){ return {kind:"void", value:0, symbol:"V", count:1, merged:false}; }
+
+  // ---------- deal ----------
+  function deal(){
+    var t = tuning();
+    S.rows = 8; S.cols = 8;
+    S.board = [];
+    for(var r=0;r<8;r++){
+      var row=[];
+      for(var c=0;c<8;c++){
+        var roll = Math.random();
+        if(roll < t.voidP) row.push(voidCell());
+        else if(roll < t.voidP + t.wildP) row.push(wildCell());
+        else row.push(numCell(pick(t.valBias)));
+      }
+      S.board.push(row);
+    }
+  }
+
+  // ---------- crease generation ----------
+  // A crease is {axis:'v'|'h', k:position}. Folding reflects the FAR part of the
+  // board back over the NEAR part across the seam between index k-1 and k.
+  // We only offer creases that guarantee the board shrinks, and we keep the
+  // resulting size = max(k, len-k) so the larger half is the base (no growth).
+  function legalCreases(){
+    var out=[];
+    // vertical creases (fold columns) need cols>1
+    if(S.cols>1){
+      addCreaseOption(out, "v", S.cols);
+    }
+    if(S.rows>1){
+      addCreaseOption(out, "h", S.rows);
+    }
+    // shuffle and keep 1..3
+    for(var i=out.length-1;i>0;i--){ var j=rnd(i+1); var tmp=out[i]; out[i]=out[j]; out[j]=tmp; }
+    var keep = 1 + rnd(Math.min(3, out.length));
+    out = out.slice(0, keep);
+    return out;
+  }
+  // produce up to 2 crease positions per axis: the exact middle and an off-center one.
+  function addCreaseOption(out, axis, len){
+    var mid = Math.round(len/2);
+    var cand = {};
+    cand[mid]=true;
+    // off-center crease (smaller flap) gives a different overlap puzzle
+    if(len>=4){
+      var alt = (rnd(2)===0) ? mid-1 : mid+1;
+      alt = clamp(alt, 1, len-1);
+      // ensure it still shrinks meaningfully: resulting size must be < len
+      cand[alt]=true;
+    }
+    for(var kStr in cand){
+      var k = parseInt(kStr,10);
+      if(k<1 || k>len-1) continue;
+      var resultLen = Math.max(k, len-k);
+      if(resultLen>=len) continue; // must shrink
+      out.push({axis:axis, k:k, len:len, resultLen:resultLen});
+    }
+  }
+
+  // ---------- fold core ----------
+  // Reflect far part onto near part. Returns {board,rows,cols, events:[...]}
+  // events used purely for animation/scoring summary.
+  function computeFold(board, rows, cols, crease){
+    var axis = crease.axis, k = crease.k;
+    var nrows, ncols, getOld, putNew;
+    var baseLen, otherLen, resultLen;
+
+    if(axis==="v"){
+      baseLen = k; otherLen = cols-k; resultLen = Math.max(baseLen, otherLen);
+      nrows = rows; ncols = resultLen;
+    }else{
+      baseLen = k; otherLen = rows-k; resultLen = Math.max(baseLen, otherLen);
+      nrows = resultLen; ncols = cols;
+    }
+
+    // build empty new board
+    var nb=[];
+    for(var r=0;r<nrows;r++){ var row=[]; for(var c=0;c<ncols;c++) row.push(null); nb.push(row); }
+
+    // helper to place/resolve a cell into nb at (r,c)
+    var created = 0;          // value created by THIS fold (paid out)
+    var wildLocks = 0;        // count of wild locks created this fold
+    var wildFactor = 1;       // multiplier locked this fold
+    var voidKills = 0;        // overlaps wiped
+    var merges = 0;
+    var stacks = 0;
+    var animKills = [];       // [r,c] in NEW coords (for visual)
+    var t = tuning();
+
+    function resolveInto(r,c,incoming){
+      if(!incoming) return;
+      var cur = nb[r][c];
+      if(cur===null){ nb[r][c]=incoming; return; }
+      // both present -> overlap resolution
+      // VOID rule: if either is a void, the whole overlap is cancelled.
+      if(cur.kind==="void" || incoming.kind==="void"){
+        nb[r][c]=null;
+        voidKills++;
+        animKills.push([r,c]);
+        return;
+      }
+      // WILD rule: a tile folding onto a wild (or wild onto tile) locks a permanent multiplier.
+      if(cur.kind==="wild" || incoming.kind==="wild"){
+        var tile = (cur.kind==="wild") ? incoming : cur;
+        var lockMult = 2; // each wild lock = ×2 to the global wild multiplier
+        wildFactor *= lockMult;
+        wildLocks++;
+        // the surviving tile gets a small personal boost too and stays on board
+        var keep;
+        if(tile.kind==="wild"){
+          // wild onto wild -> a charged wild that still locks
+          keep = wildCell(); keep.value = 0; keep.locked = true;
+        }else{
+          keep = {kind:"num", value:tile.value*2, symbol:tile.symbol, count:tile.count, merged:tile.merged, locked:true};
+          created += keep.value - tile.value; // the bonus value created now
+        }
+        nb[r][c]=keep;
+        return;
+      }
+      // NUM + NUM
+      if(cur.kind==="num" && incoming.kind==="num"){
+        if(cur.symbol===incoming.symbol && !cur.merged && !incoming.merged && cur.count<=incoming.count+99){
+          // MERGE: matching symbols -> double in value, keep symbol so it can merge again?
+          // Spec: matching merge & double; doubles again every later fold they survive.
+          var mergedVal = (cur.value + incoming.value) * t.mergeMult; // *2 (safe) or *3 (swing) feel
+          var nc = Math.max(cur.count, incoming.count)+1;
+          nb[r][c]={kind:"num", value:mergedVal, symbol:cur.symbol, count:nc, merged:false};
+          created += mergedVal;
+          merges++;
+          return;
+        }else{
+          // STACK: mismatch -> combined face value, marked merged so it won't re-merge
+          var sv = cur.value + incoming.value;
+          var sc = Math.max(cur.count, incoming.count)+1;
+          nb[r][c]={kind:"num", value:sv, symbol:"S", count:sc, merged:true};
+          created += sv;
+          stacks++;
+          return;
+        }
+      }
+      // fallback: keep the higher value
+      nb[r][c] = (cur.value>=incoming.value)? cur : incoming;
+    }
+
+    // map every old cell to its destination
+    for(var r2=0;r2<rows;r2++){
+      for(var c2=0;c2<cols;c2++){
+        var cellv = board[r2][c2];
+        if(cellv===null) continue;
+        var nr=r2, ncI=c2;
+        if(axis==="v"){
+          if(c2 < k){ ncI = c2; }                 // near part keeps position
+          else { ncI = (k-1) - (c2 - k); }        // far part reflects over seam
+          // if base is the smaller half, shift so larger half is base:
+          if(otherLen>baseLen){
+            // re-base: near part should be the larger (far) half
+            // Recompute with far as base:
+            // far columns k..cols-1 keep relative position (0..otherLen-1)
+            // near columns 0..k-1 reflect onto them
+            if(c2>=k){ ncI = c2-k; }
+            else { ncI = (otherLen-1) - ((k-1)-c2); }
+          }
+        }else{
+          if(r2 < k){ nr = r2; }
+          else { nr = (k-1) - (r2 - k); }
+          if(otherLen>baseLen){
+            if(r2>=k){ nr = r2-k; }
+            else { nr = (resultLen-1) - ((k-1)-r2); }
+          }
+        }
+        if(nr<0||nr>=nrows||ncI<0||ncI>=ncols){ continue; } // safety clamp
+        resolveInto(nr, ncI, cellv);
+      }
+    }
+
+    return {
+      board:nb, rows:nrows, cols:ncols,
+      created:created, wildFactor:wildFactor, wildLocks:wildLocks,
+      voidKills:voidKills, merges:merges, stacks:stacks, animKills:animKills
+    };
+  }
+
+  // ---------- rendering ----------
+  function cellSize(){
+    // fit board into the holder; bigger cells for smaller boards
+    var maxW = Math.min(boardEl.parentElement.clientWidth-8, 520);
+    if(!maxW || maxW<120) maxW = 320;
+    var per = Math.floor((maxW - (S.cols-1)*4) / S.cols);
+    per = clamp(per, 26, 88);
+    return per;
+  }
+  function tier(cell){
+    if(!cell || cell.kind!=="num") return "";
+    if(cell.count>=4 || cell.value>=120) return "t3";
+    if(cell.count>=3 || cell.value>=40) return "t2";
+    if(cell.count>=2 || cell.value>=14) return "t1";
+    return "";
+  }
+  function render(opts){
+    opts=opts||{};
+    var cs = cellSize();
+    boardEl.style.setProperty("--cs", cs+"px");
+    boardEl.style.gridTemplateColumns = "repeat("+S.cols+", "+cs+"px)";
+    boardEl.style.gridTemplateRows = "repeat("+S.rows+", "+cs+"px)";
+    boardEl.innerHTML="";
+    for(var r=0;r<S.rows;r++){
+      for(var c=0;c<S.cols;c++){
+        var cell = S.board[r][c];
+        var d = document.createElement("div");
+        d.className="cell";
+        if(cell===null){
+          d.className+=" empty";
+        }else if(cell.kind==="void"){
+          d.className+=" void";
+          d.innerHTML='<span class="ic">🕳️</span>';
+        }else if(cell.kind==="wild"){
+          d.className+=" wild";
+          d.innerHTML='<span class="ic">✦</span>'+(cell.locked?'<span class="mult">×2</span>':'');
+        }else{
+          d.className+=" num "+tier(cell);
+          var badge = cell.count>1 ? '<span class="badge">'+cell.count+'</span>' : '';
+          var lk = cell.locked ? '<span class="mult">★</span>' : '';
+          d.innerHTML='<span class="v">'+fmt(cell.value)+'</span>'+badge+lk;
+        }
+        if(opts.popAll) d.classList.add("pop");
+        boardEl.appendChild(d);
+      }
+    }
+    syncHUD();
+  }
+
+  // map (r,c) to the child index in boardEl
+  function cellNode(r,c){ return boardEl.children[r*S.cols + c]; }
+
+  // ---------- crease seam drawing ----------
+  function drawSeams(){
+    creaseLayer.innerHTML="";
+    if(!S.inHand || S.busy) return;
+    var cs = cellSize(), gap=4;
+    var boardW = S.cols*cs + (S.cols-1)*gap;
+    var boardH = S.rows*cs + (S.rows-1)*gap;
+    // board is centered in holder; creaseLayer is inset to stage padding (12px) which
+    // matches boardholder origin closely. We offset seams to the board's centered box.
+    var holderW = creaseLayer.clientWidth, holderH = creaseLayer.clientHeight;
+    var offX = (holderW - boardW)/2, offY = (holderH - boardH)/2;
+    S.creases.forEach(function(cr){
+      var seam = document.createElement("div");
+      if(cr.axis==="v"){
+        var x = offX + cr.k*cs + (cr.k-0.5)*gap;
+        seam.className="seam v";
+        seam.style.left = (x)+"px";
+        seam.style.top = offY+"px"; seam.style.bottom=(holderH-offY-boardH)+"px";
+      }else{
+        var y = offY + cr.k*cs + (cr.k-0.5)*gap;
+        seam.className="seam h";
+        seam.style.top = (y)+"px";
+        seam.style.left = offX+"px"; seam.style.right=(holderW-offX-boardW)+"px";
+      }
+      creaseLayer.appendChild(seam);
+    });
+  }
+
+  // ---------- crease buttons ----------
+  function renderCreaseButtons(){
+    creasebar.innerHTML="";
+    if(!S.inHand){ return; }
+    if(S.creases.length===0){ return; }
+    S.creases.forEach(function(cr, i){
+      var b = document.createElement("button");
+      b.className="ck";
+      var dir = cr.axis==="v" ? "↔ FOLD COLUMNS" : "↕ FOLD ROWS";
+      var resTxt = cr.axis==="v" ? (S.rows+"×"+cr.resultLen) : (cr.resultLen+"×"+S.cols);
+      b.innerHTML = dir + "<small>crease "+(cr.axis==="v"?"col ":"row ")+cr.k+" → "+resTxt+"</small>";
+      b.addEventListener("click", function(){ doFold(i); });
+      b.addEventListener("mouseenter", function(){ highlightSeam(i,true); });
+      b.addEventListener("mouseleave", function(){ highlightSeam(i,false); });
+      creasebar.appendChild(b);
+    });
+  }
+  function highlightSeam(i, on){
+    var s = creaseLayer.children[i];
+    if(s) s.style.opacity = on ? "1" : ".9", s.style.filter = on? "drop-shadow(0 0 10px var(--mint))":"drop-shadow(0 0 5px var(--mint))";
+  }
+
+  // ---------- the fold action ----------
+  function doFold(i){
+    if(S.busy || !S.inHand) return;
+    var cr = S.creases[i];
+    if(!cr) return;
+    S.busy = true;
+    setControls();
+
+    var res = computeFold(S.board, S.rows, S.cols, cr);
+
+    // play fold sweep + collapse animation on the OLD board, then swap.
+    foldFlash.classList.remove("go"); void foldFlash.offsetWidth; foldFlash.classList.add("go");
+    // squash old board along the fold axis
+    boardEl.style.transition="transform .28s ease";
+    boardEl.style.transformOrigin = cr.axis==="v" ? "left center" : "center top";
+    boardEl.style.transform = cr.axis==="v" ? "scaleX(.985)" : "scaleY(.985)";
+
+    creaseLayer.innerHTML="";
+    creasebar.innerHTML="";
+
+    setTimeout(function(){
+      // apply
+      S.board = res.board; S.rows = res.rows; S.cols = res.cols;
+      S.wildMult *= res.wildFactor;
+      S.foldCount++;
+
+      var created = res.created;
+      // pay the value created by this fold into the running total
+      S.runTotal += created;
+
+      boardEl.style.transform="none";
+      render({});
+      // animate the cells that survived merges/stacks (pop) and kills
+      animateResolve(res);
+
+      // messaging
+      var bits=[];
+      if(res.merges) bits.push('<span class="mint">'+res.merges+' merge'+(res.merges>1?'s':'')+'</span>');
+      if(res.stacks) bits.push(res.stacks+' stack'+(res.stacks>1?'s':''));
+      if(res.wildLocks) bits.push('<b>'+res.wildLocks+' wild lock'+(res.wildLocks>1?'s':'')+' (×'+res.wildFactor+')</b>');
+      if(res.voidKills) bits.push('<span class="neon">'+res.voidKills+' void wipe'+(res.voidKills>1?'s':'')+'</span>');
+      var msg = "Fold #"+S.foldCount+": +"+fmt(created)+" → total <b>"+fmt(S.runTotal)+"</b>";
+      if(bits.length) msg += " · " + bits.join(" · ");
+      log(msg);
+      if(created>0) toast("+"+fmt(created), true);
+      else if(res.voidKills) toast("VOID", false);
+
+      // next step: singularity? more creases? dead end?
+      proceedAfterFold();
+      S.busy=false;
+      setControls();
+      drawSeams();
+      renderCreaseButtons();
+    }, 300);
+  }
+
+  function animateResolve(res){
+    // kills
+    res.animKills.forEach(function(rc){
+      var n = cellNode(rc[0],rc[1]);
+      if(n){ n.classList.add("killed"); }
+    });
+    // pop merges/stacks: any cell with count>1 gets a pop, wild locks get merge anim
+    for(var r=0;r<S.rows;r++){
+      for(var c=0;c<S.cols;c++){
+        var cell=S.board[r][c]; if(!cell) continue;
+        var n=cellNode(r,c); if(!n) continue;
+        if(cell.locked){ n.classList.add("merge"); }
+        else if(cell.count>1){ n.classList.add("pop"); }
+      }
+    }
+  }
+
+  // ---------- after a fold: decide next ----------
+  function proceedAfterFold(){
+    // SINGULARITY: folded down to a single cell (1x1)
+    if(S.rows===1 && S.cols===1){
+      fireSingularity();
+      return;
+    }
+    // generate next creases
+    S.creases = legalCreases();
+    // dead end: no legal non-growing crease
+    if(S.creases.length===0){
+      endHandAutoCash("The sheet can't fold further");
+      return;
+    }
+    // also: if the only folds would just cancel everything onto voids and board is tiny,
+    // we still let the player choose; CASH remains available.
+  }
+
+  // ---------- singularity feature ----------
+  function fireSingularity(){
+    S.busy=true;
+    setControls();
+    // sum the entire (1x1, but be general) board
+    var sum=0, hadVoid=false, cells=0, wilds=0;
+    for(var r=0;r<S.rows;r++) for(var c=0;c<S.cols;c++){
+      var cell=S.board[r][c];
+      if(!cell) continue;
+      cells++;
+      if(cell.kind==="void"){ hadVoid=true; continue; }
+      if(cell.kind==="wild"){ wilds++; continue; }
+      sum += cell.value;
+    }
+    if(sum<=0) sum = Math.max(1, Math.round(S.runTotal*0.25)); // safety floor so it always pays something
+    var wildM = Math.max(1, S.wildMult);
+    var base = sum + S.runTotal; // the squeezed board value plus what you'd banked
+    var singPay = Math.round(base * wildM);
+
+    // jackpot: clean fold-down that soaked all wilds with no void losses
+    var cleanJackpot = (!hadVoid && wildM >= (S.mode==="swing"?8:4));
+    if(cleanJackpot){ singPay = Math.round(singPay * (S.mode==="swing"?3:2)); }
+
+    // show overlay
+    var sw=$("singwrap");
+    $("singball").textContent = "∑";
+    $("singmath").innerHTML =
+      "squeezed board <b>"+fmt(sum)+"</b> + fold total <b>"+fmt(S.runTotal)+"</b><br>"+
+      "× wild multiplier <b style='color:var(--gold)'>×"+wildM+"</b>" +
+      (cleanJackpot ? " <span style='color:var(--mint)'>× CLEAN BONUS</span>" : "");
+    $("singpay").textContent = "+"+fmt(singPay);
+    $("singjack").textContent = cleanJackpot ? "★ JACKPOT — clean fold, all wilds absorbed ★" : "";
+    sw.classList.add("show");
+
+    // settle: this REPLACES the run total (it consumed the board)
+    S.runTotal = 0;
+    creditWin(singPay, true);
+    log("💥 <b>SINGULARITY!</b> Board squeezed to one cell · ×"+wildM+" wilds · pays <b>+"+fmt(singPay)+"</b>"+(cleanJackpot?' <span class="mint">JACKPOT</span>':''));
+    toast("+"+fmt(singPay), true);
+
+    // end the hand after a beat; let player close overlay by spinning
+    setTimeout(function(){
+      sw.classList.remove("show");
+      finishHand();
+      S.busy=false;
+      setControls();
+    }, 2600);
+  }
+
+  // ---------- banking / credits ----------
+  function creditWin(amount, fromSing){
+    amount = Math.max(0, Math.round(amount));
+    S.credits += amount;
+    syncHUD();
+    flashCredits();
+  }
+  function flashCredits(){
+    var el=$("credits");
+    el.style.transition="transform .12s, text-shadow .12s";
+    el.style.transform="scale(1.18)"; el.style.textShadow="0 0 20px var(--gold)";
+    setTimeout(function(){ el.style.transform="scale(1)"; el.style.textShadow="0 0 10px #ffcf4d55"; },160);
+  }
+
+  function cashOut(){
+    if(!S.inHand || S.busy) return;
+    if(S.runTotal>0){
+      var amt=S.runTotal;
+      creditWin(amt);
+      log("💰 Cashed <b>+"+fmt(amt)+"</b>. Banked before the next fold could waste your towers.");
+      toast("BANK +"+fmt(amt), true);
+    }else{
+      log("Cashed out — nothing to bank yet.");
+    }
+    S.runTotal=0;
+    finishHand();
+  }
+
+  function endHandAutoCash(reason){
+    // no more folds possible: auto-bank whatever the run total is
+    if(S.runTotal>0){
+      var amt=S.runTotal;
+      creditWin(amt);
+      log(reason+". Auto-banked <b>+"+fmt(amt)+"</b>.");
+      toast("+"+fmt(amt), true);
+      S.runTotal=0;
+    }else{
+      log(reason+". Nothing to bank — SPIN to deal a fresh sheet.");
+    }
+    finishHand();
+  }
+
+  function finishHand(){
+    S.inHand=false;
+    S.creases=[];
+    creasebar.innerHTML="";
+    creaseLayer.innerHTML="";
+    setControls();
+    checkBust();
+  }
+
+  // ---------- spin (start a hand) ----------
+  function spin(){
+    if(S.busy || S.inHand) return;
+    if(S.credits < S.bet){ log('Not enough credits for that bet. Lower the bet or <b>Reset</b>.'); checkBust(); return; }
+    // pay the bet
+    S.credits -= S.bet;
+    S.runTotal = 0;
+    S.wildMult = 1;
+    S.foldCount = 0;
+    S.inHand = true;
+    S.busy = true;
+    setControls();
+    $("singwrap").classList.remove("show");
+
+    deal();
+    render({popAll:true});
+    syncHUD();
+
+    setTimeout(function(){
+      S.creases = legalCreases();
+      if(S.creases.length===0){ S.creases = legalCreases(); }
+      S.busy=false;
+      setControls();
+      drawSeams();
+      renderCreaseButtons();
+      log('Sheet dealt (8×8). Pick a <span class="mint">crease</span> to fold — merge matching towers, dodge 🕳️ voids, grab ✦ wilds. <b>CASH</b> to bank anytime.');
+    }, 280);
+  }
+
+  // ---------- TEST FEATURE: force singularity quickly ----------
+  function testFeature(){
+    if(S.busy) return;
+    // start a fresh, deterministic-ish hand stacked with wilds so a clean
+    // fold-to-one is easy, then auto-fold straight down to the singularity.
+    if(S.credits < S.bet){ S.credits = Math.max(S.credits, S.bet); }
+    S.credits -= S.bet;
+    S.runTotal=0; S.wildMult=1; S.foldCount=0; S.inHand=true; S.busy=true;
+    $("singwrap").classList.remove("show");
+    setControls();
+
+    // build a friendly 8x8: lots of matching pairs + wilds, no voids,
+    // arranged so folding the middle each time keeps merging.
+    S.rows=8; S.cols=8; S.board=[];
+    var vals=[2,3,5,8];
+    for(var r=0;r<8;r++){
+      var row=[];
+      for(var c=0;c<8;c++){
+        // mirror values across center so vertical/horizontal folds MATCH and merge
+        var rr=Math.min(r,7-r), cc=Math.min(c,7-c);
+        var base = vals[(rr+cc)%vals.length];
+        // sprinkle wilds on a diagonal so folds land tiles on them
+        if((r===c) && (r%2===1)) row.push(wildCell());
+        else row.push(numCell(base));
+      }
+      S.board.push(row);
+    }
+    render({popAll:true});
+    log('<b>⚡ TEST FEATURE:</b> stacked sheet — auto-folding straight down to the SINGULARITY…');
+
+    // auto-fold: always take the first legal crease until 1x1
+    var stepDelay=420;
+    function autoStep(){
+      if(S.rows===1 && S.cols===1){ S.busy=true; fireSingularity(); return; }
+      S.creases = legalCreases();
+      if(S.creases.length===0){
+        // force a middle crease to keep shrinking
+        if(S.cols>1) S.creases=[{axis:"v",k:Math.round(S.cols/2),len:S.cols,resultLen:Math.max(Math.round(S.cols/2),S.cols-Math.round(S.cols/2))}];
+        else if(S.rows>1) S.creases=[{axis:"h",k:Math.round(S.rows/2),len:S.rows,resultLen:Math.max(Math.round(S.rows/2),S.rows-Math.round(S.rows/2))}];
+        else { fireSingularity(); return; }
+      }
+      // run one fold inline (no waiting for click)
+      var res = computeFold(S.board,S.rows,S.cols,S.creases[0]);
+      S.board=res.board; S.rows=res.rows; S.cols=res.cols;
+      S.wildMult*=res.wildFactor; S.foldCount++;
+      S.runTotal += res.created;
+      render({});
+      animateResolve(res);
+      foldFlash.classList.remove("go"); void foldFlash.offsetWidth; foldFlash.classList.add("go");
+      toast("+"+fmt(res.created), true);
+      setTimeout(autoStep, stepDelay);
+    }
+    setTimeout(autoStep, 500);
+  }
+
+  // ---------- bust / reset ----------
+  function checkBust(){
+    if(S.credits < BET_STEPS[0] && !S.inHand){
+      log('💸 Out of credits! Press <b>Reset</b> to get 1000 and keep playing.');
+    }
+    setControls();
+  }
+  function resetGame(){
+    S.credits=1000; S.runTotal=0; S.wildMult=1; S.inHand=false; S.busy=false;
+    S.board=null; S.rows=0; S.cols=0; S.creases=[]; S.foldCount=0;
+    boardEl.innerHTML=""; creasebar.innerHTML=""; creaseLayer.innerHTML="";
+    $("singwrap").classList.remove("show");
+    boardEl.style.gridTemplateColumns=""; boardEl.style.gridTemplateRows="";
+    syncHUD();
+    setControls();
+    log('Reset. 1000 credits. Pick a mode, set your bet, then <b>SPIN</b>.');
+  }
+
+  // ---------- controls enable/disable ----------
+  function setControls(){
+    var canSpin = !S.busy && !S.inHand && S.credits>=Math.min.apply(null,BET_STEPS);
+    $("spinBtn").disabled = !( !S.busy && !S.inHand );
+    $("cashBtn").disabled = !( S.inHand && !S.busy );
+    $("testBtn").disabled = S.busy;
+    $("betUp").disabled = S.inHand || S.busy;
+    $("betDown").disabled = S.inHand || S.busy;
+    $("modeSafe").style.pointerEvents = (S.inHand||S.busy)?"none":"auto";
+    $("modeSwing").style.pointerEvents = (S.inHand||S.busy)?"none":"auto";
+    $("modeSafe").style.opacity = (S.inHand||S.busy)?".7":"1";
+    $("modeSwing").style.opacity = (S.inHand||S.busy)?".7":"1";
+  }
+
+  // ---------- bet + mode wiring ----------
+  function setBetIdx(i){
+    S.betIdx = clamp(i,0,BET_STEPS.length-1);
+    S.bet = BET_STEPS[S.betIdx];
+    syncHUD();
+  }
+  function setMode(m){
+    if(S.inHand||S.busy) return;
+    S.mode=m;
+    $("modeSafe").classList.toggle("on", m==="safe");
+    $("modeSwing").classList.toggle("on", m==="swing");
+    log(m==="swing"
+      ? '💥 <b>Singularity Run</b>: dense voids + steep ×merges. Fold clean to one for an astronomical hit — or crater.'
+      : '🛡️ <b>Quarto</b>: few voids, generous wilds. Tidy folds, low blow-up. Good for learning the creases.');
+  }
+
+  // ---------- events ----------
+  $("spinBtn").addEventListener("click", spin);
+  $("cashBtn").addEventListener("click", cashOut);
+  $("testBtn").addEventListener("click", testFeature);
+  $("resetBtn").addEventListener("click", resetGame);
+  $("betUp").addEventListener("click", function(){ setBetIdx(S.betIdx+1); });
+  $("betDown").addEventListener("click", function(){ setBetIdx(S.betIdx-1); });
+  $("modeSafe").addEventListener("click", function(){ setMode("safe"); });
+  $("modeSwing").addEventListener("click", function(){ setMode("swing"); });
+
+  window.addEventListener("resize", function(){
+    if(S.board){ render({}); drawSeams(); }
+  });
+  window.addEventListener("error", function(){
+    // never hard-crash: try to recover to a usable state
+    try{ S.busy=false; setControls(); if(!S.board){ /* nothing */ } }catch(e){}
+  });
+
+  // ---------- boot ----------
+  setBetIdx(1);
+  setMode("safe");
+  syncHUD();
+  setControls();
+})();
+</script>
+</body>
+</html>
